@@ -1191,7 +1191,7 @@
                                 </div>
                                 <ul class="mb-0 pl-3" style="line-height: 1.55;">
                                     <li>
-                                        <strong>***:</strong> Trava a linha como somente leitura para o aluno (ex:
+                                        <strong>***:</strong> Trava a linha para que o aluno não possa modificá-la (ex:
                                         <strong>*** return 0;</strong>).
                                     </li>
                                     <li>
@@ -1221,8 +1221,8 @@
                                         </button>
                                         <button type="button" id="btnRestaurarModeloTemplate"
                                             class="btn btn-xs btn-outline-primary py-1 px-2 font-weight-bold"
-                                            title="Restaurar o modelo padrão da main()">
-                                            <i class="fas fa-undo mr-1"></i> Restaurar main()
+                                            title="Restaurar o modelo padrão">
+                                            <i class="fas fa-undo mr-1"></i> Restaurar Padrão
                                         </button>
                                     </div>
                                 </div>
@@ -1252,15 +1252,17 @@
                                 <ul class="mb-0 pl-3" style="line-height: 1.55;">
                                     <li>
                                         O aluno programa apenas a função e o <strong>return</strong>. O sistema
-                                        identifica automaticamente o cabeçalho da função e os parâmetros entre
-                                        parênteses (mesmo com <strong>#include</strong> ou comentários acima) para gerar
+                                        identifica automaticamente o cabeçalho da função e os seus parâmetros para gerar
                                         a <strong>main()</strong> oculta e os campos de cada variável nos casos de teste
                                         abaixo.
                                     </li>
                                     <li>
-                                        <strong>***:</strong> Trava a linha como somente leitura para o aluno (ex:
-                                        <strong>***int somar(int a, int b) {</strong>, <strong>*** return
-                                            resultado;</strong> e <strong>***}</strong>).
+                                        As bibliotecas podem ser importadas com <strong>#include</strong> adicionado
+                                        diretamente acima da função.
+                                    </li>
+                                    <li>
+                                        <strong>***:</strong> Trava a linha para que o aluno não possa modificá-la (ex:
+                                        <strong>***int somar(int a, int b)</strong>).
                                     </li>
                                     <li>
                                         <strong>Linhas sem prefixo:</strong> Ficam livres para o aluno editar, apagar ou

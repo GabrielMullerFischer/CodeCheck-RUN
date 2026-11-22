@@ -67,11 +67,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     let modalConfirmandoAtivo = false;
 
     const rascunhosSessao = {};
-    let timerSalvarLocal = null;
     let timerSalvarServidor = null;
     let temAlteracaoPendenteServidor = false;
-    const JANELA_SALVAR_LOCAL_MS = 1000;       // 1 segundo de janela para salvar no cache local (localStorage) sem perder nada
-    const INTERVALO_SALVAR_SERVIDOR_MS = 30000; // 30 segundos enquanto digita para sincronizar rascunho com o servidor
+    const INTERVALO_SALVAR_SERVIDOR_MS = 30000; // 30 segundos enquanto digita para sincronizar rascunho com o servidor (MinIO)
+    try {
+        Object.keys(localStorage).forEach(k => {
+            if (k.startsWith('codecheck_draft_')) localStorage.removeItem(k);
+        });
+    } catch { }
     let listaExercicios = [];
     let indiceAtual = -1;
     let mapaStatusQuestoes = {};
@@ -201,7 +204,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     function obterLabelRestaurarPorModo(ex) {
         const modo = obterModoExercicio(ex);
         if (modo === 'function') return 'Restaurar Função';
-        if (modo === 'main_custom') return 'Restaurar Código';
+        if (modo === 'main_custom') return 'Restaurar Padrão';
         return 'Restaurar main()';
     }
 
@@ -799,26 +802,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    function obterChaveLocalStorage(exerciseId) {
-        const act = activityId || 'preview';
-        return `codecheck_draft_${act}_${exerciseId}`;
-    }
-
-    function salvarRascunhoLocalImediato(exerciseId, codigo) {
-        if (!exerciseId) return;
-        rascunhosSessao[exerciseId] = codigo;
-        try {
-            const payload = JSON.stringify({
-                code: codigo,
-                updatedAt: Date.now()
-            });
-            localStorage.setItem(obterChaveLocalStorage(exerciseId), payload);
-            atualizarStatusAutoSave('local');
-        } catch (e) {
-            console.warn("Não foi possível salvar rascunho no localStorage:", e);
-        }
-    }
-
     async function salvarRascunhoNoServidor(exerciseId, codigo) {
         if (!exerciseId || indiceSubmissaoAtiva !== -1) return;
         try {
@@ -848,14 +831,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     function dispararCicloAutoSave(exerciseId, codigo) {
         if (!exerciseId || indiceSubmissaoAtiva !== -1 || timerBloqueado) return;
 
-        // 1) Janela de 1 segundo: salva no cache local (localStorage) para não perder nada
-        if (timerSalvarLocal) clearTimeout(timerSalvarLocal);
-        timerSalvarLocal = setTimeout(() => {
-            timerSalvarLocal = null;
-            salvarRascunhoLocalImediato(exerciseId, codigo);
-        }, JANELA_SALVAR_LOCAL_MS);
+        // Mantém o rascunho apenas na memória da sessão atual enquanto navega entre questões
+        rascunhosSessao[exerciseId] = codigo;
 
-        // 2) Ciclo de 30 segundos: salva no servidor/MinIO. Quando dispara, se digitar novamente, inicia novo ciclo de 30s
+        // Ciclo de 30 segundos: salva exclusivamente no servidor/MinIO. Quando dispara, se digitar novamente, inicia novo ciclo de 30s
         temAlteracaoPendenteServidor = true;
         if (!timerSalvarServidor) {
             timerSalvarServidor = setTimeout(async () => {
@@ -870,11 +849,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function flushAutoSave(exerciseId, codigo) {
         if (!exerciseId) return;
-        if (timerSalvarLocal) {
-            clearTimeout(timerSalvarLocal);
-            timerSalvarLocal = null;
-        }
-        salvarRascunhoLocalImediato(exerciseId, codigo);
+        rascunhosSessao[exerciseId] = codigo;
 
         if (timerSalvarServidor) {
             clearTimeout(timerSalvarServidor);
@@ -1060,7 +1035,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             .replace(/\r/g, '\n');
         const trimmed = s.endsWith('\n') ? s.slice(0, -1) : s;
         if (trimmed === '') return [];
-        return trimmed.split('\n');
+        return trimmed.split('\n').map(line => {
+            let l = line.trimEnd();
+            if (l.includes('{') || l.includes('}')) {
+                l = l.replace(/\{\s*/g, '{').replace(/\s*\}/g, '}').replace(/\s*,\s*/g, ', ');
+            }
+            return l;
+        });
     }
 
     function renderizarDiffVisualSaida(gotRaw, expectedRaw) {
@@ -2136,76 +2117,27 @@ document.addEventListener('DOMContentLoaded', async () => {
             delete rascunhosSessao[exerciseId];
         }
 
-        // 1. Tenta carregar do cache local (localStorage) imediatamente
-        let rascunhoLocal = null;
-        try {
-            const raw = localStorage.getItem(obterChaveLocalStorage(exerciseId));
-            if (raw) {
-                try {
-                    const parsed = JSON.parse(raw);
-                    if (parsed && typeof parsed.code === 'string') {
-                        rascunhoLocal = parsed.code;
-                    } else {
-                        rascunhoLocal = raw;
-                    }
-                } catch {
-                    rascunhoLocal = raw;
-                }
-            }
-        } catch (e) {
-            console.warn("Erro ao ler rascunho do localStorage:", e);
-        }
-
-        if (rascunhoLocal !== null && !validarRascunhoCompativelComExercicio(rascunhoLocal, exObj)) {
-            rascunhoLocal = null;
-        }
-
-        if (rascunhoLocal !== null) {
-            setCodigoNoEditor(rascunhoLocal, exObj);
-            rascunhosSessao[exerciseId] = rascunhoLocal;
-            atualizarStatusAutoSave('local');
-        }
-
-        // 2. Sincroniza com o servidor MinIO
+        // Busca o rascunho diretamente do servidor (MinIO), isolado pelo userId autenticado
         try {
             const res = await fetch(`/judge/get-draft?activityId=${activityId || 'preview'}&exerciseId=${exerciseId}` + (ltiToken ? `&ltik=${ltiToken}` : ''));
             const data = await res.json();
-            const codigoServidorBruto = data.code;
+            const codigoServidorBruto = res.ok ? data.code : null;
             const codigoServidor = (codigoServidorBruto && validarRascunhoCompativelComExercicio(codigoServidorBruto, exObj))
                 ? codigoServidorBruto
                 : null;
 
-            if (rascunhoLocal === null) {
-                const codigoCarregado = codigoServidor || codigoBaseModo;
-                setCodigoNoEditor(codigoCarregado, exObj);
-                rascunhosSessao[exerciseId] = codigoCarregado;
-                salvarRascunhoLocalImediato(exerciseId, codigoCarregado);
-                if (codigoServidor) {
-                    atualizarStatusAutoSave('servidor');
-                } else {
-                    atualizarStatusAutoSave('local');
-                }
-            } else if (codigoServidor && codigoServidor !== rascunhoLocal) {
-                // Se no cache local tiver apenas o modelo padrão/base ou em branco, e no servidor houver código real
-                if (!rascunhoLocal.trim() || rascunhoLocal === codigoBaseModo || rascunhoLocal === MODELO_PADRAO) {
-                    setCodigoNoEditor(codigoServidor, exObj);
-                    rascunhosSessao[exerciseId] = codigoServidor;
-                    salvarRascunhoLocalImediato(exerciseId, codigoServidor);
-                    atualizarStatusAutoSave('servidor');
-                } else {
-                    atualizarStatusAutoSave('local');
-                }
-            } else if (codigoServidor && codigoServidor === rascunhoLocal) {
+            if (codigoServidor) {
+                setCodigoNoEditor(codigoServidor, exObj);
+                rascunhosSessao[exerciseId] = codigoServidor;
                 atualizarStatusAutoSave('servidor');
             } else {
-                atualizarStatusAutoSave('local');
-            }
-        } catch {
-            if (rascunhoLocal === null) {
                 setCodigoNoEditor(codigoBaseModo, exObj);
                 rascunhosSessao[exerciseId] = codigoBaseModo;
-                salvarRascunhoLocalImediato(exerciseId, codigoBaseModo);
+                atualizarStatusAutoSave('limpar');
             }
+        } catch {
+            setCodigoNoEditor(codigoBaseModo, exObj);
+            rascunhosSessao[exerciseId] = codigoBaseModo;
             atualizarStatusAutoSave('local');
         }
     }
@@ -2324,6 +2256,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         indiceAtual = index;
         const ex = listaExercicios[indiceAtual];
+        indiceSubmissaoAtiva = -1;
+        listaSubmissoesMeta = [];
+        atualizarBotoesHistorico();
 
         if (tituloEl) tituloEl.innerText = ex.title;
         if (descEl) descEl.innerText = ex.description;
@@ -2607,7 +2542,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (!exercicioAtual) return;
 
             rascunhosSessao[exercicioAtual._id] = code;
-            flushAutoSave(exercicioAtual._id, code);
+            if (timerSalvarServidor) {
+                clearTimeout(timerSalvarServidor);
+                timerSalvarServidor = null;
+            }
+            temAlteracaoPendenteServidor = false;
 
             resultDiv.innerHTML = '<div class="alert alert-info py-2"><i class="fas fa-spinner fa-spin mr-2"></i> Validando...</div>';
             btnSubmit.disabled = true;
@@ -2641,6 +2580,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const data = await res.json();
 
                 if (res.ok) {
+                    atualizarStatusAutoSave('servidor');
                     if (exercicioAtual) {
                         mapaUltimoCodigoCompilado[exercicioAtual._id] = code;
                         mapaUltimoStatusCompilado[exercicioAtual._id] = data.status;
@@ -2705,6 +2645,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 atualizarEstadoBotaoTesteCustom();
                 removerDestaqueErro();
                 posicionarCursorAposAspas();
+                temAlteracaoPendenteServidor = true;
                 flushAutoSave(exercicioAtual._id, codigoSubmissao);
                 return;
             }
@@ -2732,6 +2673,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             removerDestaqueErro();
             posicionarCursorAposAspas();
+            temAlteracaoPendenteServidor = true;
             flushAutoSave(exercicioAtual._id, codigoInicialModo);
         };
     }
@@ -2747,7 +2689,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const exId = listaExercicios[indiceAtual]._id;
             const code = editorCM ? editorCM.getValue() : '';
             if (exId) {
-                salvarRascunhoLocalImediato(exId, code);
+                rascunhosSessao[exId] = code;
                 if (temAlteracaoPendenteServidor && navigator.sendBeacon) {
                     try {
                         const url = '/judge/save-draft' + (ltiToken ? `?ltik=${ltiToken}` : '');

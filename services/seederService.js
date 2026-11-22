@@ -24,8 +24,13 @@ async function popularBanco() {
                 const testesFormatados = (exData.tests || []).map((t, idx) => ({
                     input: t.input,
                     output: t.output,
-                    isVisible: idx === 0
+                    isVisible: t.isVisible !== undefined ? Boolean(t.isVisible) : (idx === 0)
                 }));
+
+                const exerciseMode = exData.exerciseMode || 'main_default';
+                const templateCode = exData.templateCode || null;
+                const functionSignature = exData.functionSignature || null;
+                const floatPrecision = typeof exData.floatPrecision === 'number' ? exData.floatPrecision : 2;
 
                 if (!exercicio) {
                     exercicio = await Exercise.create({
@@ -33,6 +38,10 @@ async function popularBanco() {
                         description: exData.description,
                         tests: testesFormatados,
                         timeLimit: exData.timeLimit || 1000,
+                        exerciseMode,
+                        templateCode,
+                        functionSignature,
+                        floatPrecision,
                         isPublic: true,
                         isArchived: false,
                         authorId: SISTEMA_AUTHOR_ID,
@@ -42,6 +51,10 @@ async function popularBanco() {
                     exercicio.description = exData.description;
                     exercicio.tests = testesFormatados;
                     exercicio.timeLimit = exData.timeLimit || 1000;
+                    exercicio.exerciseMode = exerciseMode;
+                    exercicio.templateCode = templateCode;
+                    exercicio.functionSignature = functionSignature;
+                    exercicio.floatPrecision = floatPrecision;
                     exercicio.isPublic = true;
                     exercicio.isArchived = false;
                     await exercicio.save();

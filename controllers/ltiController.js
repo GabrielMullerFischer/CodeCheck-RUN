@@ -2,6 +2,7 @@ const path = require('path');
 const fs = require('fs');
 const lti = require('ltijs').Provider;
 const ActivityConfig = require('../models/ActivityConfig');
+const Exercise = require('../models/Exercise');
 const ExerciseList = require('../models/ExerciseList');
 const ActivityAttempt = require('../models/ActivityAttempt');
 const { construirAuthContext, extrairRolesIsProfessor, comporIdentificadorAtividade } = require('../config/authContext');
@@ -38,6 +39,20 @@ async function renderTemplate(res, req, userName, activityId) {
             if (podeAcessarLista && listaPreview.exercises && listaPreview.exercises.length > 0) {
                 exercicioAtual = listaPreview.exercises[0];
             }
+        }
+
+        if (!exercicioAtual && isProf && req.query.exerciseId && /^[a-fA-F0-9]{24}$/.test(String(req.query.exerciseId))) {
+            try {
+                const exPreview = await Exercise.findById(req.query.exerciseId);
+                const podeAcessarEx = exPreview && (
+                    exPreview.isPublic !== false ||
+                    !auth.userId ||
+                    String(exPreview.authorId) === String(auth.userId)
+                );
+                if (podeAcessarEx) {
+                    exercicioAtual = exPreview;
+                }
+            } catch { }
         }
 
         if (!exercicioAtual && activityId) {
@@ -88,6 +103,11 @@ async function renderTemplate(res, req, userName, activityId) {
             ? "Esta atividade possui contagem de tempo. Clique no botão 'Iniciar Atividade' no aviso para iniciar o cronômetro e liberar as questões."
             : (exercicioAtual ? exercicioAtual.description : "Aguardando enunciado pelo professor.");
 
+        const modoInicial = (!precisaIniciarTimer && exercicioAtual) ? exercicioAtual.exerciseMode : 'main_default';
+        const labelRestaurarInicial = modoInicial === 'function'
+            ? 'Restaurar Função'
+            : (modoInicial === 'main_custom' ? 'Restaurar Padrão' : 'Restaurar main()');
+
         fs.readFile(templatePath, 'utf8', (err, html) => {
             if (err) return res.status(500).send("Erro ao carregar HTML.");
 
@@ -100,7 +120,8 @@ async function renderTemplate(res, req, userName, activityId) {
                 .replace(/{{DESCRICAO_QUESTAO_VAL}}/g, escapeHtml(descFinal))
                 .replace(/{{IS_PROFESSOR_VAL}}/g, isProf ? 'true' : 'false')
                 .replace(/{{ACTIVITY_ID}}/g, escapeHtml(activityId))
-                .replace(/{{EXEMPLO_QUESTAO}}/g, escapeHtml(exemploTexto));
+                .replace(/{{EXEMPLO_QUESTAO}}/g, escapeHtml(exemploTexto))
+                .replace(/{{LABEL_RESTAURAR_CODIGO}}/g, escapeHtml(labelRestaurarInicial));
 
             res.send(finalHtml);
         });

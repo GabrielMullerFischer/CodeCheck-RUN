@@ -149,8 +149,14 @@ function gerarDicaDidatica(status, details, got, warnings, exerciseMode = 'main_
     if (/expected ';' before/i.test(txt)) {
         return "Ponto e vírgula (;) ausente: O compilador esperava um ';' antes deste trecho ou na linha imediatamente anterior.";
     }
-    if (/expected '\)' before|expected '}' before|expected '\]' before|expected declaration or statement at end of input/i.test(txt)) {
-        return "Fechamento ausente: Verifique se todos os parênteses '()', colchetes '[]' ou chaves '{}' abertos foram devidamente fechados.";
+    if (/expected declaration or statement at end of input|expected '}' before/i.test(txt)) {
+        return "Chave '}' não fechada: Algum bloco de código (como if, else, for, while ou main) foi aberto com '{' e não teve a chave '}' correspondente fechada. Como o compilador só percebe a falta ao chegar no fim do código, o erro aponta para a última linha, mas verifique acima qual bloco ficou sem fechar.";
+    }
+    if (/expected identifier or '\(' before '}' token/i.test(txt)) {
+        return "Chave '}' sobrando: O compilador encontrou uma chave de fechamento '}' a mais sem um bloco '{' aberto correspondente.";
+    }
+    if (/expected '\)' before|expected '\]' before/i.test(txt)) {
+        return "Fechamento ausente: Verifique se todos os parênteses '()' ou colchetes '[]' abertos foram devidamente fechados.";
     }
     if (/undeclared \(first use in this function\)/i.test(txt)) {
         return "Variável não declarada: O compilador encontrou um nome desconhecido. Verifique se declarou a variável antes de usar ou se houve erro de digitação.";

@@ -394,17 +394,6 @@
             overflow: hidden !important;
             opacity: 0;
         }
-        .modo-foco-ativo #body-enunciado-foco #descricao-questao {
-            font-size: 0.8rem;
-            line-height: 1.45;
-        }
-        .modo-foco-ativo #body-enunciado-foco #nome-questao {
-            font-size: 1rem;
-        }
-        .modo-foco-ativo #body-enunciado-foco #info-tempo-limite {
-            font-size: 0.72rem !important;
-            padding: 3px 7px !important;
-        }
         .barra-minimalista-foco {
             display: none;
             flex-direction: column;
@@ -641,7 +630,7 @@
                         <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap">
                             <div class="mb-1 mb-md-0 d-flex align-items-center">
                                 <button type="button" id="btnRestaurarCodigo" class="btn btn-sm btn-outline-secondary py-1 px-3 font-weight-bold shadow-sm" style="font-size: 0.82rem;" title="Voltar ao código padrão">
-                                    <i class="fas fa-undo-alt mr-1"></i> Restaurar main()
+                                    <i class="fas fa-undo-alt mr-1"></i> {{LABEL_RESTAURAR_CODIGO}}
                                 </button>
                                 <span id="statusAutoSave" class="ml-2 d-inline-flex align-items-center justify-content-center" style="font-size: 1.05rem; cursor: default; transition: opacity 0.3s;" title="Não sincronizado à nuvem"><i class="fas fa-cloud-upload-alt text-muted"></i></span>
                             </div>

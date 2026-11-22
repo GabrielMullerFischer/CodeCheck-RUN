@@ -1896,7 +1896,7 @@ int main() {
         btnRestaurarModeloTemplateEl.addEventListener('click', () => {
             definirValorTemplateMain(TEMPLATE_PADRAO_MAIN_CUSTOM);
             if (editorTemplateMainCM) editorTemplateMainCM.focus();
-            mostrarToast("Modelo da main() restaurado!", "info", 2000);
+            mostrarToast("Modelo padrão restaurado!", "info", 2000);
         });
     }
 
@@ -2426,7 +2426,7 @@ Modo do Exercício: MAIN PADRÃO (Livre / Tradicional)
         let instrucaoTestesBase = '';
         if (testesBase.length > 0) {
             secaoTestesBase = `\nCasos de Teste Base (adicionados pelo professor como exemplo de entrada e saída):\n${JSON.stringify(testesBase, null, 2)}\n`;
-            instrucaoTestesBase = `\n6. Utilize os Casos de Teste Base fornecidos acima como referência obrigatória para o padrão de formatação de entrada e saída esperada, mantendo-os como os primeiros casos do array JSON.`;
+            instrucaoTestesBase = `\n5. Utilize os Casos de Teste Base fornecidos acima como referência obrigatória para o padrão de formatação de entrada e saída esperada, mantendo-os como os primeiros casos do array JSON.`;
         }
 
         const texto = `Você é um assistente especialista em criação de casos de teste para programação competitiva e juízes online (CodeCheck).
@@ -2440,17 +2440,16 @@ ${desc}
 ${contextoModoPrompt}
 ${secaoTestesBase}
 IMPORTANTE:
-1. Gere exatamente 50 casos de teste no total.
-2. ARREDONDAMENTO E PRECISÃO DECIMAL: Em exercícios que envolvam cálculos com números decimais, EVITE entradas que gerem resultados no limiar dúbio de arredondamento (como valores terminados em .xx5, .99, dízimas periódicas ou aproximações em que imprecisões de ponto flutuante na linguagem C possam divergir por centésimos do gabarito, ex.: 99.99 vs 100.00). Escolha entradas cujos cálculos produzam valores matematicamente limpos e determinísticos, garantindo que o código compilado em C gere exatamente a mesma saída cadastrada.
-3. Retorne APENAS um array JSON no formato abaixo, sem nenhum texto explicativo antes ou depois:
+1. ARREDONDAMENTO E PRECISÃO DECIMAL: Em exercícios que envolvam cálculos com números decimais, EVITE entradas que gerem resultados no limiar dúbio de arredondamento (como valores terminados em .xx5, .99, dízimas periódicas ou aproximações em que imprecisões de ponto flutuante na linguagem C possam divergir por centésimos do gabarito, ex.: 99.99 vs 100.00). Escolha entradas cujos cálculos produzam valores matematicamente limpos e determinísticos, garantindo que o código compilado em C gere exatamente a mesma saída cadastrada.
+2. Retorne APENAS um array JSON no formato abaixo, sem nenhum texto explicativo antes ou depois:
 [
   {
     "entrada": "...",
     "saida": "..."
   }
 ]
-4. A separação de múltiplos valores de entrada ou linhas deve ser feita por quebra de linha (\\n).
-5. Não adicione textos nem explicações fora do array JSON.${instrucaoTestesBase}`;
+3. A separação de múltiplos valores de entrada ou linhas deve ser feita por quebra de linha (\\n).
+4. Não adicione textos nem explicações fora do array JSON.${instrucaoTestesBase}`;
 
         return {
             texto,
@@ -2496,7 +2495,7 @@ Instruções da Lista:
 Para CADA exercício, forneça:
 1. Título claro e objetivo do exercício.
 2. Descrição detalhada da atividade (contextualizando o problema e especificando claramente o formato exato de leitura na entrada padrão stdin e de impressão na saída padrão stdout, sem exigir mensagens de prompt como "Digite um numero:").
-3. Exatamente 20 casos de teste rigorosos (cobrindo entradas normais, casos extremos e limites).
+3. Casos de teste rigorosos (cobrindo entradas normais, casos extremos e limites), respeitando a quantidade definida nas instruções acima.
 
 REGRAS DE PRECISÃO E FORMATAÇÃO DOS TESTES:
 - As entradas ("entrada") devem conter os valores que serão lidos pelo scanf/fgets (separados por \n). Comentários com "//" podem ser usados nas entradas dos casos de teste para identificar o que cada entrada representa para o aluno, pois o sistema os remove antes do scanf.
@@ -3192,7 +3191,13 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
             .replace(/\r/g, '\n');
         const trimmed = s.endsWith('\n') ? s.slice(0, -1) : s;
         if (trimmed === '') return [];
-        return trimmed.split('\n');
+        return trimmed.split('\n').map(line => {
+            let l = line.trimEnd();
+            if (l.includes('{') || l.includes('}')) {
+                l = l.replace(/\{\s*/g, '{').replace(/\s*\}/g, '}').replace(/\s*,\s*/g, ', ');
+            }
+            return l;
+        });
     }
 
     function renderizarDiffVisualSaida(gotRaw, expectedRaw) {
