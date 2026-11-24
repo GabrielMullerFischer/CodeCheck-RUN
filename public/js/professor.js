@@ -37,9 +37,32 @@ document.addEventListener('DOMContentLoaded', () => {
     const chkTempoAtividade = document.getElementById('chk-tempo-atividade');
     const boxTempoAtividade = document.getElementById('box-tempo-atividade');
     const inputTempoAtividade = document.getElementById('input-tempo-atividade');
+    const chkSuporteIA = document.getElementById('chk-suporte-ia');
+    const boxSuporteIA = document.getElementById('box-suporte-ia');
+    const chkIaSyntax = document.getElementById('chk-ia-syntax');
+    const chkIaLogic = document.getElementById('chk-ia-logic');
+    const chkIaLimitHints = document.getElementById('chk-ia-limit-hints');
+    const boxIaMaxHints = document.getElementById('box-ia-max-hints');
+    const inputIaMaxHints = document.getElementById('input-ia-max-hints');
+    const badgeCotaIA = document.getElementById('badge-cota-ia');
 
     const tabGerenciarLink = document.getElementById('tab-gerenciar-link');
-    const tabListasLink = document.getElementById('tab-listas-link');
+    const tabArquivosLink = document.getElementById('tab-arquivos-link');
+    const subtabMinhasListasLink = document.getElementById('subtab-minhas-listas-link');
+    const subtabMeusExerciciosLink = document.getElementById('subtab-meus-exercicios-link');
+    const btnIrCriarLista = document.getElementById('btnIrCriarLista');
+    const barraNavegacaoPasta = document.getElementById('barra-navegacao-pasta');
+    const btnVoltarPastas = document.getElementById('btnVoltarPastas');
+    const tituloPastaAtiva = document.getElementById('titulo-pasta-ativa');
+    const contadorPastaAtiva = document.getElementById('contador-pasta-ativa');
+    const btnToggleResumoSelecionados = document.getElementById('btnToggleResumoSelecionados');
+    const painelSelecionadosExpandido = document.getElementById('painel-selecionados-expandido');
+    const iconeExpandirSelecionados = document.getElementById('icone-expandir-selecionados');
+    const btnCancelarEdicaoLista = document.getElementById('btnCancelarEdicaoLista');
+    const badgeModoEdicaoLista = document.getElementById('badge-modo-edicao-lista');
+    const inputModalPasta = document.getElementById('modal-pasta');
+    const indicadorPastaExistente = document.getElementById('indicador-pasta-existente');
+    const menuDropdownPastas = document.getElementById('menuDropdownPastas');
     const nomeAtividadeGerenciar = document.getElementById('nome-atividade-gerenciar');
     const btnEditarAtividadeAtiva = document.getElementById('btnEditarAtividadeAtiva');
     const btnPreview = document.getElementById('btnPreview');
@@ -61,6 +84,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const btnAbrirModalImportarListaIA = document.getElementById('btnAbrirModalImportarListaIA');
     const btnCopiarPromptListaIA = document.getElementById('btnCopiarPromptListaIA');
+    const btnGerarListaDiretaIA = document.getElementById('btnGerarListaDiretaIA');
+    const badgeListaGeradaIA = document.getElementById('badgeListaGeradaIA');
     const btnConfirmarImportarListaIA = document.getElementById('btnConfirmarImportarListaIA');
     const inputImportarListaIATitulo = document.getElementById('inputImportarListaIATitulo');
     const inputImportarListaIAQtd = document.getElementById('inputImportarListaIAQtd');
@@ -68,6 +93,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const txtImportarListaJSON = document.getElementById('txtImportarListaJSON');
 
     const btnToggleImportarTestesIA = document.getElementById('btnToggleImportarTestesIA');
+    const btnGerarTestesIA = document.getElementById('btnGerarTestesIA');
+    const btnCancelarGerarTestesIA = document.getElementById('btnCancelarGerarTestesIA');
     const boxImportarTestesIA = document.getElementById('box-importar-testes-ia');
     const btnCopiarPromptTestesIA = document.getElementById('btnCopiarPromptTestesIA');
     const btnAplicarImportacaoTestes = document.getElementById('btnAplicarImportacaoTestes');
@@ -82,6 +109,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const modalAtivChkTempo = document.getElementById('modal-ativ-chk-tempo');
     const modalAtivBoxTempo = document.getElementById('modal-ativ-box-tempo');
     const modalAtivInputTempo = document.getElementById('modal-ativ-input-tempo');
+    const modalAtivChkSuporteIA = document.getElementById('modal-ativ-chk-suporte-ia');
+    const modalAtivBoxSuporteIA = document.getElementById('modal-ativ-box-suporte-ia');
+    const modalAtivChkIaSyntax = document.getElementById('modal-ativ-chk-ia-syntax');
+    const modalAtivChkIaLogic = document.getElementById('modal-ativ-chk-ia-logic');
+    const modalAtivChkIaLimitHints = document.getElementById('modal-ativ-chk-ia-limit-hints');
+    const modalAtivBoxIaMaxHints = document.getElementById('modal-ativ-box-ia-max-hints');
+    const modalAtivInputIaMaxHints = document.getElementById('modal-ativ-input-ia-max-hints');
     const btnSalvarConfigAtividadeModal = document.getElementById('btnSalvarConfigAtividadeModal');
 
     const modalConflitosImportacao = $('#modalResolverConflitosImportacao');
@@ -100,6 +134,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let exerciciosSelecionadosNovaLista = [];
     let exerciciosEdicaoOrdem = [];
+    let pastaAtivaExercicios = null;
+    let resumoSelecionadosExpandido = false;
+    let listaEmEdicaoId = null;
 
     const textareaInspecao = document.getElementById('modalInspecionarEditor');
     const selectTemaProf = document.getElementById('select-tema-editor-prof');
@@ -585,6 +622,124 @@ int main() {
         };
     }
 
+    function configurarToggleSuporteIA(chkMaster, box, chkSyntax, chkLogic, chkLimit, boxLimit, inputLimit) {
+        if (!chkMaster || !box) return;
+        chkMaster.addEventListener('change', () => {
+            if (chkMaster.checked) {
+                box.style.display = 'block';
+                if (chkSyntax && chkLogic && !chkSyntax.checked && !chkLogic.checked) {
+                    chkSyntax.checked = true;
+                    chkLogic.checked = true;
+                }
+                if (chkLimit && boxLimit) {
+                    boxLimit.style.display = chkLimit.checked ? 'flex' : 'none';
+                }
+            } else {
+                box.style.display = 'none';
+                if (chkSyntax) chkSyntax.checked = false;
+                if (chkLogic) chkLogic.checked = false;
+                if (chkLimit) chkLimit.checked = false;
+                if (boxLimit) boxLimit.style.display = 'none';
+            }
+        });
+        if (chkLimit && boxLimit) {
+            chkLimit.addEventListener('change', () => {
+                boxLimit.style.display = chkLimit.checked ? 'flex' : 'none';
+                if (chkLimit.checked && inputLimit && !inputLimit.value) {
+                    inputLimit.value = '5';
+                }
+            });
+        }
+    }
+
+    configurarToggleSuporteIA(chkSuporteIA, boxSuporteIA, chkIaSyntax, chkIaLogic, chkIaLimitHints, boxIaMaxHints, inputIaMaxHints);
+    configurarToggleSuporteIA(modalAtivChkSuporteIA, modalAtivBoxSuporteIA, modalAtivChkIaSyntax, modalAtivChkIaLogic, modalAtivChkIaLimitHints, modalAtivBoxIaMaxHints, modalAtivInputIaMaxHints);
+
+    const AI_FETCH_TIMEOUT_MS = 185000;
+    let sincronizandoStatusIA = false;
+    let loteTestesIaAtual = 0;
+
+    async function fetchComTimeout(url, options = {}, timeoutMs = AI_FETCH_TIMEOUT_MS) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+            return await fetch(url, { ...options, signal: controller.signal });
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    function aplicarBadgeStatusIA(data) {
+        if (!badgeCotaIA) return;
+        const disponivel = !!(data && data.available);
+        const modelo = (data && data.model) ? String(data.model) : 'local';
+        const totalFila = typeof data?.totalInQueue === 'number'
+            ? data.totalInQueue
+            : (typeof data?.queue?.totalInQueue === 'number' ? data.queue.totalInQueue : 0);
+        const aguardando = typeof data?.queued === 'number'
+            ? data.queued
+            : (typeof data?.queue?.queued === 'number' ? data.queue.queued : 0);
+        const emUso = !!(data?.busy || totalFila > 0);
+
+        let textoBadge;
+        let badgeClasses;
+        if (!disponivel) {
+            textoBadge = 'IA: Offline';
+            badgeClasses = 'badge badge-light border border-danger text-danger badge-ia-topbar';
+        } else if (totalFila > 0) {
+            textoBadge = `IA: Online (Fila: ${totalFila})`;
+            badgeClasses = 'badge badge-light border border-success text-success badge-ia-topbar';
+        } else {
+            textoBadge = 'IA: Online';
+            badgeClasses = 'badge badge-light border border-success text-success badge-ia-topbar';
+        }
+
+        const textoPopover = disponivel
+            ? `Modelo ativo no Ollama: ${modelo}. ${totalFila > 0 ? `Online (${totalFila} na fila).` : 'Online.'}`
+            : `Serviço Ollama offline (modelo configurado: ${modelo}).`;
+
+        badgeCotaIA.textContent = textoBadge;
+        badgeCotaIA.className = badgeClasses;
+        badgeCotaIA.setAttribute('data-content', textoPopover);
+
+        if (window.$ && typeof $(badgeCotaIA).popover === 'function') {
+            const popoverInst = $(badgeCotaIA).data('bs.popover');
+            if (popoverInst) {
+                popoverInst.config.title = 'IA Local (Ollama)';
+                popoverInst.config.content = textoPopover;
+                if (popoverInst.tip) {
+                    const bodyEl = popoverInst.tip.querySelector('.popover-body');
+                    if (bodyEl) bodyEl.textContent = textoPopover;
+                }
+            } else {
+                $(badgeCotaIA).popover({
+                    trigger: 'hover focus click',
+                    placement: 'left',
+                    title: 'IA Local (Ollama)',
+                    content: textoPopover
+                });
+            }
+        }
+    }
+
+    async function atualizarStatusCotaIA() {
+        if (!badgeCotaIA || sincronizandoStatusIA) return;
+        sincronizandoStatusIA = true;
+        try {
+            const res = await fetch(comLtik('/api/ai-quota'));
+            if (!res.ok) {
+                aplicarBadgeStatusIA({ available: false, model: 'indisponível' });
+                return;
+            }
+            const data = await res.json();
+            aplicarBadgeStatusIA(data);
+        } catch (err) {
+            aplicarBadgeStatusIA({ available: false, model: 'indisponível' });
+        } finally {
+            sincronizandoStatusIA = false;
+        }
+    }
+
     if (chkDefinirTempo && boxCampoTempo) {
         chkDefinirTempo.addEventListener('change', () => {
             boxCampoTempo.style.display = chkDefinirTempo.checked ? 'block' : 'none';
@@ -595,39 +750,302 @@ int main() {
         });
     }
 
+    function normalizarTextoBusca(str) {
+        return String(str || '')
+            .trim()
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '');
+    }
+
+    function normalizarNomePastaCliente(raw) {
+        if (typeof raw !== 'string') return 'Outros';
+        const limpo = raw.trim().slice(0, 80);
+        return limpo || 'Outros';
+    }
+
+    function obterPastasExistentes() {
+        const mapa = new Map();
+        const lista = window.todosMeusExerciciosCache || [];
+        lista.forEach(ex => {
+            const nome = normalizarNomePastaCliente(ex.folder);
+            const chave = nome.toLowerCase();
+            if (!mapa.has(chave)) {
+                mapa.set(chave, nome);
+            }
+        });
+        if (!mapa.has('outros')) {
+            mapa.set('outros', 'Outros');
+        }
+        return Array.from(mapa.values()).sort((a, b) => {
+            if (a.toLowerCase() === 'outros') return 1;
+            if (b.toLowerCase() === 'outros') return -1;
+            return a.localeCompare(b, undefined, { sensitivity: 'base' });
+        });
+    }
+
+    function validarVisualPastaModal() {
+        if (!inputModalPasta) return;
+        const digitado = inputModalPasta.value.trim();
+        const pastas = obterPastasExistentes();
+        const encontrada = digitado
+            ? pastas.find(p => p.toLowerCase() === digitado.toLowerCase())
+            : null;
+
+        if (encontrada) {
+            inputModalPasta.classList.add('pasta-input-encontrada');
+            if (indicadorPastaExistente) indicadorPastaExistente.style.display = 'inline';
+        } else {
+            inputModalPasta.classList.remove('pasta-input-encontrada');
+            if (indicadorPastaExistente) indicadorPastaExistente.style.display = 'none';
+        }
+    }
+
+    function atualizarDropdownPastasModal() {
+        if (!menuDropdownPastas) return;
+        const pastas = obterPastasExistentes();
+        menuDropdownPastas.innerHTML = '';
+        pastas.forEach(nomePasta => {
+            const btnItem = document.createElement('button');
+            btnItem.type = 'button';
+            btnItem.className = 'dropdown-item small font-weight-bold';
+            btnItem.textContent = nomePasta;
+            btnItem.onclick = () => {
+                if (inputModalPasta) {
+                    inputModalPasta.value = nomePasta;
+                    validarVisualPastaModal();
+                }
+            };
+            menuDropdownPastas.appendChild(btnItem);
+        });
+    }
+
+    if (inputModalPasta) {
+        inputModalPasta.addEventListener('input', validarVisualPastaModal);
+        inputModalPasta.addEventListener('focus', () => {
+            atualizarDropdownPastasModal();
+            validarVisualPastaModal();
+        });
+    }
+
+    function irParaMeusArquivos(subaba = 'listas') {
+        if (window.$ && tabArquivosLink) {
+            $(tabArquivosLink).tab('show');
+        }
+        if (window.$) {
+            if (subaba === 'exercicios' && subtabMeusExerciciosLink) {
+                $(subtabMeusExerciciosLink).tab('show');
+                const pillMeusEx = document.getElementById('pill-meus-ex');
+                if (pillMeusEx) $(pillMeusEx).tab('show');
+            } else if (subtabMinhasListasLink) {
+                $(subtabMinhasListasLink).tab('show');
+            }
+        }
+    }
+
+    function sairModoEdicaoLista() {
+        listaEmEdicaoId = null;
+        if (nomeNovaLista) nomeNovaLista.value = '';
+        const chkPriv = document.getElementById('chk-lista-privada');
+        if (chkPriv) chkPriv.checked = false;
+        exerciciosSelecionadosNovaLista = [];
+        if (badgeModoEdicaoLista) {
+            badgeModoEdicaoLista.style.display = 'none';
+            badgeModoEdicaoLista.textContent = '';
+        }
+        if (btnCancelarEdicaoLista) btnCancelarEdicaoLista.style.display = 'none';
+        if (btnSalvarNovaLista) btnSalvarNovaLista.textContent = 'Salvar Nova Lista';
+        atualizarBadgesCriarLista();
+    }
+
+    function iniciarModoCriarLista() {
+        sairModoEdicaoLista();
+        irParaMeusArquivos('exercicios');
+        if (nomeNovaLista) {
+            setTimeout(() => nomeNovaLista.focus(), 100);
+        }
+    }
+
+    function iniciarModoEditarListaNaTela(listId) {
+        const lista = (window.minhasListasCache || []).find(l => String(l._id) === String(listId));
+        if (!lista) return;
+
+        listaEmEdicaoId = String(lista._id);
+        if (nomeNovaLista) nomeNovaLista.value = lista.title || '';
+        const chkPriv = document.getElementById('chk-lista-privada');
+        if (chkPriv) chkPriv.checked = (lista.isPublic === false);
+        exerciciosSelecionadosNovaLista = Array.isArray(lista.exercises)
+            ? lista.exercises.map(ex => String(ex._id || ex))
+            : [];
+
+        if (badgeModoEdicaoLista) {
+            badgeModoEdicaoLista.textContent = `Editando: ${lista.title}`;
+            badgeModoEdicaoLista.style.display = 'inline-block';
+        }
+        if (btnCancelarEdicaoLista) btnCancelarEdicaoLista.style.display = 'inline-block';
+        if (btnSalvarNovaLista) btnSalvarNovaLista.textContent = 'Salvar Alterações';
+
+        irParaMeusArquivos('exercicios');
+        renderizarMeusExercicios(window.todosMeusExerciciosCache || []);
+    }
+
+    if (btnIrCriarLista) {
+        btnIrCriarLista.onclick = iniciarModoCriarLista;
+    }
+
+    if (btnCancelarEdicaoLista) {
+        btnCancelarEdicaoLista.onclick = () => {
+            sairModoEdicaoLista();
+            irParaMeusArquivos('listas');
+        };
+    }
+
+    if (btnVoltarPastas) {
+        btnVoltarPastas.onclick = () => {
+            pastaAtivaExercicios = null;
+            renderizarMeusExercicios(window.todosMeusExerciciosCache || []);
+        };
+    }
+
+    if (btnToggleResumoSelecionados) {
+        const alternarResumo = () => {
+            resumoSelecionadosExpandido = !resumoSelecionadosExpandido;
+            renderizarResumoSelecionadosInferior();
+        };
+        btnToggleResumoSelecionados.onclick = alternarResumo;
+        btnToggleResumoSelecionados.onkeydown = (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                alternarResumo();
+            }
+        };
+    }
+
     if (btnAbrirModalNovoExercicio) {
         btnAbrirModalNovoExercicio.onclick = () => {
             limparModalNovoExercicio();
-            document.getElementById('modalExercicioTituloCabecalho').innerHTML = '<i class="fas fa-plus-circle mr-2"></i> Cadastrar Novo Exercício';
+            atualizarDropdownPastasModal();
+            if (inputModalPasta && pastaAtivaExercicios) {
+                inputModalPasta.value = pastaAtivaExercicios;
+            }
+            validarVisualPastaModal();
+            document.getElementById('modalExercicioTituloCabecalho').textContent = 'Cadastrar Novo Exercício';
             $('#modalNovoExercicio').modal('show');
         };
     }
 
-    function atualizarBadgesCriarLista() {
-        if (!containerExercicios) return;
-        const itens = containerExercicios.querySelectorAll('.item-exercicio-criacao');
-        itens.forEach(item => {
-            const exId = item.dataset.exid;
-            const badge = item.querySelector('.badge-ordem-selecao');
-            const chk = item.querySelector('.chk-exercicio');
-            const idx = exerciciosSelecionadosNovaLista.indexOf(exId);
-            if (idx !== -1) {
-                const num = idx + 1;
-                if (badge) {
-                    badge.classList.add('selecionado');
-                    badge.innerText = num;
-                    badge.setAttribute('title', `${num}º exercício na lista (clique para remover)`);
-                }
-                if (chk) chk.checked = true;
-            } else {
-                if (badge) {
-                    badge.classList.remove('selecionado');
-                    badge.innerText = '';
-                    badge.setAttribute('title', 'Clique para adicionar à lista');
-                }
-                if (chk) chk.checked = false;
-            }
+    function renderizarResumoSelecionadosInferior() {
+        if (contadorEl) {
+            contadorEl.textContent = `Exercícios selecionados: ${exerciciosSelecionadosNovaLista.length}`;
+        }
+        if (iconeExpandirSelecionados) {
+            iconeExpandirSelecionados.className = resumoSelecionadosExpandido
+                ? 'fas fa-chevron-up ml-1'
+                : 'fas fa-chevron-down ml-1';
+        }
+        if (!painelSelecionadosExpandido) return;
+
+        if (!resumoSelecionadosExpandido) {
+            painelSelecionadosExpandido.style.display = 'none';
+            return;
+        }
+
+        painelSelecionadosExpandido.style.display = 'block';
+        painelSelecionadosExpandido.innerHTML = '';
+
+        if (exerciciosSelecionadosNovaLista.length === 0) {
+            painelSelecionadosExpandido.innerHTML = '<div class="p-3 small text-muted text-center">Nenhum exercício selecionado.</div>';
+            return;
+        }
+
+        const todosEx = window.todosMeusExerciciosCache || [];
+        exerciciosSelecionadosNovaLista.forEach((exId, idx) => {
+            const ex = todosEx.find(e => String(e._id) === String(exId));
+            const titulo = ex ? ex.title : `Exercício #${idx + 1}`;
+            const pasta = ex ? normalizarNomePastaCliente(ex.folder) : 'Outros';
+
+            const row = document.createElement('div');
+            row.className = 'item-resumo-selecionado';
+            row.innerHTML = `
+                <div class="d-flex align-items-center text-truncate" style="gap: 8px; min-width: 0;">
+                    <span class="badge badge-primary font-weight-bold" style="min-width: 24px;">${idx + 1}</span>
+                    <div class="text-truncate" style="min-width: 0;">
+                        <div class="small font-weight-bold text-dark text-truncate">${escapeHtml(titulo)}</div>
+                        <div class="text-muted" style="font-size: 0.74rem;">${escapeHtml(pasta)}</div>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center flex-shrink-0" style="gap: 4px;">
+                    <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-1 btn-subir-sel" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''} title="Mover para cima">
+                        <i class="fas fa-chevron-up" style="font-size: 0.72rem;"></i>
+                    </button>
+                    <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-1 btn-descer-sel" data-idx="${idx}" ${idx === exerciciosSelecionadosNovaLista.length - 1 ? 'disabled' : ''} title="Mover para baixo">
+                        <i class="fas fa-chevron-down" style="font-size: 0.72rem;"></i>
+                    </button>
+                    <button type="button" class="btn btn-xs btn-outline-danger py-0 px-2 btn-remover-sel" data-exid="${escapeHtml(exId)}" title="Remover da lista">
+                        &times;
+                    </button>
+                </div>
+            `;
+            painelSelecionadosExpandido.appendChild(row);
         });
+
+        painelSelecionadosExpandido.querySelectorAll('.btn-subir-sel').forEach(btn => {
+            btn.onclick = () => {
+                const i = parseInt(btn.dataset.idx, 10);
+                if (i > 0) {
+                    const tmp = exerciciosSelecionadosNovaLista[i - 1];
+                    exerciciosSelecionadosNovaLista[i - 1] = exerciciosSelecionadosNovaLista[i];
+                    exerciciosSelecionadosNovaLista[i] = tmp;
+                    atualizarBadgesCriarLista();
+                }
+            };
+        });
+        painelSelecionadosExpandido.querySelectorAll('.btn-descer-sel').forEach(btn => {
+            btn.onclick = () => {
+                const i = parseInt(btn.dataset.idx, 10);
+                if (i < exerciciosSelecionadosNovaLista.length - 1) {
+                    const tmp = exerciciosSelecionadosNovaLista[i + 1];
+                    exerciciosSelecionadosNovaLista[i + 1] = exerciciosSelecionadosNovaLista[i];
+                    exerciciosSelecionadosNovaLista[i] = tmp;
+                    atualizarBadgesCriarLista();
+                }
+            };
+        });
+        painelSelecionadosExpandido.querySelectorAll('.btn-remover-sel').forEach(btn => {
+            btn.onclick = () => {
+                alternarSelecaoExercicioNovaLista(btn.dataset.exid);
+            };
+        });
+    }
+
+    function atualizarBadgesCriarLista() {
+        if (containerExercicios) {
+            const itens = containerExercicios.querySelectorAll('.item-exercicio-criacao');
+            itens.forEach(item => {
+                const exId = item.dataset.exid;
+                const badge = item.querySelector('.badge-ordem-selecao');
+                const chk = item.querySelector('.chk-exercicio');
+                const idx = exerciciosSelecionadosNovaLista.indexOf(exId);
+                if (idx !== -1) {
+                    const num = idx + 1;
+                    item.classList.add('item-exercicio-selecionado');
+                    if (badge) {
+                        badge.classList.add('selecionado');
+                        badge.innerText = num;
+                        badge.setAttribute('title', `${num}º exercício na lista (clique para remover)`);
+                    }
+                    if (chk) chk.checked = true;
+                } else {
+                    item.classList.remove('item-exercicio-selecionado');
+                    if (badge) {
+                        badge.classList.remove('selecionado');
+                        badge.innerText = '';
+                        badge.setAttribute('title', 'Clique para adicionar à lista');
+                    }
+                    if (chk) chk.checked = false;
+                }
+            });
+        }
         atualizarContador();
     }
 
@@ -643,17 +1061,7 @@ int main() {
     }
 
     function atualizarContador() {
-        const selecionados = exerciciosSelecionadosNovaLista.length;
-        const total = containerExercicios ? containerExercicios.querySelectorAll('.item-exercicio-criacao').length : 0;
-        const termo = inputBuscaExercicio && inputBuscaExercicio.value.trim();
-        if (contadorEl) {
-            if (termo) {
-                const visiveis = containerExercicios.querySelectorAll('.item-exercicio-criacao:not([style*="display: none"])').length;
-                contadorEl.innerHTML = `<i class="fas fa-check-square mr-1"></i> ${selecionados} selecionados (${visiveis} de ${total} exibidos)`;
-            } else {
-                contadorEl.innerHTML = `<i class="fas fa-check-square mr-1"></i> ${selecionados} ${selecionados === 1 ? 'exercício selecionado' : 'exercícios selecionados'}`;
-            }
-        }
+        renderizarResumoSelecionadosInferior();
     }
 
     function abrirVisualizadorAluno(paramsQuery) {
@@ -695,7 +1103,11 @@ int main() {
                 isEvaluative: !!data.isEvaluative,
                 maxAttempts: data.maxAttempts || 3,
                 hasTimeLimit: !!data.hasTimeLimit,
-                timeLimitMinutes: data.timeLimitMinutes || 60
+                timeLimitMinutes: data.timeLimitMinutes || 60,
+                aiSyntaxHints: !!data.aiSyntaxHints,
+                aiLogicHints: !!data.aiLogicHints,
+                aiLimitHintsEnabled: !!data.aiLimitHintsEnabled,
+                aiMaxHintsPerExercise: data.aiMaxHintsPerExercise || data.defaultAiMaxHints || 5
             };
 
             renderizarMeusExercicios(data.meusExercicios || []);
@@ -718,6 +1130,19 @@ int main() {
             if (inputTempoAtividade) {
                 inputTempoAtividade.value = data.timeLimitMinutes || 60;
             }
+
+            const suporteIaAtivo = !!(data.aiSyntaxHints || data.aiLogicHints);
+            if (chkSuporteIA) {
+                chkSuporteIA.checked = suporteIaAtivo;
+                if (boxSuporteIA) boxSuporteIA.style.display = suporteIaAtivo ? 'block' : 'none';
+            }
+            if (chkIaSyntax) chkIaSyntax.checked = !!data.aiSyntaxHints;
+            if (chkIaLogic) chkIaLogic.checked = !!data.aiLogicHints;
+            if (chkIaLimitHints) {
+                chkIaLimitHints.checked = suporteIaAtivo && !!data.aiLimitHintsEnabled;
+                if (boxIaMaxHints) boxIaMaxHints.style.display = chkIaLimitHints.checked ? 'flex' : 'none';
+            }
+            if (inputIaMaxHints) inputIaMaxHints.value = data.aiMaxHintsPerExercise || data.defaultAiMaxHints || 5;
 
             if (idListaAtivaVinculada && listaAtivaObjeto) {
                 if (tabGerenciarLink) {
@@ -742,8 +1167,8 @@ int main() {
                     tabGerenciarLink.setAttribute('title', 'Vincule uma lista primeiro para liberar esta aba');
                 }
 
-                if (isInitialLoad && window.$ && tabListasLink) {
-                    $(tabListasLink).tab('show');
+                if (isInitialLoad && window.$ && tabArquivosLink) {
+                    $(tabArquivosLink).tab('show');
                 }
             }
         } catch (err) {
@@ -751,69 +1176,55 @@ int main() {
         }
     }
 
-    function renderizarMeusExercicios(meusEx) {
-        if (!containerExercicios) return;
-        containerExercicios.innerHTML = '';
-        if (meusEx.length === 0) {
-            exerciciosSelecionadosNovaLista = [];
-            containerExercicios.innerHTML = '<p class="text-muted p-2 mb-0">Nenhum exercício cadastrado ainda.</p>';
-            atualizarContador();
-            return;
-        }
-
-        // Mantém apenas os exercícios selecionados que ainda existem
-        exerciciosSelecionadosNovaLista = exerciciosSelecionadosNovaLista.filter(id =>
-            meusEx.some(e => String(e._id) === String(id))
-        );
-
-        const listaOrdenada = [...meusEx].sort((a, b) =>
-            (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' })
-        );
-
-        listaOrdenada.forEach(ex => {
-            const isPub = ex.isPublic !== false;
-            const exIdSafe = escapeHtml(ex._id);
-            const div = document.createElement('div');
-            div.className = 'list-group-item list-group-item-action border-0 border-bottom d-flex justify-content-between align-items-center py-3 item-exercicio-criacao';
-            div.dataset.exid = String(ex._id);
-            div.innerHTML = `
-                <div class="d-flex align-items-center mr-2 cursor-pointer btn-toggle-selecao-ex" data-exid="${exIdSafe}" style="flex-grow: 1; min-width: 0; user-select: none; overflow: visible; padding: 2px 0;">
-                    <input type="checkbox" class="chk-exercicio d-none" id="ex_${exIdSafe}" value="${exIdSafe}">
-                    <span class="badge-ordem-selecao" id="badge_ex_${exIdSafe}" title="Clique para adicionar à lista"></span>
-                    <label class="cursor-pointer mb-0 text-truncate ml-1" style="cursor: pointer; min-width: 0;">
+    function criarElementoExercicioRow(ex, mostrarPastaDiscreta = false) {
+        const isPub = ex.isPublic !== false;
+        const exIdSafe = escapeHtml(ex._id);
+        const pastaNome = normalizarNomePastaCliente(ex.folder);
+        const div = document.createElement('div');
+        div.className = 'list-group-item list-group-item-action border-0 border-bottom d-flex justify-content-between align-items-center py-2 item-exercicio-criacao';
+        div.dataset.exid = String(ex._id);
+        div.innerHTML = `
+            <div class="d-flex align-items-center mr-2 cursor-pointer btn-toggle-selecao-ex" data-exid="${exIdSafe}" style="flex-grow: 1; min-width: 0; user-select: none; overflow: visible; padding: 2px 0;">
+                <input type="checkbox" class="chk-exercicio d-none" id="ex_${exIdSafe}" value="${exIdSafe}">
+                <span class="badge-ordem-selecao" id="badge_ex_${exIdSafe}" title="Clique para adicionar à lista"></span>
+                <div class="ml-1 text-truncate" style="min-width: 0;">
+                    <div class="text-truncate">
                         <strong style="font-size: 1.02rem;">${escapeHtml(ex.title)}</strong>
                         <span class="badge badge-light border ml-1 font-weight-normal">${escapeHtml(ex.timeLimit || 5000)} ms</span>
                         ${obterBadgeModoExercicio(ex)}
-                    </label>
+                    </div>
+                    ${mostrarPastaDiscreta ? `<div class="small text-muted" style="font-size: 0.78rem;">${escapeHtml(pastaNome)}</div>` : ''}
                 </div>
-                <div class="text-nowrap d-flex align-items-center">
-                    ${isPub
-                    ? '<span class="badge badge-info mr-3 font-weight-bold p-2"><i class="fas fa-globe mr-1"></i>Público</span>'
-                    : '<span class="badge badge-privada mr-3 font-weight-bold p-2"><i class="fas fa-lock mr-1"></i>Privado</span>'}
-                    <button type="button" class="btn btn-outline-secondary btn-action-round mr-1 btn-ver-meu-ex shadow-sm" data-exid="${exIdSafe}" title="Ver enunciado e detalhes">
-                        <i class="fas fa-eye"></i>
-                    </button>
-                    <button type="button" class="btn btn-outline-info btn-action-round mr-1 btn-testar-ex shadow-sm" data-exid="${exIdSafe}" title="Testar no Modo Aluno">
-                        <i class="fas fa-play"></i>
-                    </button>
-                    <button type="button" class="btn btn-outline-primary btn-action-round mr-1 btn-editar-ex shadow-sm" data-exid="${exIdSafe}" title="Editar este exercício">
-                        <i class="fas fa-pencil-alt"></i>
-                    </button>
-                    <button type="button" class="btn btn-outline-danger btn-action-round btn-excluir-ex shadow-sm" data-exid="${exIdSafe}" title="Excluir este exercício">
-                        <i class="fas fa-trash-alt"></i>
-                    </button>
-                </div>
-            `;
-            containerExercicios.appendChild(div);
-        });
+            </div>
+            <div class="text-nowrap d-flex align-items-center">
+                ${isPub
+                ? '<span class="badge badge-light border text-secondary mr-2 font-weight-bold px-2 py-1">Público</span>'
+                : '<span class="badge badge-privada mr-2 font-weight-bold px-2 py-1">Privado</span>'}
+                <button type="button" class="btn btn-outline-info btn-action-compact mr-1 btn-ver-meu-ex shadow-sm" data-exid="${exIdSafe}" title="Ver enunciado e detalhes">
+                    <i class="fas fa-eye"></i>
+                </button>
+                <button type="button" class="btn btn-outline-success btn-action-compact mr-1 btn-testar-ex shadow-sm" data-exid="${exIdSafe}" title="Testar no Modo Aluno">
+                    <i class="fas fa-play"></i>
+                </button>
+                <button type="button" class="btn btn-outline-primary btn-action-compact mr-1 btn-editar-ex shadow-sm" data-exid="${exIdSafe}" title="Editar este exercício">
+                    <i class="fas fa-pencil-alt"></i>
+                </button>
+                <button type="button" class="btn btn-outline-danger btn-action-compact btn-excluir-ex shadow-sm" data-exid="${exIdSafe}" title="Excluir este exercício">
+                    <i class="fas fa-trash-alt"></i>
+                </button>
+            </div>
+        `;
+        return div;
+    }
 
+    function vincularEventosExerciciosLista() {
+        if (!containerExercicios) return;
         containerExercicios.querySelectorAll('.btn-toggle-selecao-ex').forEach(item => {
             item.onclick = (e) => {
                 e.preventDefault();
                 alternarSelecaoExercicioNovaLista(item.dataset.exid);
             };
         });
-
         containerExercicios.querySelectorAll('.btn-ver-meu-ex').forEach(btn => {
             btn.onclick = () => exibirDetalhesExercicioModal(btn.dataset.exid, false);
         });
@@ -826,7 +1237,138 @@ int main() {
         containerExercicios.querySelectorAll('.btn-excluir-ex').forEach(btn => {
             btn.onclick = () => solicitarExclusaoExercicio(btn.dataset.exid);
         });
+    }
 
+    function renderizarMeusExercicios(meusEx) {
+        if (!containerExercicios) return;
+        containerExercicios.innerHTML = '';
+
+        const listaEx = Array.isArray(meusEx) ? meusEx : [];
+        if (listaEx.length === 0) {
+            exerciciosSelecionadosNovaLista = [];
+            pastaAtivaExercicios = null;
+            if (barraNavegacaoPasta) barraNavegacaoPasta.style.setProperty('display', 'none', 'important');
+            containerExercicios.innerHTML = '<p class="text-muted p-3 mb-0 text-center">Nenhum exercício cadastrado ainda.</p>';
+            atualizarDropdownPastasModal();
+            atualizarContador();
+            return;
+        }
+
+        // Mantém apenas os exercícios selecionados que ainda existem
+        exerciciosSelecionadosNovaLista = exerciciosSelecionadosNovaLista.filter(id =>
+            listaEx.some(e => String(e._id) === String(id))
+        );
+        atualizarDropdownPastasModal();
+
+        const termoBusca = normalizarTextoBusca(inputBuscaExercicio ? inputBuscaExercicio.value : '');
+
+        // Modo 1: Busca global em todas as pastas simultaneamente
+        if (termoBusca) {
+            if (barraNavegacaoPasta) barraNavegacaoPasta.style.setProperty('display', 'none', 'important');
+            const filtrados = listaEx
+                .filter(ex => {
+                    const tit = normalizarTextoBusca(ex.title);
+                    const pas = normalizarTextoBusca(normalizarNomePastaCliente(ex.folder));
+                    return tit.includes(termoBusca) || pas.includes(termoBusca);
+                })
+                .sort((a, b) => (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' }));
+
+            if (filtrados.length === 0) {
+                containerExercicios.innerHTML = '<div class="text-center text-muted p-4 small">Nenhum exercício encontrado em nenhuma pasta para esta pesquisa.</div>';
+                atualizarContador();
+                return;
+            }
+
+            filtrados.forEach(ex => {
+                containerExercicios.appendChild(criarElementoExercicioRow(ex, true));
+            });
+            vincularEventosExerciciosLista();
+            atualizarBadgesCriarLista();
+            return;
+        }
+
+        // Agrupa exercícios por pasta (case-insensitive, preservando grafia original)
+        const pastasMap = new Map();
+        listaEx.forEach(ex => {
+            const nomePasta = normalizarNomePastaCliente(ex.folder);
+            const chave = nomePasta.toLowerCase();
+            if (!pastasMap.has(chave)) {
+                pastasMap.set(chave, { nome: nomePasta, exercicios: [] });
+            }
+            pastasMap.get(chave).exercicios.push(ex);
+        });
+
+        // Verifica se a pasta ativa ainda existe
+        if (pastaAtivaExercicios && !pastasMap.has(pastaAtivaExercicios.toLowerCase())) {
+            pastaAtivaExercicios = null;
+        }
+
+        // Modo 2: Grade compacta de pastas
+        if (!pastaAtivaExercicios) {
+            if (barraNavegacaoPasta) barraNavegacaoPasta.style.setProperty('display', 'none', 'important');
+            const pastasOrdenadas = Array.from(pastasMap.values()).sort((a, b) => {
+                if (a.nome.toLowerCase() === 'outros') return 1;
+                if (b.nome.toLowerCase() === 'outros') return -1;
+                return a.nome.localeCompare(b.nome, undefined, { sensitivity: 'base' });
+            });
+
+            const grid = document.createElement('div');
+            grid.className = 'pasta-grid';
+            pastasOrdenadas.forEach(grupo => {
+                const totalEx = grupo.exercicios.length;
+                const qtdSelNaPasta = grupo.exercicios.filter(ex =>
+                    exerciciosSelecionadosNovaLista.includes(String(ex._id))
+                ).length;
+
+                const card = document.createElement('div');
+                card.className = `pasta-card${qtdSelNaPasta > 0 ? ' pasta-com-selecionados' : ''}`;
+                card.setAttribute('role', 'button');
+                card.setAttribute('tabindex', '0');
+                card.dataset.pasta = grupo.nome;
+                card.innerHTML = `
+                    <div class="d-flex justify-content-between align-items-start" style="gap: 6px;">
+                        <span class="pasta-card-titulo">${escapeHtml(grupo.nome)}</span>
+                        ${qtdSelNaPasta > 0 ? `<span class="badge badge-primary font-weight-bold">${qtdSelNaPasta}</span>` : ''}
+                    </div>
+                    <div class="small text-muted mt-2">
+                        ${totalEx} ${totalEx === 1 ? 'exercício' : 'exercícios'}
+                    </div>
+                `;
+                const abrirPasta = () => {
+                    pastaAtivaExercicios = grupo.nome;
+                    renderizarMeusExercicios(window.todosMeusExerciciosCache || []);
+                };
+                card.onclick = abrirPasta;
+                card.onkeydown = (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        abrirPasta();
+                    }
+                };
+                grid.appendChild(card);
+            });
+
+            containerExercicios.appendChild(grid);
+            atualizarContador();
+            return;
+        }
+
+        // Modo 3: Dentro de uma pasta aberta
+        const grupoAtivo = pastasMap.get(pastaAtivaExercicios.toLowerCase());
+        const exerciciosDaPasta = [...grupoAtivo.exercicios].sort((a, b) =>
+            (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' })
+        );
+
+        if (barraNavegacaoPasta) barraNavegacaoPasta.style.setProperty('display', 'flex', 'important');
+        if (tituloPastaAtiva) tituloPastaAtiva.textContent = grupoAtivo.nome;
+        if (contadorPastaAtiva) {
+            contadorPastaAtiva.textContent = `${exerciciosDaPasta.length} ${exerciciosDaPasta.length === 1 ? 'exercício' : 'exercícios'}`;
+        }
+
+        exerciciosDaPasta.forEach(ex => {
+            containerExercicios.appendChild(criarElementoExercicioRow(ex, false));
+        });
+        vincularEventosExerciciosLista();
         atualizarBadgesCriarLista();
     }
 
@@ -859,13 +1401,13 @@ int main() {
                 }
                 </div>
                 <div class="text-nowrap d-flex align-items-center">
-                    <button type="button" class="btn btn-outline-secondary btn-action-round mr-1 btn-ver-ex shadow-sm" data-exid="${exIdSafe}" title="Ver enunciado e detalhes">
+                    <button type="button" class="btn btn-outline-info btn-action-compact mr-1 btn-ver-ex shadow-sm" data-exid="${exIdSafe}" title="Ver enunciado e detalhes">
                         <i class="fas fa-eye"></i>
                     </button>
-                    <button type="button" class="btn btn-outline-info btn-action-round mr-1 btn-testar-ex-comunidade shadow-sm" data-exid="${exIdSafe}" title="Testar no Modo Aluno">
+                    <button type="button" class="btn btn-outline-success btn-action-compact mr-1 btn-testar-ex-comunidade shadow-sm" data-exid="${exIdSafe}" title="Testar no Modo Aluno">
                         <i class="fas fa-play"></i>
                     </button>
-                    <button type="button" class="btn btn-outline-success btn-action-round btn-importar-ex shadow-sm" data-exid="${exIdSafe}" title="Importar para Meus Exercícios">
+                    <button type="button" class="btn btn-outline-orange btn-action-compact btn-importar-ex shadow-sm" data-exid="${exIdSafe}" title="Importar para Meus Exercícios">
                         <i class="fas fa-file-import"></i>
                     </button>
                 </div>
@@ -945,7 +1487,7 @@ int main() {
         containerListas.innerHTML = '';
 
         if (minhasListas.length === 0) {
-            containerListas.innerHTML = '<p class="text-muted p-3 mb-0 text-center">Você ainda não criou nenhuma lista. Crie uma na Aba "Criar Lista" ou importe do Banco Universal.</p>';
+            containerListas.innerHTML = '<p class="text-muted p-3 mb-0 text-center">Você ainda não criou nenhuma lista. Clique em "Criar Lista" ou importe do Banco Universal.</p>';
             return;
         }
 
@@ -957,7 +1499,7 @@ int main() {
             const isPub = lista.isPublic !== false;
             const listIdSafe = escapeHtml(lista._id);
             const div = document.createElement('div');
-            div.className = 'list-group-item list-group-item-action border-0 border-bottom d-flex justify-content-between align-items-center py-3';
+            div.className = 'list-group-item list-group-item-action border-0 border-bottom d-flex justify-content-between align-items-center lista-item-compacto';
 
             div.innerHTML = `
                 <div class="custom-control custom-radio mr-2 d-inline-flex align-items-center">
@@ -965,20 +1507,20 @@ int main() {
                     <label class="custom-control-label font-weight-bold d-inline-flex align-items-center flex-wrap" for="lista_${listIdSafe}">
                         <span style="font-size: 1.02rem;">${escapeHtml(lista.title)}</span>
                         <span class="badge badge-light border text-muted ml-2">${lista.exercises ? lista.exercises.length : 0} exercícios</span>
-                        ${isVinculada ? '<span class="badge badge-success ml-2 font-weight-bold"><i class="fas fa-check-circle mr-1"></i>Ativa</span>' : ''}
+                        ${isVinculada ? '<span class="badge badge-success ml-2 font-weight-bold">Ativa</span>' : ''}
                     </label>
                 </div>
                 <div class="text-nowrap d-flex align-items-center">
                     ${isPub
-                    ? '<span class="badge badge-info mr-3 font-weight-bold p-2"><i class="fas fa-globe mr-1"></i>Pública</span>'
-                    : '<span class="badge badge-privada mr-3 font-weight-bold p-2"><i class="fas fa-lock mr-1"></i>Privada</span>'}
-                    <button type="button" class="btn btn-outline-info btn-action-round mr-1 btn-testar-minha-lista shadow-sm" data-listid="${listIdSafe}" title="Testar lista no Modo Aluno">
+                    ? '<span class="badge badge-light border text-secondary mr-2 font-weight-bold px-2 py-1">Pública</span>'
+                    : '<span class="badge badge-privada mr-2 font-weight-bold px-2 py-1">Privada</span>'}
+                    <button type="button" class="btn btn-outline-success btn-action-compact mr-1 btn-testar-minha-lista shadow-sm" data-listid="${listIdSafe}" title="Testar lista no Modo Aluno">
                         <i class="fas fa-play"></i>
                     </button>
-                    <button type="button" class="btn btn-outline-primary btn-action-round mr-1 btn-editar-minha-lista shadow-sm" data-listid="${listIdSafe}" title="Editar esta lista">
+                    <button type="button" class="btn btn-outline-primary btn-action-compact mr-1 btn-editar-minha-lista shadow-sm" data-listid="${listIdSafe}" title="Editar ou adicionar exercícios nesta lista">
                         <i class="fas fa-pencil-alt"></i>
                     </button>
-                    <button type="button" class="btn btn-outline-danger btn-action-round btn-excluir-minha-lista shadow-sm" data-listid="${listIdSafe}" title="Excluir esta lista">
+                    <button type="button" class="btn btn-outline-danger btn-action-compact btn-excluir-minha-lista shadow-sm" data-listid="${listIdSafe}" title="Excluir esta lista">
                         <i class="fas fa-trash-alt"></i>
                     </button>
                 </div>
@@ -995,7 +1537,7 @@ int main() {
             btn.onclick = () => abrirVisualizadorAluno(`listId=${btn.dataset.listid}`);
         });
         containerListas.querySelectorAll('.btn-editar-minha-lista').forEach(btn => {
-            btn.onclick = () => abrirModalEditarLista(btn.dataset.listid);
+            btn.onclick = () => iniciarModoEditarListaNaTela(btn.dataset.listid);
         });
         containerListas.querySelectorAll('.btn-excluir-minha-lista').forEach(btn => {
             btn.onclick = () => excluirLista(btn.dataset.listid);
@@ -1109,13 +1651,13 @@ int main() {
                 }
                 </div>
                 <div class="text-nowrap d-flex align-items-center">
-                    <button type="button" class="btn btn-outline-secondary btn-action-round mr-1 btn-ver-lista shadow-sm" data-listid="${listIdSafe}" title="Ver exercícios da lista">
+                    <button type="button" class="btn btn-outline-info btn-action-compact mr-1 btn-ver-lista shadow-sm" data-listid="${listIdSafe}" title="Ver exercícios da lista">
                         <i class="fas fa-eye"></i>
                     </button>
-                    <button type="button" class="btn btn-outline-info btn-action-round mr-1 btn-testar-lista-comunidade shadow-sm" data-listid="${listIdSafe}" title="Testar lista no Modo Aluno">
+                    <button type="button" class="btn btn-outline-success btn-action-compact mr-1 btn-testar-lista-comunidade shadow-sm" data-listid="${listIdSafe}" title="Testar lista no Modo Aluno">
                         <i class="fas fa-play"></i>
                     </button>
-                    <button type="button" class="btn btn-outline-success btn-action-round btn-importar-lista shadow-sm" data-listid="${listIdSafe}" title="Importar para Minhas Listas">
+                    <button type="button" class="btn btn-outline-orange btn-action-compact btn-importar-lista shadow-sm" data-listid="${listIdSafe}" title="Importar para Minhas Listas">
                         <i class="fas fa-file-import"></i>
                     </button>
                 </div>
@@ -1166,7 +1708,7 @@ int main() {
                         <span><strong>#${idx + 1}</strong> - ${escapeHtml(ex.title)}</span>
                         <div class="d-flex align-items-center">
                             <span class="badge badge-light border mr-2">${escapeHtml(ex.timeLimit || 5000)} ms</span>
-                            <button type="button" class="btn btn-xs btn-outline-info font-weight-bold btn-testar-ex-modal shadow-sm" data-exid="${exIdSafe}" title="Testar este exercício">
+                            <button type="button" class="btn btn-xs btn-outline-success font-weight-bold btn-testar-ex-modal shadow-sm" data-exid="${exIdSafe}" title="Testar este exercício">
                                 <i class="fas fa-play mr-1"></i> Testar
                             </button>
                         </div>
@@ -1241,6 +1783,7 @@ int main() {
                 const idx = exerciciosEdicaoOrdem.indexOf(id);
                 if (idx !== -1) {
                     const num = idx + 1;
+                    item.classList.add('item-exercicio-selecionado');
                     if (badge) {
                         badge.classList.add('selecionado');
                         badge.innerText = num;
@@ -1248,6 +1791,7 @@ int main() {
                     }
                     if (chk) chk.checked = true;
                 } else {
+                    item.classList.remove('item-exercicio-selecionado');
                     if (badge) {
                         badge.classList.remove('selecionado');
                         badge.innerText = '';
@@ -1273,7 +1817,7 @@ int main() {
                         <span class="badge badge-light border ml-1 font-weight-normal">${escapeHtml(ex.timeLimit || 5000)} ms</span>
                     </label>
                 </div>
-                <button type="button" class="btn btn-outline-secondary btn-action-round btn-ver-ex-modal shadow-sm" data-exid="${exIdSafe}" title="Ver enunciado do exercício" style="width: 32px; height: 32px; font-size: 0.95rem;">
+                <button type="button" class="btn btn-outline-info btn-action-compact btn-ver-ex-modal shadow-sm" data-exid="${exIdSafe}" title="Ver enunciado do exercício">
                     <i class="fas fa-eye"></i>
                 </button>
             `;
@@ -1421,9 +1965,14 @@ int main() {
 
         limparModalNovoExercicio();
 
-        document.getElementById('modalExercicioTituloCabecalho').innerHTML = '<i class="fas fa-pencil-alt mr-2"></i> Editar Exercício';
+        document.getElementById('modalExercicioTituloCabecalho').textContent = 'Editar Exercício';
         document.getElementById('modal-exercicio-id').value = ex._id;
         document.getElementById('modal-titulo').value = ex.title;
+        if (inputModalPasta) {
+            inputModalPasta.value = normalizarNomePastaCliente(ex.folder);
+            atualizarDropdownPastasModal();
+            validarVisualPastaModal();
+        }
         document.getElementById('modal-desc').value = ex.description;
         document.getElementById('modal-exercicio-privado').checked = (ex.isPublic === false);
 
@@ -1545,6 +2094,19 @@ int main() {
                 modalAtivInputTempo.value = cfg.timeLimitMinutes || 60;
             }
 
+            const suporteAtivoModal = !!(cfg.aiSyntaxHints || cfg.aiLogicHints);
+            if (modalAtivChkSuporteIA) {
+                modalAtivChkSuporteIA.checked = suporteAtivoModal;
+                if (modalAtivBoxSuporteIA) modalAtivBoxSuporteIA.style.display = suporteAtivoModal ? 'block' : 'none';
+            }
+            if (modalAtivChkIaSyntax) modalAtivChkIaSyntax.checked = !!cfg.aiSyntaxHints;
+            if (modalAtivChkIaLogic) modalAtivChkIaLogic.checked = !!cfg.aiLogicHints;
+            if (modalAtivChkIaLimitHints) {
+                modalAtivChkIaLimitHints.checked = suporteAtivoModal && !!cfg.aiLimitHintsEnabled;
+                if (modalAtivBoxIaMaxHints) modalAtivBoxIaMaxHints.style.display = modalAtivChkIaLimitHints.checked ? 'flex' : 'none';
+            }
+            if (modalAtivInputIaMaxHints) modalAtivInputIaMaxHints.value = cfg.aiMaxHintsPerExercise || 5;
+
             $('#modalEditarAtividade').modal('show');
         };
     }
@@ -1555,6 +2117,19 @@ int main() {
             const activityId = activityIdMeta ? activityIdMeta.content.trim() : '';
             if (!activityId) return;
 
+            const isEvaluativeModal = !!(modalAtivChkTentativas && modalAtivChkTentativas.checked);
+            const maxAttemptsModal = parseInt(modalAtivInputTentativas?.value, 10) || 3;
+            const suporteAtivo = !!(modalAtivChkSuporteIA && modalAtivChkSuporteIA.checked);
+            const aiSyntaxModal = suporteAtivo && !!(modalAtivChkIaSyntax && modalAtivChkIaSyntax.checked);
+            const aiLogicModal = suporteAtivo && !!(modalAtivChkIaLogic && modalAtivChkIaLogic.checked);
+            const aiLimitHintsModal = (aiSyntaxModal || aiLogicModal) && !!(modalAtivChkIaLimitHints && modalAtivChkIaLimitHints.checked);
+            const aiMaxHintsModal = parseInt(modalAtivInputIaMaxHints?.value, 10) || 5;
+
+            if ((isEvaluativeModal && maxAttemptsModal > 200) || (aiLimitHintsModal && aiMaxHintsModal > 200)) {
+                mostrarToast("O teto máximo quando o limite de tentativas está ativo é 200.", "danger");
+                return;
+            }
+
             btnSalvarConfigAtividadeModal.disabled = true;
             btnSalvarConfigAtividadeModal.innerText = "Salvando...";
 
@@ -1564,10 +2139,14 @@ int main() {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         activityId,
-                        isEvaluative: modalAtivChkTentativas.checked,
-                        maxAttempts: parseInt(modalAtivInputTentativas.value, 10) || 3,
+                        isEvaluative: isEvaluativeModal,
+                        maxAttempts: maxAttemptsModal,
                         hasTimeLimit: modalAtivChkTempo.checked,
-                        timeLimitMinutes: parseInt(modalAtivInputTempo.value, 10) || 0
+                        timeLimitMinutes: parseInt(modalAtivInputTempo.value, 10) || 0,
+                        aiSyntaxHints: aiSyntaxModal,
+                        aiLogicHints: aiLogicModal,
+                        aiLimitHintsEnabled: aiLimitHintsModal,
+                        aiMaxHintsPerExercise: Math.max(aiMaxHintsModal, 1)
                     })
                 });
 
@@ -1735,19 +2314,19 @@ int main() {
                 boxVars.innerHTML = `
                     <div class="form-row">
                         ${parsed.params.map((p, idx) => {
-                            const val = linhasAtuais[idx] !== undefined ? linhasAtuais[idx] : '';
-                            let labelTipo = `Variável <strong>${escapeHtml(p.name)}</strong> (${escapeHtml(p.type)}):`;
+                    const val = linhasAtuais[idx] !== undefined ? linhasAtuais[idx] : '';
+                    let labelTipo = `Variável <strong>${escapeHtml(p.name)}</strong> (${escapeHtml(p.type)}):`;
 
-                            if (p.kind === 'vector') {
-                                labelTipo = `Vetor <strong>${escapeHtml(p.name)}</strong> (${escapeHtml(p.type)}[]):`;
-                            } else if (p.kind === 'matrix') {
-                                const dim = p.matrixKind === 'fixed' ? `[][${p.cols}]` : '**';
-                                labelTipo = `Matriz <strong>${escapeHtml(p.name)}</strong> (${escapeHtml(p.type)}${dim}):`;
-                            } else if (p.kind === 'string') {
-                                labelTipo = `Texto <strong>${escapeHtml(p.name)}</strong> (char[]):`;
-                            }
+                    if (p.kind === 'vector') {
+                        labelTipo = `Vetor <strong>${escapeHtml(p.name)}</strong> (${escapeHtml(p.type)}[]):`;
+                    } else if (p.kind === 'matrix') {
+                        const dim = p.matrixKind === 'fixed' ? `[][${p.cols}]` : '**';
+                        labelTipo = `Matriz <strong>${escapeHtml(p.name)}</strong> (${escapeHtml(p.type)}${dim}):`;
+                    } else if (p.kind === 'string') {
+                        labelTipo = `Texto <strong>${escapeHtml(p.name)}</strong> (char[]):`;
+                    }
 
-                            return `
+                    return `
                                 <div class="${colClass} mb-2">
                                     <label class="small font-weight-bold text-muted mb-1 d-block">
                                         ${labelTipo}
@@ -1758,7 +2337,7 @@ int main() {
                                         placeholder="Valor de ${escapeHtml(p.name)}">
                                 </div>
                             `;
-                        }).join('')}
+                }).join('')}
                     </div>
                 `;
 
@@ -1928,10 +2507,13 @@ int main() {
         });
     }
 
-    function criarItemTesteHTML(idx, inputVal = '', outputVal = '', isVisible = false) {
+    function criarItemTesteHTML(idx, inputVal = '', outputVal = '', isVisible = false, isAiGenerated = false) {
         const div = document.createElement('div');
         div.className = 'teste-item border rounded p-3 mb-2 bg-light position-relative';
         const uniqueId = 'chk-visivel-' + Date.now() + '-' + Math.floor(Math.random() * 100000);
+        const badgeIaHTML = isAiGenerated
+            ? '<span class="badge badge-light border text-muted font-weight-normal">Gerado por IA</span>'
+            : '';
         div.innerHTML = `
             <button type="button" class="close position-absolute btn-remover-teste" 
                     style="top: 4px; right: 10px; z-index: 10; width: 26px; height: 26px; line-height: 26px; text-align: center; outline: none; cursor: pointer;" 
@@ -1940,7 +2522,10 @@ int main() {
                 <span aria-hidden="true">&times;</span>
             </button>
             <div class="d-flex justify-content-between align-items-center mb-2 pr-4">
-                <span class="badge badge-secondary font-weight-bold">Caso de Teste #${idx}</span>
+                <div class="d-flex align-items-center flex-wrap" style="gap: 6px;">
+                    <span class="badge badge-secondary font-weight-bold">Caso de Teste #${idx}</span>
+                    ${badgeIaHTML}
+                </div>
                 <div class="custom-control custom-checkbox mr-3">
                     <input type="checkbox" class="custom-control-input chk-teste-visivel" id="${uniqueId}" ${isVisible ? 'checked' : ''}>
                     <label class="custom-control-label small font-weight-bold text-primary cursor-pointer" for="${uniqueId}">
@@ -2034,6 +2619,7 @@ int main() {
         modalBtnSalvarEx.onclick = async () => {
             const editId = document.getElementById('modal-exercicio-id')?.value;
             const title = document.getElementById('modal-titulo')?.value.trim();
+            const folder = normalizarNomePastaCliente(inputModalPasta?.value);
             const description = document.getElementById('modal-desc')?.value.trim();
             const isPrivate = document.getElementById('modal-exercicio-privado')?.checked || false;
             const chkDefinirTempoEl = document.getElementById('chk-definir-tempo-limite');
@@ -2156,6 +2742,7 @@ int main() {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         title,
+                        folder,
                         description,
                         tests,
                         isPrivate,
@@ -2219,9 +2806,10 @@ int main() {
             const title = nomeNovaLista?.value.trim();
             const selecionados = [...exerciciosSelecionadosNovaLista];
             const isPrivate = document.getElementById('chk-lista-privada')?.checked || false;
+            const editandoId = listaEmEdicaoId;
 
             if (!title) {
-                mostrarToast("Informe um nome para a nova lista.", "warning");
+                mostrarToast("Informe um nome para a lista.", "warning");
                 return;
             }
             if (selecionados.length === 0) {
@@ -2231,8 +2819,10 @@ int main() {
             btnSalvarNovaLista.disabled = true;
             btnSalvarNovaLista.innerText = "Salvando Lista...";
             try {
-                const res = await fetch(comLtik('/judge/lista'), {
-                    method: 'POST',
+                const url = editandoId ? `/judge/lista/${encodeURIComponent(editandoId)}` : '/judge/lista';
+                const method = editandoId ? 'PUT' : 'POST';
+                const res = await fetch(comLtik(url), {
+                    method,
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ title, exercises: selecionados, isPrivate })
                 });
@@ -2243,22 +2833,18 @@ int main() {
                     data = { error: await res.text() };
                 }
                 if (res.ok && data.success) {
-                    mostrarToast("Lista criada com sucesso!", "success");
-                    nomeNovaLista.value = '';
-                    const chkListaPrivada = document.getElementById('chk-lista-privada');
-                    if (chkListaPrivada) chkListaPrivada.checked = false;
-                    exerciciosSelecionadosNovaLista = [];
-                    atualizarBadgesCriarLista();
+                    mostrarToast(editandoId ? "Lista atualizada com sucesso!" : "Lista criada com sucesso!", "success");
+                    sairModoEdicaoLista();
                     await carregarEstadoInicial(false);
-                    if (window.$ && tabListasLink) $(tabListasLink).tab('show');
+                    irParaMeusArquivos('listas');
                 } else {
                     mostrarToast(data.error || "Não autorizado", "danger");
                 }
             } catch (err) {
-                mostrarToast("Erro de conexão ao criar lista.", "danger");
+                mostrarToast("Erro de conexão ao salvar lista.", "danger");
             } finally {
                 btnSalvarNovaLista.disabled = false;
-                btnSalvarNovaLista.innerText = "Salvar Nova Lista";
+                btnSalvarNovaLista.innerText = listaEmEdicaoId ? "Salvar Alterações" : "Salvar Nova Lista";
             }
         };
     }
@@ -2660,9 +3246,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                     }
                 }
 
-                if (window.$ && tabListasLink) {
-                    $(tabListasLink).tab('show');
-                }
+                irParaMeusArquivos('listas');
             } else {
                 mostrarToast(data.error || "Erro ao criar lista com prompt.", "danger");
             }
@@ -2718,6 +3302,254 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
         };
     }
 
+    let jobGerarTestesIaAtivo = null;
+    let timerPollingTestesIA = null;
+
+    function encerrarMonitoramentoTestesIA(notificarServidor = false) {
+        if (timerPollingTestesIA) {
+            clearInterval(timerPollingTestesIA);
+            timerPollingTestesIA = null;
+        }
+        const jobParaCancelar = jobGerarTestesIaAtivo;
+        jobGerarTestesIaAtivo = null;
+
+        if (notificarServidor && jobParaCancelar) {
+            fetch(comLtik(`/api/ai-job/cancelar/${encodeURIComponent(jobParaCancelar)}`), {
+                method: 'POST'
+            }).catch(() => { });
+        }
+
+        if (btnCancelarGerarTestesIA) {
+            btnCancelarGerarTestesIA.style.display = 'none';
+            btnCancelarGerarTestesIA.disabled = false;
+        }
+        if (btnGerarTestesIA) {
+            btnGerarTestesIA.disabled = false;
+            btnGerarTestesIA.textContent = 'Gerar Casos de Teste com IA';
+        }
+    }
+
+    if (btnCancelarGerarTestesIA) {
+        btnCancelarGerarTestesIA.onclick = () => {
+            encerrarMonitoramentoTestesIA(true);
+            mostrarToast("Geração de casos de teste cancelada.", "info");
+            atualizarStatusCotaIA();
+        };
+    }
+
+    $('#modalExercicio').on('hidden.bs.modal', () => {
+        if (jobGerarTestesIaAtivo) {
+            encerrarMonitoramentoTestesIA(true);
+        }
+    });
+
+    if (btnGerarTestesIA) {
+        btnGerarTestesIA.onclick = async () => {
+            const titulo = document.getElementById('modal-titulo')?.value.trim() || '';
+            const desc = document.getElementById('modal-desc')?.value.trim() || '';
+            const modoAtual = obterModoExercicioModalAtual();
+
+            if (!titulo) {
+                mostrarToast("Informe o Título do exercício antes de gerar casos de teste com IA.", "warning");
+                document.getElementById('modal-titulo')?.focus();
+                return;
+            }
+            if (!desc) {
+                mostrarToast("Informe a Descrição do exercício antes de gerar casos de teste com IA.", "warning");
+                document.getElementById('modal-desc')?.focus();
+                return;
+            }
+
+            let templateCode = '';
+            let assinatura = '';
+            const floatPrecision = parseInt(document.getElementById('modal-float-precision')?.value, 10);
+
+            if (modoAtual === 'main_custom') {
+                templateCode = document.getElementById('modal-template-code')?.value || '';
+                if (!templateCode.trim()) {
+                    mostrarToast("Preencha o Código-Base (Template) antes de gerar testes no modo Main Personalizada.", "warning");
+                    document.getElementById('modal-template-code')?.focus();
+                    return;
+                }
+            } else if (modoAtual === 'function') {
+                templateCode = document.getElementById('modal-function-template')?.value || '';
+                const parsed = obterAssinaturaExtraidaModoFuncao();
+                if (!parsed || !parsed.valido || !parsed.params || parsed.params.length === 0) {
+                    mostrarToast("Defina uma assinatura de função válida com pelo menos um parâmetro antes de gerar testes.", "warning");
+                    document.getElementById('modal-function-template')?.focus();
+                    return;
+                }
+                assinatura = parsed.cleanSignature;
+            }
+
+            const casosExistentes = [];
+            const itensAtuais = Array.from(document.querySelectorAll('#modal-container-testes .teste-item'));
+            itensAtuais.forEach((item) => {
+                if (modoAtual === 'function') {
+                    const paramInputs = item.querySelectorAll('.input-param-var');
+                    if (paramInputs.length > 0) {
+                        const txtIn = item.querySelector('.input-val');
+                        if (txtIn) txtIn.value = Array.from(paramInputs).map(inp => inp.value.trim()).join('\n');
+                    }
+                }
+                const inp = item.querySelector('.input-val')?.value || '';
+                const out = item.querySelector('.output-val')?.value || '';
+                if (inp.trim() !== '' || out.trim() !== '') {
+                    casosExistentes.push({ input: inp, output: out });
+                }
+            });
+
+            const progressoAlvo = casosExistentes.length + 10;
+            const metaTotal = Math.max(50, progressoAlvo);
+            const aplicarRotuloEstado = (status, pos) => {
+                if (!btnGerarTestesIA) return;
+                if (status === 'queued' && typeof pos === 'number' && pos >= 1) {
+                    btnGerarTestesIA.textContent = `Na fila — Posição: ${pos}`;
+                } else {
+                    btnGerarTestesIA.textContent = `Gerando... (${progressoAlvo}/${metaTotal})`;
+                }
+            };
+
+            const aplicarCasosGeradosNaTela = (testesGerados) => {
+                if (!Array.isArray(testesGerados) || testesGerados.length === 0) {
+                    mostrarToast("A IA não retornou novos casos inéditos neste lote. Tente gerar outro lote.", "warning");
+                    loteTestesIaAtual++;
+                    return;
+                }
+
+                loteTestesIaAtual++;
+
+                if (modalContainerTestes) {
+                    const itensAgora = Array.from(modalContainerTestes.querySelectorAll('.teste-item'));
+                    if (itensAgora.length === 1) {
+                        const unicoItem = itensAgora[0];
+                        const inpVal = unicoItem.querySelector('.input-val')?.value?.trim() || '';
+                        const outVal = unicoItem.querySelector('.output-val')?.value?.trim() || '';
+                        const paramsVazios = Array.from(unicoItem.querySelectorAll('.input-param-var')).every(el => !el.value.trim());
+                        if (!inpVal && !outVal && paramsVazios) {
+                            unicoItem.remove();
+                        }
+                    }
+
+                    let temVisivel = modalContainerTestes.querySelectorAll('.chk-teste-visivel:checked').length > 0;
+                    testesGerados.forEach((t) => {
+                        const atualCount = modalContainerTestes.querySelectorAll('.teste-item').length + 1;
+                        const deveSerVisivel = !temVisivel;
+                        if (deveSerVisivel) temVisivel = true;
+                        const div = criarItemTesteHTML(atualCount, t.input || '', t.output || '', deveSerVisivel, true);
+                        modalContainerTestes.appendChild(div);
+                    });
+
+                    renumerarTestes();
+                    atualizarContadorTestesVisiveis();
+                }
+
+                mostrarToast(`Lote #${loteTestesIaAtual}: ${testesGerados.length} casos de teste gerados pela IA e adicionados para revisão.`, "success");
+            };
+
+            encerrarMonitoramentoTestesIA(true);
+            btnGerarTestesIA.disabled = true;
+            btnGerarTestesIA.textContent = `Gerando... (${progressoAlvo}/${metaTotal})`;
+
+            try {
+                const res = await fetchComTimeout(comLtik('/judge/professor/gerar-testes-ia'), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        titulo,
+                        descricao: desc,
+                        exerciseMode: modoAtual,
+                        templateCode,
+                        assinatura,
+                        quantidade: 10,
+                        loteIndex: loteTestesIaAtual,
+                        casosExistentes,
+                        floatPrecision: !isNaN(floatPrecision) ? floatPrecision : 2
+                    })
+                }, AI_FETCH_TIMEOUT_MS);
+
+                let data = {};
+                try {
+                    data = await res.json();
+                } catch (_) {
+                    data = { error: await res.text() };
+                }
+
+                if (data.quota) {
+                    aplicarBadgeStatusIA(data.quota);
+                }
+
+                if (!res.ok || !data.success) {
+                    encerrarMonitoramentoTestesIA(false);
+                    mostrarToast(data.error || "Não foi possível gerar casos de teste com IA.", "danger");
+                    return;
+                }
+
+                if (Array.isArray(data.testes)) {
+                    encerrarMonitoramentoTestesIA(false);
+                    aplicarCasosGeradosNaTela(data.testes);
+                    return;
+                }
+
+                if (!data.jobId) {
+                    encerrarMonitoramentoTestesIA(false);
+                    mostrarToast("Resposta inesperada da fila de IA.", "danger");
+                    return;
+                }
+
+                jobGerarTestesIaAtivo = data.jobId;
+                if (btnCancelarGerarTestesIA) {
+                    btnCancelarGerarTestesIA.style.display = 'inline-block';
+                }
+                aplicarRotuloEstado(data.status, data.position);
+
+                const jobAtual = data.jobId;
+                timerPollingTestesIA = setInterval(async () => {
+                    if (jobGerarTestesIaAtivo !== jobAtual) return;
+                    try {
+                        const stRes = await fetch(comLtik(`/api/ai-job/status/${encodeURIComponent(jobAtual)}`));
+                        const stData = await stRes.json();
+                        if (jobGerarTestesIaAtivo !== jobAtual) return;
+
+                        if (stData.quota) {
+                            aplicarBadgeStatusIA(stData.quota);
+                        }
+
+                        if (stRes.ok && stData.status === 'completed') {
+                            encerrarMonitoramentoTestesIA(false);
+                            const testes = Array.isArray(stData.testes)
+                                ? stData.testes
+                                : (Array.isArray(stData.result?.testes) ? stData.result.testes : []);
+                            aplicarCasosGeradosNaTela(testes);
+                            atualizarStatusCotaIA();
+                            return;
+                        }
+
+                        if (!stRes.ok || stData.status === 'failed' || stData.status === 'cancelled' || stData.status === 'not_found') {
+                            encerrarMonitoramentoTestesIA(false);
+                            if (stData.status !== 'cancelled') {
+                                mostrarToast(stData.error || "Não foi possível concluir a geração de casos de teste com IA.", "danger");
+                            }
+                            atualizarStatusCotaIA();
+                            return;
+                        }
+
+                        aplicarRotuloEstado(stData.status, stData.position);
+                    } catch {
+                        // Aguarda próximo ciclo de polling
+                    }
+                }, 1500);
+            } catch (err) {
+                encerrarMonitoramentoTestesIA(false);
+                const msg = err && err.name === 'AbortError'
+                    ? "Tempo limite excedido aguardando a IA local (Ollama)."
+                    : "Erro de conexão ao gerar casos de teste com IA.";
+                mostrarToast(msg, "danger");
+                atualizarStatusCotaIA();
+            }
+        };
+    }
+
     if (btnAbrirModalImportarListaIA) {
         btnAbrirModalImportarListaIA.onclick = () => {
             if (window.$) $('#modalImportarListaIA').modal('show');
@@ -2729,6 +3561,83 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
             const promptGerado = gerarPromptListaIA();
             if (promptGerado) {
                 copiarParaAreaTransferencia(promptGerado, "Prompt personalizado da lista copiado com sucesso!");
+            }
+        };
+    }
+
+    if (btnGerarListaDiretaIA) {
+        btnGerarListaDiretaIA.onclick = async () => {
+            const nomeLista = inputImportarListaIATitulo?.value.trim() || '';
+            const assuntoLista = inputImportarListaIAAssunto?.value.trim() || '';
+            const qtdBruta = parseInt(inputImportarListaIAQtd?.value, 10);
+
+            if (!nomeLista) {
+                mostrarToast("Informe o Título / Nome da Lista antes de gerar com IA.", "warning");
+                inputImportarListaIATitulo?.focus();
+                return;
+            }
+            if (isNaN(qtdBruta) || qtdBruta < 1 || qtdBruta > 20) {
+                mostrarToast("Informe uma quantidade válida de exercícios (entre 1 e 20).", "warning");
+                inputImportarListaIAQtd?.focus();
+                return;
+            }
+            if (!assuntoLista) {
+                mostrarToast("Informe o Assunto / Conteúdo da Lista antes de gerar com IA.", "warning");
+                inputImportarListaIAAssunto?.focus();
+                return;
+            }
+
+            const htmlOriginal = btnGerarListaDiretaIA.innerHTML;
+            btnGerarListaDiretaIA.disabled = true;
+            btnGerarListaDiretaIA.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Gerando lista...';
+            if (btnConfirmarImportarListaIA) btnConfirmarImportarListaIA.disabled = true;
+
+            try {
+                const res = await fetchComTimeout(comLtik('/judge/professor/gerar-lista-ia'), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        titulo: nomeLista,
+                        assunto: assuntoLista,
+                        quantidade: qtdBruta
+                    })
+                }, AI_FETCH_TIMEOUT_MS);
+
+                let data = {};
+                try {
+                    data = await res.json();
+                } catch (_) {
+                    data = { error: await res.text() };
+                }
+
+                if (data.quota) {
+                    aplicarBadgeStatusIA(data.quota);
+                }
+
+                if (!res.ok || !data.success || !data.listaGerada) {
+                    mostrarToast(data.error || "Não foi possível gerar a lista com IA.", "danger");
+                    return;
+                }
+
+                if (txtImportarListaJSON) {
+                    txtImportarListaJSON.value = JSON.stringify(data.listaGerada, null, 2);
+                }
+                if (badgeListaGeradaIA) {
+                    badgeListaGeradaIA.style.display = 'inline-block';
+                }
+
+                const totalEx = Array.isArray(data.listaGerada.exercicios) ? data.listaGerada.exercicios.length : 0;
+                mostrarToast(`Lista gerada com ${totalEx} exercício(s)! Revise abaixo e clique em "Criar Lista" para salvar.`, "success");
+            } catch (err) {
+                const msg = err && err.name === 'AbortError'
+                    ? "Tempo limite de 3 minutos excedido aguardando a IA local (Ollama)."
+                    : "Erro de conexão ao gerar lista com IA.";
+                mostrarToast(msg, "danger");
+                atualizarStatusCotaIA();
+            } finally {
+                btnGerarListaDiretaIA.disabled = false;
+                btnGerarListaDiretaIA.innerHTML = htmlOriginal;
+                if (btnConfirmarImportarListaIA) btnConfirmarImportarListaIA.disabled = false;
             }
         };
     }
@@ -2757,6 +3666,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
             if (inputImportarListaIATitulo) inputImportarListaIATitulo.value = '';
             if (inputImportarListaIAAssunto) inputImportarListaIAAssunto.value = '';
             if (inputImportarListaIAQtd) inputImportarListaIAQtd.value = '5';
+            if (badgeListaGeradaIA) badgeListaGeradaIA.style.display = 'none';
         });
     }
 
@@ -2774,6 +3684,16 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
             const maxAttempts = inputMaxTentativas ? parseInt(inputMaxTentativas.value, 10) || 3 : 3;
             const hasTimeLimit = chkTempoAtividade ? chkTempoAtividade.checked : false;
             const timeLimitMinutes = inputTempoAtividade ? parseInt(inputTempoAtividade.value, 10) || 0 : 0;
+            const suporteIaAtivo = !!(chkSuporteIA && chkSuporteIA.checked);
+            const aiSyntaxHints = suporteIaAtivo && !!(chkIaSyntax && chkIaSyntax.checked);
+            const aiLogicHints = suporteIaAtivo && !!(chkIaLogic && chkIaLogic.checked);
+            const aiLimitHintsEnabled = (aiSyntaxHints || aiLogicHints) && !!(chkIaLimitHints && chkIaLimitHints.checked);
+            const aiMaxHintsPerExercise = Math.max(parseInt(inputIaMaxHints?.value, 10) || 5, 1);
+
+            if ((isEvaluative && maxAttempts > 200) || (aiLimitHintsEnabled && aiMaxHintsPerExercise > 200)) {
+                mostrarToast("O teto máximo quando o limite de tentativas está ativo é 200.", "danger");
+                return;
+            }
 
             async function executarVinculo(forcar = false) {
                 btnVincularLista.disabled = true;
@@ -2789,6 +3709,10 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                             maxAttempts,
                             hasTimeLimit,
                             timeLimitMinutes,
+                            aiSyntaxHints,
+                            aiLogicHints,
+                            aiLimitHintsEnabled,
+                            aiMaxHintsPerExercise,
                             force: forcar
                         })
                     });
@@ -2874,16 +3798,12 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
         'Nenhuma lista encontrada para esta pesquisa.'
     );
 
-    // 2. Busca na seleção de exercícios em "Criar Nova Lista"
-    configurarBuscaComFiltro(
-        inputBuscaExercicio,
-        containerExercicios,
-        '.border-bottom:not(.aviso-busca-sem-resultado)',
-        'Nenhum exercício encontrado para esta pesquisa.',
-        (visiveis, total, termo) => {
-            atualizarContador();
-        }
-    );
+    // 2. Busca global em todas as pastas de "Meus Exercícios"
+    if (inputBuscaExercicio) {
+        inputBuscaExercicio.addEventListener('input', () => {
+            renderizarMeusExercicios(window.todosMeusExerciciosCache || []);
+        });
+    }
 
     // 3. Busca no "Banco de Listas da Comunidade"
     configurarBuscaComFiltro(
@@ -3458,7 +4378,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
 
         let dicaProfTexto = data.didacticHint || '';
         const estaTruncadoProf = (data.got && String(data.got).includes('256 KiB')) ||
-                                 (data.details && String(data.details).includes('256 KiB'));
+            (data.details && String(data.details).includes('256 KiB'));
         if (estaTruncadoProf && !dicaProfTexto.includes('256 KiB')) {
             const avisoTruncado = 'Saída truncada em 256 KiB: O programa imprimiu dados em excesso e atingiu o limite de exibição — verifique possíveis loops infinitos com comandos de impressão (printf).';
             dicaProfTexto = dicaProfTexto ? `${avisoTruncado}\n\n${dicaProfTexto}` : avisoTruncado;
@@ -3897,6 +4817,11 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
 
         if (inputId) inputId.value = '';
         if (inputTitulo) inputTitulo.value = '';
+        if (inputModalPasta) {
+            inputModalPasta.value = '';
+            inputModalPasta.classList.remove('pasta-input-encontrada');
+        }
+        if (indicadorPastaExistente) indicadorPastaExistente.style.display = 'none';
         if (inputDesc) inputDesc.value = '';
         if (inputTempo) inputTempo.value = '5000';
         if (chkPrivado) chkPrivado.checked = false;
@@ -3952,8 +4877,8 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                         tabGerenciarLink.classList.add('disabled');
                         tabGerenciarLink.setAttribute('title', 'Vincule uma lista primeiro para liberar esta aba');
                     }
-                    if (window.$ && tabListasLink) {
-                        $(tabListasLink).tab('show');
+                    if (window.$ && tabArquivosLink) {
+                        irParaMeusArquivos('listas');
                     }
                     await carregarEstadoInicial(false);
                 } else {
@@ -3978,4 +4903,6 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
 
     atualizarContadorTestesVisiveis();
     carregarEstadoInicial(true);
+    atualizarStatusCotaIA();
+    setInterval(atualizarStatusCotaIA, 15000);
 });

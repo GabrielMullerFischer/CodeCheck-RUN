@@ -103,18 +103,26 @@ echo "   GCC Image:   ${GCC_IMAGE}"
 echo "=================================================="
 
 # 1. Garantir existência do Namespace
-echo "[1/6] Verificando/criando namespace '${NAMESPACE}'..."
+echo "[1/7] Verificando/criando namespace '${NAMESPACE}'..."
 $KUBECMD get ns "$NAMESPACE" >/dev/null 2>&1 || $KUBECMD create ns "$NAMESPACE" >/dev/null
 
-# 2. Construir imagem Docker localmente
-echo "[2/6] Construindo imagem Docker da aplicação (${APP_IMAGE})..."
+# 2. Inicializar Ollama no Kubernetes (auto-detecção GPU vs. CPU)
+echo "[2/7] Inicializando IA Local (Ollama no Kubernetes)..."
+if [ "${SKIP_AI_INIT:-0}" != "1" ] && [ -f "scripts/setup-ollama.sh" ]; then
+  if ! bash scripts/setup-ollama.sh; then
+    echo "⚠️  Aviso: não foi possível inicializar o Ollama automaticamente. O deploy continuará normalmente."
+  fi
+fi
+
+# 3. Construir imagem Docker localmente
+echo "[3/7] Construindo imagem Docker da aplicação (${APP_IMAGE})..."
 docker build -t "$APP_IMAGE" . >/dev/null
 if [ "$MODE" = "multi" ]; then
   docker tag "$APP_IMAGE" "codecheck-app:latest" >/dev/null 2>&1 || true
 fi
 
-# 3. Publicar ou importar imagens nos nós
-echo "[3/6] Distribuindo imagens no cluster..."
+# 4. Publicar ou importar imagens nos nós
+echo "[4/7] Distribuindo imagens no cluster..."
 if [ "$MODE" = "multi" ]; then
   echo "      Enviando imagem da aplicação ao registry (${APP_IMAGE})..."
   docker push "$APP_IMAGE" >/dev/null
@@ -146,14 +154,18 @@ if [ "$IS_MICROK8S" = true ]; then
   fi
 fi
 
-# 4. Sincronizar Secret no namespace dedicado
-echo "[4/6] Sincronizando Secret 'codecheck-env'..."
+# 5. Sincronizar Secret no namespace dedicado
+echo "[5/7] Sincronizando Secret 'codecheck-env'..."
 CLEAN_ENV=$(mktemp)
 grep -E '^[A-Za-z0-9_]+=' "$ENV_FILE" | awk -F= '{if (!seen[$1]++) { k=$1; sub(/^[^=]*=/, ""); gsub(/^[\x27"]|[\x27"]$/, ""); print k "=" $0 }}' > "$CLEAN_ENV"
 
 # Ajusta variáveis de orquestração no Secret
 grep -v -E '^(K8S_NAMESPACE|K8S_IMAGE|K8S_IMAGE_PULL_POLICY|K8S_WORKER_NODE)=' "$CLEAN_ENV" > "${CLEAN_ENV}.tmp" || true
 mv "${CLEAN_ENV}.tmp" "$CLEAN_ENV"
+sed -i -E "s|^OLLAMA_BASE_URL=https?://(localhost|127\.0\.0\.1)(:[0-9]+)?/?$|OLLAMA_BASE_URL=http://ollama-service.${NAMESPACE}.svc.cluster.local:11434|" "$CLEAN_ENV"
+if ! grep -qE '^OLLAMA_BASE_URL=' "$CLEAN_ENV"; then
+  echo "OLLAMA_BASE_URL=http://ollama-service.${NAMESPACE}.svc.cluster.local:11434" >> "$CLEAN_ENV"
+fi
 {
   echo "K8S_NAMESPACE=${NAMESPACE}"
   echo "K8S_IMAGE=${GCC_IMAGE}"
@@ -167,8 +179,8 @@ $KUBECMD create secret generic codecheck-env \
   --dry-run=client -o yaml | $KUBECMD apply -f - >/dev/null
 rm -f "$CLEAN_ENV"
 
-# 5. Aplicar manifesto base e fixar nó da aplicação
-echo "[5/6] Aplicando manifesto 'codecheck.yaml'..."
+# 6. Aplicar manifesto base e fixar nó da aplicação
+echo "[6/7] Aplicando manifesto 'codecheck.yaml'..."
 $KUBECMD apply -f codecheck.yaml >/dev/null
 
 # Ajusta imagem do deployment para o modo escolhido
@@ -181,8 +193,8 @@ if [ -n "$TARGET_NODE" ]; then
     -p="[{\"op\": \"add\", \"path\": \"/spec/template/spec/nodeSelector\", \"value\": {\"kubernetes.io/hostname\": \"${TARGET_NODE}\"}}]" >/dev/null 2>&1 || true
 fi
 
-# 6. Reiniciar aplicação e aguardar Pod
-echo "[6/6] Reiniciando aplicação com Rolling Update..."
+# 7. Reiniciar aplicação e aguardar Pod
+echo "[7/7] Reiniciando aplicação com Rolling Update..."
 $KUBECMD rollout restart deployment codecheck-app -n "$NAMESPACE" >/dev/null
 
 echo "⏳ Aguardando Pod atingir estado Ready (timeout 120s)..."

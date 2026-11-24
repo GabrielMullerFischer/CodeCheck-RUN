@@ -81,6 +81,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     let mapaRankingsPorExercicio = {};
 
     const mapaUltimoCodigoCompilado = {};
+    const mapaUltimoCodigoAnalisadoIA = {};
     const mapaUltimoStatusCompilado = {};
     const mapaUltimoTesteCustom = {};
     const wrapperBtnTesteCustom = document.getElementById('wrapperBtnTesteCustom');
@@ -89,6 +90,26 @@ document.addEventListener('DOMContentLoaded', async () => {
     let indiceSubmissaoAtiva = -1;
     let linhaErroAtiva = null;
     let bloquearEventoChange = false;
+    let configIaAtividade = {
+        aiSyntaxHints: false,
+        aiLogicHints: false,
+        aiMaxHintsPerExercise: null
+    };
+    let mapaDicasUsadasPorExercicio = {};
+    let ultimoStatusOllama = null;
+    let ultimaFalhaParaIA = null;
+    let jobFilaIaAtivo = null;
+    let enviandoRequisicaoIA = false;
+    let abortControllerEnvioIA = null;
+    let jobFilaIaExercicioId = null;
+    let timerPollingFilaIA = null;
+    let intervaloStatusIaAluno = null;
+    let ultimoEstadoFilaIA = null;
+    let avisoDemoraIaConfirmado = false;
+    let cooldownIaAteMs = 0;
+    let timerCooldownIA = null;
+    const AI_COOLDOWN_DEFAULT_SEC = 30;
+    const AI_FETCH_TIMEOUT_MS = 185000;
 
     function pedirConfirmacaoAluno({
         titulo = "Tem certeza?",
@@ -711,6 +732,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         atualizarEstadoBotaoCompilar();
         atualizarEstadoBotaoTesteCustom();
+        atualizarBotaoAnaliseIA();
 
         if (!bloquearEventoChange && indiceAtual !== -1 && listaExercicios[indiceAtual] && indiceSubmissaoAtiva === -1) {
             const exAtual = listaExercicios[indiceAtual];
@@ -728,7 +750,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 
     if (resultDiv) {
-        resultDiv.addEventListener('click', () => {
+        resultDiv.addEventListener('click', (e) => {
+            if (e.target && e.target.closest('#btnAnalisarErroIA, #btnCancelarFilaIA, #painel-dica-didatica-ia, #aviso-cota-botao-ia')) {
+                return;
+            }
             removerDestaqueErro();
         });
     }
@@ -747,6 +772,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         bloquearEventoChange = false;
         atualizarEstadoBotaoCompilar();
         atualizarEstadoBotaoTesteCustom();
+        atualizarBotaoAnaliseIA();
     }
 
     function posicionarCursorAposAspas() {
@@ -865,7 +891,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!numeroLinha || numeroLinha < 1) return;
         linhaErroAtiva = numeroLinha - 1;
         editorCM.addLineClass(linhaErroAtiva, 'background', 'linha-erro-cm');
-        editorCM.scrollIntoView({ line: linhaErroAtiva, ch: 0 }, 120);
     }
 
     function removerDestaqueErro() {
@@ -879,8 +904,410 @@ document.addEventListener('DOMContentLoaded', async () => {
             const totalLinhas = editorCM.lineCount();
             for (let i = 0; i < totalLinhas; i++) {
                 editorCM.removeLineClass(i, 'background', 'linha-erro-cm');
+                editorCM.removeLineClass(i, 'background', 'linha-suspeita-ia-cm');
             }
         } catch { }
+    }
+
+    function destacarLinhasSuspeitasIA(linhas) {
+        removerDestaqueErro();
+        if (!Array.isArray(linhas) || linhas.length === 0) return;
+        const totalLinhas = editorCM.lineCount();
+        linhas.forEach((n) => {
+            const num = parseInt(n, 10);
+            if (Number.isInteger(num) && num >= 1 && num <= totalLinhas) {
+                editorCM.addLineClass(num - 1, 'background', 'linha-suspeita-ia-cm');
+            }
+        });
+    }
+
+    async function fetchComTimeoutAluno(url, options = {}, timeoutMs = AI_FETCH_TIMEOUT_MS) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+            return await fetch(url, { ...options, signal: controller.signal });
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    function codigoJaAnalisadoSemAlteracao(exId) {
+        if (!exId) return false;
+        const ultimoCodigo = mapaUltimoCodigoAnalisadoIA[String(exId)];
+        if (ultimoCodigo === undefined || ultimoCodigo === null) return false;
+        const codigoAtual = editorCM ? editorCM.getValue() : '';
+        return codigoAtual === ultimoCodigo;
+    }
+
+    function obterExercicioIdAtualIA() {
+        if (ultimaFalhaParaIA && ultimaFalhaParaIA.exerciseId) {
+            return String(ultimaFalhaParaIA.exerciseId);
+        }
+        if (Array.isArray(listaExercicios) && listaExercicios[indiceAtual] && listaExercicios[indiceAtual]._id) {
+            return String(listaExercicios[indiceAtual]._id);
+        }
+        return '';
+    }
+
+    function obterInfoLimiteDicasAtual() {
+        const maxHints = (typeof configIaAtividade.aiMaxHintsPerExercise === 'number' && configIaAtividade.aiMaxHintsPerExercise > 0)
+            ? configIaAtividade.aiMaxHintsPerExercise
+            : null;
+        const exId = obterExercicioIdAtualIA();
+        const hintsUsed = exId && typeof mapaDicasUsadasPorExercicio[exId] === 'number'
+            ? mapaDicasUsadasPorExercicio[exId]
+            : 0;
+        const restantes = maxHints !== null ? Math.max(0, maxHints - hintsUsed) : null;
+        return { exId, hintsUsed, maxHints, restantes };
+    }
+
+    function atualizarUsoDicasLocal(exerciseId, hintsUsed, maxHints) {
+        if (typeof maxHints === 'number' && maxHints > 0) {
+            configIaAtividade.aiMaxHintsPerExercise = maxHints;
+        }
+        if (exerciseId && typeof hintsUsed === 'number' && !isNaN(hintsUsed)) {
+            mapaDicasUsadasPorExercicio[String(exerciseId)] = Math.max(0, hintsUsed);
+        }
+        atualizarBotaoAnaliseIA();
+    }
+
+    function obterCooldownRestanteSeg() {
+        const diff = cooldownIaAteMs - Date.now();
+        return diff > 0 ? Math.ceil(diff / 1000) : 0;
+    }
+
+    function limparCooldownIA() {
+        cooldownIaAteMs = 0;
+        if (timerCooldownIA) {
+            clearInterval(timerCooldownIA);
+            timerCooldownIA = null;
+        }
+        atualizarBotaoAnaliseIA();
+    }
+
+    function iniciarCooldownIA(segundos = AI_COOLDOWN_DEFAULT_SEC) {
+        if (isProfessor) return;
+        const seg = Math.max(1, parseInt(segundos, 10) || AI_COOLDOWN_DEFAULT_SEC);
+        cooldownIaAteMs = Date.now() + (seg * 1000);
+        if (timerCooldownIA) {
+            clearInterval(timerCooldownIA);
+        }
+        atualizarBotaoAnaliseIA();
+        timerCooldownIA = setInterval(() => {
+            if (obterCooldownRestanteSeg() <= 0) {
+                limparCooldownIA();
+            } else {
+                atualizarBotaoAnaliseIA();
+            }
+        }, 1000);
+    }
+
+    function atualizarBotaoAnaliseIA() {
+        const btn = document.getElementById('btnAnalisarErroIA');
+        const contadorEl = document.getElementById('contador-dicas-ia');
+        const avisoEl = document.getElementById('aviso-cota-botao-ia');
+        if (!btn) return;
+
+        const { exId, hintsUsed, maxHints, restantes } = obterInfoLimiteDicasAtual();
+        const cooldownSeg = obterCooldownRestanteSeg();
+        const ollamaOffline = !!(ultimoStatusOllama && ultimoStatusOllama.available === false);
+        const semAlteracao = codigoJaAnalisadoSemAlteracao(exId);
+
+        if (contadorEl) {
+            if (maxHints !== null) {
+                const usadoExibido = Math.min(Math.max(0, hintsUsed), maxHints);
+                contadorEl.textContent = `${usadoExibido}/${maxHints}`;
+                contadorEl.style.display = 'inline-block';
+            } else {
+                contadorEl.textContent = '';
+                contadorEl.style.display = 'none';
+            }
+        }
+
+        if (avisoEl) {
+            if (ollamaOffline) {
+                avisoEl.innerHTML = '<span class="text-muted small font-weight-bold">Serviço de dicas indisponível no momento.</span>';
+                avisoEl.style.display = 'inline-block';
+            } else {
+                avisoEl.style.display = 'none';
+                avisoEl.innerHTML = '';
+            }
+        }
+
+        const classesBaseBotao = 'btn font-weight-bold shadow-sm px-3 py-1';
+
+        if (jobFilaIaAtivo || enviandoRequisicaoIA) {
+            btn.disabled = true;
+            btn.className = `${classesBaseBotao} btn-primary`;
+            const isQueued = ultimoEstadoFilaIA && ultimoEstadoFilaIA.status === 'queued';
+            btn.textContent = isQueued ? 'Na fila...' : 'Gerando dica...';
+            btn.removeAttribute('title');
+            return;
+        }
+
+        if (maxHints !== null && restantes <= 0) {
+            btn.disabled = true;
+            btn.className = `${classesBaseBotao} btn-secondary`;
+            btn.textContent = 'Gerar Dica';
+            btn.title = 'Limite de dicas atingido para este exercício.';
+            return;
+        }
+
+        if (semAlteracao) {
+            btn.disabled = true;
+            btn.className = `${classesBaseBotao} btn-secondary`;
+            btn.textContent = 'Gerar Dica';
+            btn.title = 'Altere o código no editor para gerar uma nova dica.';
+            return;
+        }
+
+        if (cooldownSeg > 0) {
+            btn.disabled = true;
+            btn.className = `${classesBaseBotao} btn-secondary`;
+            btn.textContent = `Aguarde ${cooldownSeg}s...`;
+            btn.removeAttribute('title');
+            return;
+        }
+
+        btn.disabled = false;
+        btn.className = ollamaOffline
+            ? `${classesBaseBotao} btn-danger`
+            : `${classesBaseBotao} btn-primary`;
+        btn.textContent = 'Gerar Dica';
+        btn.removeAttribute('title');
+    }
+
+    function aplicarEstadoCotaNoBotaoIA(status) {
+        ultimoStatusOllama = status || null;
+        atualizarBotaoAnaliseIA();
+    }
+
+    async function verificarCotaParaBotaoIA() {
+        if (!configIaAtividade.aiSyntaxHints && !configIaAtividade.aiLogicHints) return;
+        try {
+            const url = '/api/ai-quota' + (ltiToken ? `?ltik=${encodeURIComponent(ltiToken)}` : '');
+            const res = await fetch(url);
+            if (!res.ok) {
+                aplicarEstadoCotaNoBotaoIA({ available: false, model: 'indisponível' });
+                return;
+            }
+            const status = await res.json();
+            aplicarEstadoCotaNoBotaoIA(status);
+        } catch {
+            aplicarEstadoCotaNoBotaoIA({ available: false, model: 'indisponível' });
+        }
+    }
+
+    function cancelarEsperaFilaIA(notificarServidor = false, limparPainel = false) {
+        if (timerPollingFilaIA) {
+            clearInterval(timerPollingFilaIA);
+            timerPollingFilaIA = null;
+        }
+        if (notificarServidor && abortControllerEnvioIA) {
+            try {
+                abortControllerEnvioIA.abort();
+            } catch { }
+            abortControllerEnvioIA = null;
+        }
+        const jobIdParaCancelar = jobFilaIaAtivo || (notificarServidor ? 'active' : null);
+        jobFilaIaAtivo = null;
+        enviandoRequisicaoIA = false;
+        jobFilaIaExercicioId = null;
+        ultimoEstadoFilaIA = null;
+        avisoDemoraIaConfirmado = false;
+
+        if (limparPainel) {
+            const pAtual = document.getElementById('painel-dica-didatica-ia');
+            if (pAtual) pAtual.innerHTML = '';
+        }
+
+        if (notificarServidor && jobIdParaCancelar) {
+            const url = `/judge/aluno/dica-ia/cancelar/${encodeURIComponent(jobIdParaCancelar)}` + (ltiToken ? `?ltik=${encodeURIComponent(ltiToken)}` : '');
+            fetch(url, { method: 'POST' }).catch(() => { });
+        }
+
+        atualizarBotaoAnaliseIA();
+    }
+
+    function renderizarDicaIASucesso(painel, data) {
+        const resultObj = (data && data.result && typeof data.result === 'object') ? data.result : data;
+        const linhas = Array.isArray(resultObj?.linhas_suspeitas) ? resultObj.linhas_suspeitas : [];
+        const dicaTxt = resultObj?.dica_didatica || '';
+        painel.innerHTML = `
+            <div class="alert alert-warning py-2 mb-2 border-warning shadow-sm">
+                <div class="font-weight-bold mb-1"><i class="fas fa-lightbulb text-warning mr-1"></i> Dica</div>
+                <div class="small" style="white-space: pre-line;">${escapeHtml(dicaTxt)}</div>
+            </div>
+        `;
+        destacarLinhasSuspeitasIA(linhas);
+    }
+
+    function renderizarStatusFilaIA(painel) {
+        if (!painel || !ultimoEstadoFilaIA) return;
+        const statusAtual = ultimoEstadoFilaIA.status || 'queued';
+        const isQueued = statusAtual === 'queued' && typeof ultimoEstadoFilaIA.position === 'number' && ultimoEstadoFilaIA.position >= 1;
+        const pos = isQueued ? ultimoEstadoFilaIA.position : null;
+        const mostrarAvisoDemora = Boolean(!isQueued && ultimoEstadoFilaIA.warnThresholdReached && !avisoDemoraIaConfirmado);
+
+        const textoPrincipal = isQueued
+            ? `Posição na fila: ${pos}`
+            : 'Analisando...';
+        const tituloBotaoParar = isQueued ? 'Clique para cancelar' : 'Clique para parar';
+
+        const cardExistente = painel.querySelector('#card-status-fila-ia');
+        const avisoExistente = Boolean(painel.querySelector('#bloco-aviso-demora-ia'));
+        if (cardExistente && avisoExistente === mostrarAvisoDemora) {
+            const txtEl = cardExistente.querySelector('#texto-status-fila-ia');
+            const btnStop = cardExistente.querySelector('#btnCancelarFilaIA');
+            if (txtEl) txtEl.textContent = textoPrincipal;
+            if (btnStop) {
+                btnStop.title = tituloBotaoParar;
+                btnStop.setAttribute('aria-label', tituloBotaoParar);
+            }
+            return;
+        }
+
+        const blocoAvisoDemora = mostrarAvisoDemora
+            ? `
+                <div id="bloco-aviso-demora-ia" class="mt-2 pt-2 border-top d-flex justify-content-between align-items-center flex-wrap" style="gap: 8px;">
+                    <span class="small text-dark">
+                        Isso está demorando mais do que esperado. Deseja continuar esperando? (Limite máximo: 5 minutos)
+                    </span>
+                    <div class="d-flex align-items-center" style="gap: 6px;">
+                        <button type="button" id="btnContinuarEsperandoIA" class="btn btn-xs btn-outline-primary font-weight-bold py-0 px-2">
+                            Continuar esperando
+                        </button>
+                        <button type="button" id="btnPararAgoraIA" class="btn btn-xs btn-outline-secondary font-weight-bold py-0 px-2">
+                            Parar agora
+                        </button>
+                    </div>
+                </div>
+            `
+            : '';
+
+        painel.innerHTML = `
+            <div id="card-status-fila-ia" class="alert alert-light border py-2 mb-2 small text-dark shadow-sm">
+                <div class="d-flex align-items-center" style="gap: 10px;">
+                    <button type="button" id="btnCancelarFilaIA" class="btn-ia-stop-spinner"
+                        title="${escapeHtml(tituloBotaoParar)}" aria-label="${escapeHtml(tituloBotaoParar)}">
+                        <span class="ia-spin-ring"></span>
+                        <span class="ia-stop-icon"></span>
+                    </button>
+                    <strong id="texto-status-fila-ia">${escapeHtml(textoPrincipal)}</strong>
+                </div>
+                ${blocoAvisoDemora}
+            </div>
+        `;
+
+        const btnCancel = document.getElementById('btnCancelarFilaIA');
+        if (btnCancel) {
+            btnCancel.onclick = () => {
+                cancelarEsperaFilaIA(true);
+                painel.innerHTML = '';
+            };
+        }
+
+        const btnContinuar = document.getElementById('btnContinuarEsperandoIA');
+        if (btnContinuar) {
+            btnContinuar.onclick = () => {
+                avisoDemoraIaConfirmado = true;
+                renderizarStatusFilaIA(painel);
+            };
+        }
+
+        const btnPararAgora = document.getElementById('btnPararAgoraIA');
+        if (btnPararAgora) {
+            btnPararAgora.onclick = () => {
+                cancelarEsperaFilaIA(true);
+                painel.innerHTML = '';
+            };
+        }
+    }
+
+    function iniciarMonitoramentoFilaIA(infoFila, exerciseIdAlvo) {
+        cancelarEsperaFilaIA(false);
+        const painel = document.getElementById('painel-dica-didatica-ia');
+        if (!painel || !infoFila || !infoFila.jobId) return;
+
+        jobFilaIaAtivo = infoFila.jobId;
+        jobFilaIaExercicioId = exerciseIdAlvo || obterExercicioIdAtualIA();
+        avisoDemoraIaConfirmado = false;
+        const statusInicial = infoFila.status === 'processing' ? 'processing' : 'queued';
+        ultimoEstadoFilaIA = {
+            status: statusInicial,
+            position: statusInicial === 'queued' ? Math.max(1, infoFila.position || 1) : null,
+            totalInQueue: infoFila.totalInQueue || infoFila.totalQueue || 1,
+            elapsedSeconds: 0,
+            warnThresholdReached: false
+        };
+
+        atualizarBotaoAnaliseIA();
+        renderizarStatusFilaIA(painel);
+        if (infoFila.quota) aplicarEstadoCotaNoBotaoIA(infoFila.quota);
+
+        const consultarStatus = async () => {
+            if (!jobFilaIaAtivo) {
+                cancelarEsperaFilaIA(false);
+                return;
+            }
+            const jobAtual = jobFilaIaAtivo;
+            const exIdJob = jobFilaIaExercicioId;
+            try {
+                const url = `/judge/aluno/dica-ia/status/${encodeURIComponent(jobAtual)}` + (ltiToken ? `?ltik=${encodeURIComponent(ltiToken)}` : '');
+                const res = await fetch(url);
+                const data = await res.json();
+                const pAtual = document.getElementById('painel-dica-didatica-ia');
+
+                if (jobFilaIaAtivo !== jobAtual) return;
+
+                if (data.quota) aplicarEstadoCotaNoBotaoIA(data.quota);
+                if (typeof data.hintsUsed === 'number' || typeof data.maxHints === 'number') {
+                    atualizarUsoDicasLocal(exIdJob, data.hintsUsed, data.maxHints);
+                }
+
+                if (res.ok && (data.status === 'completed' || data.status === 'done')) {
+                    const codigoConcluido = (ultimaFalhaParaIA && ultimaFalhaParaIA.codigoAluno !== undefined)
+                        ? ultimaFalhaParaIA.codigoAluno
+                        : (editorCM ? editorCM.getValue() : '');
+                    if (exIdJob) {
+                        mapaUltimoCodigoAnalisadoIA[String(exIdJob)] = codigoConcluido;
+                    }
+                    cancelarEsperaFilaIA(false);
+                    if (pAtual) renderizarDicaIASucesso(pAtual, data);
+                    return;
+                }
+
+                if (!res.ok || data.status === 'failed' || data.status === 'error' || data.status === 'cancelled' || data.status === 'not_found') {
+                    cancelarEsperaFilaIA(false);
+                    if (data.status === 'failed' || data.status === 'error') {
+                        limparCooldownIA();
+                    }
+                    if (pAtual && data.status !== 'cancelled') {
+                        pAtual.innerHTML = `
+                            <div class="alert alert-light border py-2 mb-2 small text-dark">
+                                ${escapeHtml(data.error || 'Não foi possível gerar a dica. Utilize as saídas exibidas abaixo para depurar seu código.')}
+                            </div>
+                        `;
+                    }
+                    return;
+                }
+
+                const statusAtualizado = data.status === 'processing' ? 'processing' : 'queued';
+                ultimoEstadoFilaIA = {
+                    status: statusAtualizado,
+                    position: statusAtualizado === 'queued' ? Math.max(1, data.position || 1) : null,
+                    totalInQueue: data.totalInQueue || data.totalQueue || 1,
+                    elapsedSeconds: typeof data.elapsedSeconds === 'number' ? data.elapsedSeconds : 0,
+                    warnThresholdReached: !!data.warnThresholdReached
+                };
+                atualizarBotaoAnaliseIA();
+                if (pAtual) renderizarStatusFilaIA(pAtual);
+            } catch {
+                // Tenta novamente no próximo ciclo
+            }
+        };
+
+        timerPollingFilaIA = setInterval(consultarStatus, 2000);
     }
 
     function escapeHtml(str) {
@@ -1312,31 +1739,199 @@ document.addEventListener('DOMContentLoaded', async () => {
         return num.toFixed(2) + ' ms';
     }
 
-    function renderizarFeedbackJuiz(data) {
+    async function solicitarAnaliseErroIA() {
+        const btn = document.getElementById('btnAnalisarErroIA');
+        const painel = document.getElementById('painel-dica-didatica-ia');
+        if (!btn || !painel || !ultimaFalhaParaIA) return;
+        if (jobFilaIaAtivo || enviandoRequisicaoIA) return;
+
+        const { exId, maxHints, restantes } = obterInfoLimiteDicasAtual();
+        if (maxHints !== null && restantes <= 0) {
+            atualizarBotaoAnaliseIA();
+            return;
+        }
+        if (codigoJaAnalisadoSemAlteracao(exId)) {
+            atualizarBotaoAnaliseIA();
+            return;
+        }
+
+        cancelarEsperaFilaIA(true, true);
+
+        const codigoParaAnalise = editorCM ? editorCM.getValue() : (ultimaFalhaParaIA.codigoAluno || '');
+        ultimaFalhaParaIA.codigoAluno = codigoParaAnalise;
+
+        enviandoRequisicaoIA = true;
+        const controllerLocal = new AbortController();
+        abortControllerEnvioIA = controllerLocal;
+        const timerTimeoutLocal = setTimeout(() => controllerLocal.abort(), AI_FETCH_TIMEOUT_MS);
+
+        ultimoEstadoFilaIA = {
+            status: 'processing',
+            position: null,
+            totalInQueue: 1,
+            elapsedSeconds: 0,
+            warnThresholdReached: false
+        };
+        atualizarBotaoAnaliseIA();
+        renderizarStatusFilaIA(painel);
+
+        let entrouNaFila = false;
+        try {
+            const url = '/judge/aluno/dica-ia' + (ltiToken ? `?ltik=${encodeURIComponent(ltiToken)}` : '');
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(ultimaFalhaParaIA),
+                signal: controllerLocal.signal
+            });
+
+            if (controllerLocal.signal.aborted) return;
+
+            let data = {};
+            try {
+                data = await res.json();
+            } catch {
+                data = {};
+            }
+
+            if (controllerLocal.signal.aborted) return;
+
+            if (data.quota) {
+                aplicarEstadoCotaNoBotaoIA(data.quota);
+            }
+            if (typeof data.hintsUsed === 'number' || typeof data.maxHints === 'number') {
+                atualizarUsoDicasLocal(exId, data.hintsUsed, data.maxHints);
+            }
+
+            if (res.status === 202 && data.jobId) {
+                entrouNaFila = true;
+                enviandoRequisicaoIA = false;
+                iniciarMonitoramentoFilaIA(data, exId);
+                return;
+            }
+
+            if (res.ok && data.success) {
+                if (exId) {
+                    mapaUltimoCodigoAnalisadoIA[String(exId)] = codigoParaAnalise;
+                }
+                renderizarDicaIASucesso(painel, data);
+            } else if (data.limitReached) {
+                painel.innerHTML = `
+                    <div class="alert alert-light border py-2 mb-2 small text-dark">
+                        ${escapeHtml(data.error || 'Limite máximo de dicas atingido para este exercício.')}
+                    </div>
+                `;
+            } else {
+                painel.innerHTML = `
+                    <div class="alert alert-light border py-2 mb-2 small text-dark">
+                        ${escapeHtml(data.error || 'O serviço de dicas está temporariamente indisponível. Utilize as saídas exibidas abaixo para depurar seu código.')}
+                    </div>
+                `;
+            }
+        } catch (err) {
+            if (controllerLocal.signal.aborted && !enviandoRequisicaoIA) {
+                // Cancelado manualmente pelo aluno no botão de parar
+                painel.innerHTML = '';
+                return;
+            }
+            const msg = err && err.name === 'AbortError'
+                ? 'Tempo limite excedido ao gerar a dica. Utilize as saídas exibidas abaixo para depurar seu código.'
+                : 'Não foi possível conectar ao serviço de dicas. Utilize as saídas exibidas abaixo para depurar seu código.';
+            painel.innerHTML = `
+                <div class="alert alert-light border py-2 mb-2 small text-dark">
+                    ${escapeHtml(msg)}
+                </div>
+            `;
+        } finally {
+            clearTimeout(timerTimeoutLocal);
+            if (abortControllerEnvioIA === controllerLocal) {
+                abortControllerEnvioIA = null;
+            }
+            if (!entrouNaFila) {
+                enviandoRequisicaoIA = false;
+                ultimoEstadoFilaIA = null;
+                atualizarBotaoAnaliseIA();
+            }
+        }
+    }
+
+    function renderizarFeedbackJuiz(data, opcoes = {}) {
         if (!resultDiv) return;
+        cancelarEsperaFilaIA(true);
         if (!data || !data.status) {
             resultDiv.innerHTML = '';
+            ultimaFalhaParaIA = null;
             removerDestaqueErro();
             return;
         }
 
         let dicaTexto = data.didacticHint || '';
         const estaTruncado = (data.got && String(data.got).includes('256 KiB')) ||
-                             (data.output && String(data.output).includes('256 KiB')) ||
-                             (data.details && String(data.details).includes('256 KiB'));
+            (data.output && String(data.output).includes('256 KiB')) ||
+            (data.details && String(data.details).includes('256 KiB'));
         if (estaTruncado && !dicaTexto.includes('256 KiB')) {
             const avisoTruncado = 'Saída truncada em 256 KiB: Seu programa imprimiu dados em excesso e atingiu o limite de exibição — verifique possíveis loops infinitos com comandos de impressão (printf).';
             dicaTexto = dicaTexto ? `${avisoTruncado}\n\n${dicaTexto}` : avisoTruncado;
         }
 
+        const detalheBruto = String(data.details || data.message || '');
+        const ehErroInfraGeral = detalheBruto.includes('HTTP-Code') ||
+            detalheBruto.includes('apiVersion') ||
+            detalheBruto.includes('{"kind"') ||
+            detalheBruto.includes('Kubernetes') ||
+            detalheBruto.includes('indisponível');
+
+        let tipoErroIA = null;
+        if (data.status === 'Compilation Error' && configIaAtividade.aiSyntaxHints) {
+            tipoErroIA = 'syntax';
+        } else if (data.status !== 'Accepted' && data.status !== 'Compilation Error' && !ehErroInfraGeral && configIaAtividade.aiLogicHints) {
+            tipoErroIA = 'logic';
+        }
+
         let cardDica = '';
-        if (dicaTexto) {
+        if (dicaTexto && !tipoErroIA) {
             cardDica = `
                 <div class="alert alert-warning py-2 mb-2 border-warning shadow-sm font-weight-bold">
                     <i class="fas fa-lightbulb text-warning mr-1"></i> <strong>Dica:</strong> ${escapeHtml(dicaTexto)}
                 </div>
             `;
         }
+
+        if (tipoErroIA && listaExercicios[indiceAtual]) {
+            const temCasoFalho = data.input !== undefined || data.got !== undefined || data.expected !== undefined;
+            const pctAtual = typeof data.percentage === 'number' ? data.percentage : 0;
+            const logErroComStatus = [data.status, detalheBruto].filter(Boolean).join(' — ');
+            ultimaFalhaParaIA = {
+                activityId,
+                exerciseId: listaExercicios[indiceAtual]._id,
+                codigoAluno: editorCM.getValue(),
+                tipoErro: tipoErroIA,
+                logErro: logErroComStatus,
+                percentage: pctAtual,
+                primeiroCasoFalho: temCasoFalho
+                    ? {
+                        entrada: data.input || '',
+                        saidaObtida: data.got || '',
+                        saidaEsperada: data.expected || ''
+                    }
+                    : null
+            };
+        } else {
+            ultimaFalhaParaIA = null;
+        }
+
+        const blocoAcaoIA = tipoErroIA
+            ? `
+                <div class="d-flex align-items-center flex-wrap mb-2" style="gap: 8px;">
+                    <button type="button" id="btnAnalisarErroIA" class="btn btn-primary font-weight-bold shadow-sm px-3 py-1" style="font-size: 0.94rem;">
+                        Gerar Dica
+                    </button>
+                    <span id="contador-dicas-ia" class="badge badge-light border text-dark font-weight-bold px-2 py-1" style="display: none;"></span>
+                    <span id="aviso-cota-botao-ia" style="display: none;"></span>
+                </div>
+                <div id="painel-dica-didatica-ia"></div>
+            `
+            : '';
 
         const pct = typeof data.percentage === 'number' ? data.percentage : (data.status === 'Accepted' ? 100 : 0);
         const passed = typeof data.passedCount === 'number' ? data.passedCount : 0;
@@ -1381,24 +1976,23 @@ document.addEventListener('DOMContentLoaded', async () => {
             `;
         } else if (data.status === 'Compilation Error') {
             const numLinha = extrairLinhaErroGCC(data.details);
-            let badgeLinha = '';
 
             if (numLinha) {
-                badgeLinha = `<div class="mb-2"><span class="badge badge-danger p-2 font-weight-bold" style="font-size: 0.88rem;"><i class="fas fa-exclamation-circle mr-1"></i> Erro encontrado na linha ${numLinha}</span></div>`;
                 destacarLinhaNoEditor(numLinha);
             } else {
                 removerDestaqueErro();
             }
 
             resultDiv.innerHTML = `
-                <div class="alert alert-warning py-2">
+                <div class="alert alert-danger py-2">
                     ${cardDica}
-                    ${badgeLinha}
-                    <div class="d-flex justify-content-between align-items-center mb-1">
-                        <strong>Erro de compilação:</strong>
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <strong>Resposta Incorreta</strong>
                         <span class="badge badge-danger font-weight-bold" style="font-size: 0.85rem;">0% Correto</span>
                     </div>
-                    <pre class="bg-dark text-white p-2 mt-2 rounded small pre-io">${escapeHtml(data.details)}</pre>
+                    ${blocoAcaoIA}
+                    <div class="small font-weight-bold mb-1">Erro de compilação:</div>
+                    <pre class="bg-dark text-white p-2 mt-1 rounded small pre-io">${escapeHtml(data.details)}</pre>
                 </div>
             `;
         } else if (data.status === 'Wrong Answer') {
@@ -1424,6 +2018,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <strong>Resposta Incorreta</strong>
                         ${badgePorcentagem}
                     </div>
+                    ${blocoAcaoIA}
                     ${legendaHtml}
                     <div class="small mt-2">
                         <div class="d-flex align-items-center mb-1" style="padding-left: 24px;">
@@ -1450,10 +2045,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             resultDiv.innerHTML = `
                 <div class="alert alert-danger py-2">
                     ${cardDica}
-                    <div class="d-flex justify-content-between align-items-center">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
                         <strong>Tempo Limite Excedido</strong>
                         ${badgePorcentagem}
                     </div>
+                    ${blocoAcaoIA}
                 </div>
             `;
         } else {
@@ -1475,6 +2071,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <strong>${escapeHtml(data.status === 'Runtime Error' ? 'Erro de Execução' : data.status)}</strong>
                         ${badgePorcentagem}
                     </div>
+                    ${blocoAcaoIA}
                     ${!temCasoTeste ? `<div>${escapeHtml(detalheMsg)}</div>` : `
                     <div class="small mt-2">
                         <div class="d-flex align-items-center mb-1" style="padding-left: 24px;">
@@ -1496,6 +2093,28 @@ document.addEventListener('DOMContentLoaded', async () => {
                     `}
                 </div>
             `;
+        }
+
+        const btnAnalisarErroIA = document.getElementById('btnAnalisarErroIA');
+        if (btnAnalisarErroIA) {
+            btnAnalisarErroIA.onclick = solicitarAnaliseErroIA;
+            atualizarBotaoAnaliseIA();
+            const deveAutoGerar = Boolean(opcoes && opcoes.autoGerarDicaIA === true);
+            if (deveAutoGerar) {
+                const { exId, maxHints, restantes } = obterInfoLimiteDicasAtual();
+                const ollamaOffline = !!(ultimoStatusOllama && ultimoStatusOllama.available === false);
+                const podeAutoGerar = !ollamaOffline
+                    && !(maxHints !== null && restantes <= 0)
+                    && !codigoJaAnalisadoSemAlteracao(exId)
+                    && obterCooldownRestanteSeg() <= 0;
+                if (podeAutoGerar) {
+                    solicitarAnaliseErroIA();
+                } else {
+                    verificarCotaParaBotaoIA();
+                }
+            } else {
+                verificarCotaParaBotaoIA();
+            }
         }
     }
 
@@ -1912,6 +2531,27 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const res = await fetch(`/judge/atividade/exercicios?${query}` + (ltiToken ? `&ltik=${ltiToken}` : ''));
             const data = await res.json();
+
+            if (res.ok && data.success) {
+                const limitAtivo = !!data.aiLimitHintsEnabled;
+                configIaAtividade = {
+                    aiSyntaxHints: !!data.aiSyntaxHints,
+                    aiLogicHints: !!data.aiLogicHints,
+                    aiLimitHintsEnabled: limitAtivo,
+                    aiMaxHintsPerExercise: (limitAtivo && typeof data.aiMaxHintsPerExercise === 'number' && data.aiMaxHintsPerExercise > 0)
+                        ? data.aiMaxHintsPerExercise
+                        : null
+                };
+                if (data.aiHintsUsedByExercise && typeof data.aiHintsUsedByExercise === 'object') {
+                    mapaDicasUsadasPorExercicio = { ...data.aiHintsUsedByExercise };
+                }
+                if (configIaAtividade.aiSyntaxHints || configIaAtividade.aiLogicHints) {
+                    verificarCotaParaBotaoIA();
+                    if (!intervaloStatusIaAluno) {
+                        intervaloStatusIaAluno = setInterval(verificarCotaParaBotaoIA, 60000);
+                    }
+                }
+            }
 
             if (res.ok && data.success && data.lista && data.lista.exercises.length > 0) {
                 listaExercicios = data.lista.exercises;
@@ -2397,6 +3037,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         posicionarCursorAposAspas();
         atualizarEstadoBotaoCompilar();
         atualizarEstadoBotaoTesteCustom();
+        atualizarBotaoAnaliseIA();
     }
 
     if (btnAnterior) btnAnterior.onclick = () => selecionarQuestao(indiceAtual - 1);
@@ -2456,7 +3097,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     }
                     let dicaCustomTexto = data.didacticHint || '';
                     const estaTruncadoCustom = (data.output && String(data.output).includes('256 KiB')) ||
-                                               (data.details && String(data.details).includes('256 KiB'));
+                        (data.details && String(data.details).includes('256 KiB'));
                     if (estaTruncadoCustom && !dicaCustomTexto.includes('256 KiB')) {
                         const avisoTruncado = 'Saída truncada em 256 KiB: Seu programa imprimiu dados em excesso e atingiu o limite de exibição — verifique possíveis loops infinitos com comandos de impressão (printf).';
                         dicaCustomTexto = dicaCustomTexto ? `${avisoTruncado}\n\n${dicaCustomTexto}` : avisoTruncado;
@@ -2585,7 +3226,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         mapaUltimoCodigoCompilado[exercicioAtual._id] = code;
                         mapaUltimoStatusCompilado[exercicioAtual._id] = data.status;
                     }
-                    renderizarFeedbackJuiz(data);
+                    renderizarFeedbackJuiz(data, { autoGerarDicaIA: true });
 
                     if (exercicioAtual && data.status) {
                         const exIdStr = String(exercicioAtual._id);

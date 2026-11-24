@@ -1,0 +1,127 @@
+# ==============================================================================
+# CodeCheck-RUN — Manifesto Kubernetes (MicroK8s) para Ollama com GPU NVIDIA
+# ==============================================================================
+# Template parametrizado via variáveis do .env (substituídas por
+# scripts/deploy-ollama-k8s.sh via envsubst/sed):
+#   - ${OLLAMA_K8S_NAMESPACE}  (padrão: codecheck)
+#   - ${OLLAMA_PVC_SIZE}       (padrão: 10Gi)
+#
+# Recursos provisionados:
+#   1. PersistentVolumeClaim (ollama-models-pvc) -> mesmo PVC em /root/.ollama
+#   2. Deployment (ollama-gpu-worker)            -> GPU NVIDIA (nvidia.com/gpu: 1)
+#                                                   sem estrangulamento de CPU
+#   3. Service (ollama-service, ClusterIP:11434) -> mesmo Service do modo CPU
+# ==============================================================================
+
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ollama-models-pvc
+  namespace: ${OLLAMA_K8S_NAMESPACE}
+  labels:
+    app.kubernetes.io/name: ollama
+    app.kubernetes.io/part-of: codecheck-platform
+    component: ai-inference
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: "${OLLAMA_PVC_SIZE}"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ollama-gpu-worker
+  namespace: ${OLLAMA_K8S_NAMESPACE}
+  labels:
+    app: ollama-gpu-worker
+    app.kubernetes.io/name: ollama
+    app.kubernetes.io/part-of: codecheck-platform
+    component: ai-inference
+    hardware-mode: gpu
+spec:
+  replicas: 1
+  strategy:
+    # Necessário para evitar deadlock de montagem com PVC ReadWriteOnce
+    type: Recreate
+  selector:
+    matchLabels:
+      app: ollama-gpu-worker
+  template:
+    metadata:
+      labels:
+        app: ollama-gpu-worker
+        app.kubernetes.io/name: ollama
+        app.kubernetes.io/part-of: codecheck-platform
+        component: ai-inference
+        hardware-mode: gpu
+    spec:
+      containers:
+        - name: ollama
+          image: ollama/ollama:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 11434
+              protocol: TCP
+          env:
+            - name: OLLAMA_HOST
+              value: "0.0.0.0:11434"
+            - name: OLLAMA_NUM_PARALLEL
+              value: "1"
+            - name: OLLAMA_MAX_LOADED_MODELS
+              value: "1"
+            - name: OLLAMA_KEEP_ALIVE
+              value: "10m"
+            - name: NVIDIA_VISIBLE_DEVICES
+              value: "all"
+            - name: NVIDIA_DRIVER_CAPABILITIES
+              value: "compute,utility"
+          resources:
+            requests:
+              nvidia.com/gpu: "1"
+            limits:
+              nvidia.com/gpu: "1"
+          volumeMounts:
+            - name: ollama-models
+              mountPath: /root/.ollama
+          readinessProbe:
+            httpGet:
+              path: /api/tags
+              port: 11434
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /api/tags
+              port: 11434
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+      volumes:
+        - name: ollama-models
+          persistentVolumeClaim:
+            claimName: ollama-models-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama-service
+  namespace: ${OLLAMA_K8S_NAMESPACE}
+  labels:
+    app.kubernetes.io/name: ollama
+    app.kubernetes.io/part-of: codecheck-platform
+    component: ai-inference
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: ollama
+  ports:
+    - name: http
+      protocol: TCP
+      port: 11434
+      targetPort: 11434

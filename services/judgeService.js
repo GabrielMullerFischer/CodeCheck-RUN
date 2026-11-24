@@ -1018,6 +1018,7 @@ function processarResultadoSandbox(rawOutput, testsOriginais, timeoutAlunoMs = (
     let passedCount = 0;
     let primeiroErro = null;
     let ultimoGot = '';
+    const casosAprovados = [];
 
     for (const step of steps) {
         const idxMatch = step.match(/INDEX:(\d+)/);
@@ -1087,6 +1088,12 @@ function processarResultadoSandbox(rawOutput, testsOriginais, timeoutAlunoMs = (
                 }
             } else {
                 passedCount++;
+                if (casosAprovados.length < 3) {
+                    casosAprovados.push({
+                        entrada: testItem.inputOriginal !== undefined ? testItem.inputOriginal : (testItem.input || ''),
+                        saidaEsperada: expected
+                    });
+                }
             }
         }
     }
@@ -1117,6 +1124,7 @@ function processarResultadoSandbox(rawOutput, testsOriginais, timeoutAlunoMs = (
     if (primeiroErro) {
         return {
             ...primeiroErro,
+            casosAprovados,
             warnings,
             executionTime: somaTotalTemposMs,
             percentage,

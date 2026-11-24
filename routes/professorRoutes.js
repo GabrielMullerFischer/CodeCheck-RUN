@@ -7,7 +7,10 @@ const ExerciseList = require('../models/ExerciseList');
 const ActivityConfig = require('../models/ActivityConfig');
 const Submission = require('../models/Submission');
 const ActivityAttempt = require('../models/ActivityAttempt');
+const AiHintUsage = require('../models/AiHintUsage');
 const minioService = require('../services/minioService');
+const aiService = require('../services/aiService');
+const aiQueueService = require('../services/aiQueueService');
 const FuncaoC = require('../public/js/funcaoC');
 
 const MAX_TIME_LIMIT_MS = parseInt(process.env.MAX_EXECUTION_TIME_LIMIT_MS, 10) || 120000;
@@ -43,6 +46,12 @@ function ehObjectIdValido(id) {
 function normalizarModoExercicio(mode) {
     if (mode === 'main_custom' || mode === 'function') return mode;
     return 'main_default';
+}
+
+function normalizarPastaExercicio(folder) {
+    if (typeof folder !== 'string') return 'Outros';
+    const limpo = folder.trim().slice(0, 80);
+    return limpo || 'Outros';
 }
 
 function extrairAssinaturaDeTextoC(texto) {
@@ -232,6 +241,10 @@ router.get('/atividade/exercicios', async (req, res) => {
                 exObj.floatPrecision = typeof exObj.floatPrecision === 'number' ? exObj.floatPrecision : 2;
                 return res.json({
                     success: true,
+                    aiSyntaxHints: true,
+                    aiLogicHints: true,
+                    aiLimitHintsEnabled: false,
+                    aiMaxHintsPerExercise: null,
                     lista: {
                         _id: 'individual_preview',
                         title: `Teste: ${exObj.title}`,
@@ -251,9 +264,9 @@ router.get('/atividade/exercicios', async (req, res) => {
         }
 
         if (!targetListId || !ehObjectIdValido(String(targetListId))) {
-            return res.status(404).json({ 
-                success: false, 
-                error: "Nenhuma lista de exercícios foi vinculada a esta atividade ainda." 
+            return res.status(404).json({
+                success: false,
+                error: "Nenhuma lista de exercícios foi vinculada a esta atividade ainda."
             });
         }
 
@@ -267,6 +280,10 @@ router.get('/atividade/exercicios', async (req, res) => {
                     timerRequired: true,
                     hasTimeLimit: true,
                     timeLimitMinutes: config.timeLimitMinutes || 0,
+                    aiSyntaxHints: !!config.aiSyntaxHints,
+                    aiLogicHints: !!config.aiLogicHints,
+                    aiLimitHintsEnabled: !!config.aiLimitHintsEnabled,
+                    aiMaxHintsPerExercise: config.aiLimitHintsEnabled ? aiQueueService.normalizarMaxHints(config.aiMaxHintsPerExercise) : null,
                     lista: {
                         _id: targetListId,
                         title: "Atividade Cronometrada",
@@ -278,9 +295,9 @@ router.get('/atividade/exercicios', async (req, res) => {
 
         const listaCompleta = await ExerciseList.findById(targetListId).populate('exercises');
         if (!listaCompleta) {
-            return res.status(404).json({ 
-                success: false, 
-                error: "A lista vinculada não foi encontrada no banco de dados." 
+            return res.status(404).json({
+                success: false,
+                error: "A lista vinculada não foi encontrada no banco de dados."
             });
         }
 
@@ -326,8 +343,27 @@ router.get('/atividade/exercicios', async (req, res) => {
             });
         }
 
+        let aiHintsUsedByExercise = {};
+        if (!isProfessor && effectiveActivityId && effectiveActivityId !== 'preview' && userId) {
+            const usos = await AiHintUsage.find({
+                userId: String(userId),
+                activityId: String(effectiveActivityId)
+            }).select('exerciseId count').lean();
+            usos.forEach(u => {
+                if (u && u.exerciseId) {
+                    aiHintsUsedByExercise[String(u.exerciseId)] = typeof u.count === 'number' ? u.count : 0;
+                }
+            });
+        }
+
+        const aiLimitEnabledAluno = !isProfessor && !!(config && config.aiLimitHintsEnabled);
         res.json({
             success: true,
+            aiSyntaxHints: isProfessor ? true : (config ? !!config.aiSyntaxHints : true),
+            aiLogicHints: isProfessor ? true : (config ? !!config.aiLogicHints : true),
+            aiLimitHintsEnabled: aiLimitEnabledAluno,
+            aiMaxHintsPerExercise: aiLimitEnabledAluno ? aiQueueService.normalizarMaxHints(config?.aiMaxHintsPerExercise) : null,
+            aiHintsUsedByExercise,
             lista: listaObj
         });
     } catch (e) {
@@ -340,15 +376,15 @@ router.get('/atividade/exercicios', async (req, res) => {
 function verificarProfessor(req, res, next) {
     const ctx = obterContextoAuth(req);
     if (!ctx.userId) {
-        return res.status(401).json({ 
-            success: false, 
-            error: "Acesso não autorizado: sessão não encontrada. Faça login pelo Moodle." 
+        return res.status(401).json({
+            success: false,
+            error: "Acesso não autorizado: sessão não encontrada. Faça login pelo Moodle."
         });
     }
     if (!ctx.isProfessor) {
-        return res.status(403).json({ 
-            success: false, 
-            error: "Acesso não autorizado: rota restrita a professores." 
+        return res.status(403).json({
+            success: false,
+            error: "Acesso não autorizado: rota restrita a professores."
         });
     }
     return next();
@@ -393,7 +429,7 @@ function processarTestesExercicio(tests) {
 
 router.post('/exercicio', verificarProfessor, async (req, res) => {
     try {
-        const { title, description, tests, isPrivate, timeLimit } = req.body;
+        const { title, description, tests, isPrivate, timeLimit, folder } = req.body;
         const ctx = obterContextoAuth(req);
         const authorId = ctx.userId || 'preview_user';
         const authorName = ctx.userName || 'Professor';
@@ -409,9 +445,9 @@ router.post('/exercicio', verificarProfessor, async (req, res) => {
             return res.status(400).json({ success: false, error: "Informe ao menos um caso de teste válido." });
         }
         if (tests.length > MAX_TESTS_PER_EXERCISE) {
-            return res.status(400).json({ 
-                success: false, 
-                error: `O número máximo de casos de teste por exercício é ${MAX_TESTS_PER_EXERCISE}.` 
+            return res.status(400).json({
+                success: false,
+                error: `O número máximo de casos de teste por exercício é ${MAX_TESTS_PER_EXERCISE}.`
             });
         }
         const temExcedenteIO = tests.some(t => {
@@ -461,14 +497,15 @@ router.post('/exercicio', verificarProfessor, async (req, res) => {
             return res.status(400).json({ success: false, error: erroEntradasFuncao });
         }
 
-        const exercicio = await Exercise.create({ 
-            title: tituloFormatado, 
-            description, 
-            tests: testesFormatados, 
-            authorId, 
-            authorName, 
+        const exercicio = await Exercise.create({
+            title: tituloFormatado,
+            description,
+            tests: testesFormatados,
+            authorId,
+            authorName,
             courseId: ctx.courseId || null,
-            isPublic: !isPrivate, 
+            folder: normalizarPastaExercicio(folder),
+            isPublic: !isPrivate,
             timeLimit: timeLimitVal,
             exerciseMode: configModo.exerciseMode,
             templateCode: configModo.templateCode,
@@ -485,7 +522,7 @@ router.post('/exercicio', verificarProfessor, async (req, res) => {
 router.put('/exercicio/:id', verificarProfessor, async (req, res) => {
     try {
         const { id } = req.params;
-        const { title, description, tests, isPrivate, timeLimit } = req.body;
+        const { title, description, tests, isPrivate, timeLimit, folder } = req.body;
         const ctx = obterContextoAuth(req);
         const meuId = String(ctx.userId || 'preview_user');
 
@@ -504,9 +541,9 @@ router.put('/exercicio/:id', verificarProfessor, async (req, res) => {
             return res.status(400).json({ success: false, error: "Informe ao menos um caso de teste válido." });
         }
         if (tests.length > MAX_TESTS_PER_EXERCISE) {
-            return res.status(400).json({ 
-                success: false, 
-                error: `O número máximo de casos de teste por exercício é ${MAX_TESTS_PER_EXERCISE}.` 
+            return res.status(400).json({
+                success: false,
+                error: `O número máximo de casos de teste por exercício é ${MAX_TESTS_PER_EXERCISE}.`
             });
         }
         const temExcedenteIO = tests.some(t => {
@@ -568,6 +605,7 @@ router.put('/exercicio/:id', verificarProfessor, async (req, res) => {
                 authorId: meuId,
                 authorName: ctx.userName || ex.authorName || 'Professor',
                 courseId: ctx.courseId,
+                folder: normalizarPastaExercicio(folder !== undefined ? folder : ex.folder),
                 isPublic: !isPrivate,
                 timeLimit: timeLimitVal,
                 exerciseMode: configModo.exerciseMode,
@@ -585,6 +623,7 @@ router.put('/exercicio/:id', verificarProfessor, async (req, res) => {
         ex.title = (title || '').trim();
         ex.description = description;
         ex.tests = testesFormatados;
+        ex.folder = normalizarPastaExercicio(folder !== undefined ? folder : ex.folder);
         ex.isPublic = !isPrivate;
         ex.timeLimit = timeLimitVal;
         ex.exerciseMode = configModo.exerciseMode;
@@ -689,13 +728,13 @@ router.post('/lista', verificarProfessor, async (req, res) => {
             return res.status(400).json({ success: false, error: "Você já possui uma lista cadastrada com este título nesta disciplina." });
         }
 
-        const lista = await ExerciseList.create({ 
-            title: tituloFormatado, 
-            exercises: idsValidos, 
-            authorId, 
-            authorName, 
+        const lista = await ExerciseList.create({
+            title: tituloFormatado,
+            exercises: idsValidos,
+            authorId,
+            authorName,
             courseId: ctx.courseId || null,
-            isPublic: !isPrivate 
+            isPublic: !isPrivate
         });
         res.json({ success: true, lista });
     } catch (e) {
@@ -716,16 +755,16 @@ router.post('/lista-ia', verificarProfessor, async (req, res) => {
         const rawExercicios = exercises || exercicios;
 
         if (!Array.isArray(rawExercicios) || rawExercicios.length === 0) {
-            return res.status(400).json({ 
-                success: false, 
-                error: "Formato inválido: a lista deve conter ao menos um exercício." 
+            return res.status(400).json({
+                success: false,
+                error: "Formato inválido: a lista deve conter ao menos um exercício."
             });
         }
 
         if (!rawTitulo) {
-            return res.status(400).json({ 
-                success: false, 
-                error: "O nome da lista é obrigatório." 
+            return res.status(400).json({
+                success: false,
+                error: "O nome da lista é obrigatório."
             });
         }
 
@@ -758,10 +797,10 @@ router.post('/lista-ia', verificarProfessor, async (req, res) => {
                     const temChave = ('output' in t) || ('saida' in t) || ('input' in t) || ('entrada' in t);
                     if (!temChave) return;
 
-                    let out = (t.output !== undefined && t.output !== null) ? String(t.output) : 
-                                ((t.saida !== undefined && t.saida !== null) ? String(t.saida) : '');
-                    let inp = (t.input !== undefined && t.input !== null) ? String(t.input) : 
-                                ((t.entrada !== undefined && t.entrada !== null) ? String(t.entrada) : '');
+                    let out = (t.output !== undefined && t.output !== null) ? String(t.output) :
+                        ((t.saida !== undefined && t.saida !== null) ? String(t.saida) : '');
+                    let inp = (t.input !== undefined && t.input !== null) ? String(t.input) :
+                        ((t.entrada !== undefined && t.entrada !== null) ? String(t.entrada) : '');
 
                     if (inp.length > MAX_TEST_IO_CHARS) inp = inp.substring(0, MAX_TEST_IO_CHARS);
                     if (out.length > MAX_TEST_IO_CHARS) out = out.substring(0, MAX_TEST_IO_CHARS);
@@ -813,6 +852,7 @@ router.post('/lista-ia', verificarProfessor, async (req, res) => {
                 authorId,
                 authorName,
                 courseId: ctx.courseId || null,
+                folder: normalizarPastaExercicio(rawEx.folder || rawEx.pasta || listaTitulo),
                 isPublic: true,
                 timeLimit: DEFAULT_TIME_LIMIT_MS,
                 exerciseMode: configModoIA.exerciseMode,
@@ -825,8 +865,8 @@ router.post('/lista-ia', verificarProfessor, async (req, res) => {
         }
 
         if (exerciciosCriadosIds.length === 0) {
-            return res.status(400).json({ 
-                success: false, 
+            return res.status(400).json({
+                success: false,
                 error: "Nenhum exercício válido pôde ser criado a partir do JSON fornecido.",
                 avisos
             });
@@ -971,7 +1011,7 @@ router.delete('/lista/:id', verificarProfessor, async (req, res) => {
 
 router.post('/atividade/vincular', verificarProfessor, async (req, res) => {
     try {
-        const { activityId: bodyActivityId, listId, isEvaluative, maxAttempts, hasTimeLimit, timeLimitMinutes, force } = req.body;
+        const { activityId: bodyActivityId, listId, isEvaluative, maxAttempts, hasTimeLimit, timeLimitMinutes, aiSyntaxHints, aiLogicHints, aiLimitHintsEnabled, aiMaxHintsPerExercise, force } = req.body;
         const resolvido = resolverActivityIdProfessor(req, bodyActivityId);
         if (resolvido.error) {
             return res.status(resolvido.status).json({ success: false, error: resolvido.error });
@@ -1006,21 +1046,42 @@ router.post('/atividade/vincular', verificarProfessor, async (req, res) => {
         }
 
         const isEvalBool = isEvaluative === true || isEvaluative === 'true';
-        const maxAttInt = parseInt(maxAttempts, 10) || 3;
+        const rawMaxAtt = parseInt(maxAttempts, 10);
         const hasTimeLimitBool = hasTimeLimit === true || hasTimeLimit === 'true';
         const timeLimitMinInt = parseInt(timeLimitMinutes, 10) || 0;
+        const aiSyntaxHintsBool = aiSyntaxHints === true || aiSyntaxHints === 'true';
+        const aiLogicHintsBool = aiLogicHints === true || aiLogicHints === 'true';
+        const aiLimitHintsBool = (aiSyntaxHintsBool || aiLogicHintsBool) && (aiLimitHintsEnabled === true || aiLimitHintsEnabled === 'true');
+        const rawAiMaxHints = parseInt(aiMaxHintsPerExercise, 10);
+
+        if (
+            (isEvalBool && Number.isFinite(rawMaxAtt) && rawMaxAtt > 200) ||
+            (aiLimitHintsBool && Number.isFinite(rawAiMaxHints) && rawAiMaxHints > 200)
+        ) {
+            return res.status(400).json({
+                success: false,
+                error: 'O teto máximo quando o limite de tentativas está ativo é 200.'
+            });
+        }
+
+        const maxAttInt = Number.isFinite(rawMaxAtt) && rawMaxAtt >= 1 ? Math.min(rawMaxAtt, 200) : 3;
+        const aiMaxHintsInt = aiQueueService.normalizarMaxHints(aiMaxHintsPerExercise);
 
         await ActivityConfig.findOneAndUpdate(
             { activityId },
-            { 
-                listId, 
+            {
+                listId,
                 courseId: ctx.courseId || null,
                 rawActivityId: ctx.rawActivityId || activityId,
-                isEvaluative: isEvalBool, 
-                maxAttempts: maxAttInt, 
-                hasTimeLimit: hasTimeLimitBool, 
-                timeLimitMinutes: timeLimitMinInt, 
-                updatedAt: new Date() 
+                isEvaluative: isEvalBool,
+                maxAttempts: maxAttInt,
+                hasTimeLimit: hasTimeLimitBool,
+                timeLimitMinutes: timeLimitMinInt,
+                aiSyntaxHints: aiSyntaxHintsBool,
+                aiLogicHints: aiLogicHintsBool,
+                aiLimitHintsEnabled: aiLimitHintsBool,
+                aiMaxHintsPerExercise: aiMaxHintsInt,
+                updatedAt: new Date()
             },
             { upsert: true }
         );
@@ -1028,6 +1089,7 @@ router.post('/atividade/vincular', verificarProfessor, async (req, res) => {
         if (houveTrocaDeLista) {
             await ActivityAttempt.deleteMany({ activityId });
             await Submission.deleteMany({ activityId });
+            await AiHintUsage.deleteMany({ activityId });
             await minioService.limparArquivosAtividade(activityId);
         }
 
@@ -1040,7 +1102,7 @@ router.post('/atividade/vincular', verificarProfessor, async (req, res) => {
 
 router.post('/atividade/config', verificarProfessor, async (req, res) => {
     try {
-        const { activityId: bodyActivityId, isEvaluative, maxAttempts, hasTimeLimit, timeLimitMinutes } = req.body;
+        const { activityId: bodyActivityId, isEvaluative, maxAttempts, hasTimeLimit, timeLimitMinutes, aiSyntaxHints, aiLogicHints, aiLimitHintsEnabled, aiMaxHintsPerExercise } = req.body;
         const resolvido = resolverActivityIdProfessor(req, bodyActivityId);
         if (resolvido.error) {
             return res.status(resolvido.status).json({ success: false, error: resolvido.error });
@@ -1049,18 +1111,41 @@ router.post('/atividade/config', verificarProfessor, async (req, res) => {
         if (!activityId) return res.status(400).json({ success: false, error: "activityId ausente." });
 
         const ctx = obterContextoAuth(req);
+        const isEvalBool = isEvaluative === true || isEvaluative === 'true';
+        const rawMaxAtt = parseInt(maxAttempts, 10);
         const duracaoMinutos = parseInt(timeLimitMinutes, 10) || 0;
         const temLimiteTempo = hasTimeLimit === true || hasTimeLimit === 'true';
+        const aiSyntaxHintsBool = aiSyntaxHints === true || aiSyntaxHints === 'true';
+        const aiLogicHintsBool = aiLogicHints === true || aiLogicHints === 'true';
+        const aiLimitHintsBool = (aiSyntaxHintsBool || aiLogicHintsBool) && (aiLimitHintsEnabled === true || aiLimitHintsEnabled === 'true');
+        const rawAiMaxHints = parseInt(aiMaxHintsPerExercise, 10);
+
+        if (
+            (isEvalBool && Number.isFinite(rawMaxAtt) && rawMaxAtt > 200) ||
+            (aiLimitHintsBool && Number.isFinite(rawAiMaxHints) && rawAiMaxHints > 200)
+        ) {
+            return res.status(400).json({
+                success: false,
+                error: 'O teto máximo quando o limite de tentativas está ativo é 200.'
+            });
+        }
+
+        const maxAttInt = Number.isFinite(rawMaxAtt) && rawMaxAtt >= 1 ? Math.min(rawMaxAtt, 200) : 3;
+        const aiMaxHintsInt = aiQueueService.normalizarMaxHints(aiMaxHintsPerExercise);
 
         const config = await ActivityConfig.findOneAndUpdate(
             { activityId },
             {
                 courseId: ctx.courseId || null,
                 rawActivityId: ctx.rawActivityId || activityId,
-                isEvaluative: isEvaluative === true || isEvaluative === 'true',
-                maxAttempts: parseInt(maxAttempts, 10) || 3,
+                isEvaluative: isEvalBool,
+                maxAttempts: maxAttInt,
                 hasTimeLimit: temLimiteTempo,
                 timeLimitMinutes: duracaoMinutos,
+                aiSyntaxHints: aiSyntaxHintsBool,
+                aiLogicHints: aiLogicHintsBool,
+                aiLimitHintsEnabled: aiLimitHintsBool,
+                aiMaxHintsPerExercise: aiMaxHintsInt,
                 updatedAt: new Date()
             },
             { upsert: true, returnDocument: 'after' }
@@ -1147,6 +1232,7 @@ router.get('/professor/dados', verificarProfessor, async (req, res) => {
         const todosExercicios = await Exercise.find({ isArchived: { $ne: true } }).sort({ _id: -1 }).lean();
         todosExercicios.forEach(ex => {
             if (!ex.timeLimit) ex.timeLimit = DEFAULT_TIME_LIMIT_MS;
+            ex.folder = normalizarPastaExercicio(ex.folder);
             ex.exerciseMode = normalizarModoExercicio(ex.exerciseMode);
             ex.templateCode = ex.templateCode || null;
             ex.functionSignature = ex.functionSignature || null;
@@ -1191,6 +1277,11 @@ router.get('/professor/dados', verificarProfessor, async (req, res) => {
             maxAttempts: vinculo && vinculo.maxAttempts ? vinculo.maxAttempts : 3,
             hasTimeLimit: vinculo ? !!vinculo.hasTimeLimit : false,
             timeLimitMinutes: vinculo && vinculo.timeLimitMinutes ? vinculo.timeLimitMinutes : 0,
+            aiSyntaxHints: vinculo ? !!vinculo.aiSyntaxHints : true,
+            aiLogicHints: vinculo ? !!vinculo.aiLogicHints : true,
+            aiLimitHintsEnabled: vinculo ? !!vinculo.aiLimitHintsEnabled : false,
+            aiMaxHintsPerExercise: aiQueueService.normalizarMaxHints(vinculo?.aiMaxHintsPerExercise),
+            defaultAiMaxHints: aiQueueService.getDefaultMaxHints(),
             maxExecutionTimeLimitMs: MAX_TIME_LIMIT_MS,
             defaultExecutionTimeLimitMs: DEFAULT_TIME_LIMIT_MS,
             maxSubmissionHistory: minioService.MAX_SUBMISSION_HISTORY
@@ -1225,9 +1316,9 @@ router.get('/professor/turma-metricas', verificarProfessor, async (req, res) => 
             mapaExercicios[String(ex._id)] = ex.title;
         });
 
-        const submissoes = await Submission.find({ 
-            activityId, 
-            userId: { $nin: ['professor_test', 'preview_user'] } 
+        const submissoes = await Submission.find({
+            activityId,
+            userId: { $nin: ['professor_test', 'preview_user'] }
         }).sort({ createdAt: -1 }).lean();
 
         let totalGeralEnvios = 0;
@@ -1257,7 +1348,7 @@ router.get('/professor/turma-metricas', verificarProfessor, async (req, res) => 
         const alunosMap = {};
         const rankingPorExercicio = {};
 
-exercicios.forEach(ex => {
+        exercicios.forEach(ex => {
             const exId = String(ex._id);
             const subsEx = submissoes
                 .filter(s => String(s.exerciseId) === exId && s.isAccepted)
@@ -1430,6 +1521,7 @@ router.post('/professor/exercicio/importar', verificarProfessor, async (req, res
             authorId: meuId,
             authorName: meuNome,
             courseId: ctx.courseId || null,
+            folder: normalizarPastaExercicio(exOriginal.folder),
             isPublic: false,
             timeLimit: exOriginal.timeLimit || DEFAULT_TIME_LIMIT_MS,
             exerciseMode: normalizarModoExercicio(exOriginal.exerciseMode),
@@ -1527,6 +1619,7 @@ router.post('/professor/lista/importar', verificarProfessor, async (req, res) =>
                 authorId: meuId,
                 authorName: meuNome,
                 courseId: ctx.courseId || null,
+                folder: normalizarPastaExercicio(exOriginal.folder || tituloListaDesejado),
                 isPublic: false,
                 timeLimit: exOriginal.timeLimit || DEFAULT_TIME_LIMIT_MS,
                 exerciseMode: normalizarModoExercicio(exOriginal.exerciseMode),
@@ -1573,6 +1666,7 @@ router.post('/atividade/desvincular', verificarProfessor, async (req, res) => {
 
         await ActivityAttempt.deleteMany({ activityId });
         await Submission.deleteMany({ activityId });
+        await AiHintUsage.deleteMany({ activityId });
         await minioService.limparArquivosAtividade(activityId);
 
         res.json({ success: true });
@@ -1650,11 +1744,11 @@ async function carregarSubmissaoProfessor(req, res, params) {
             };
         }
 
-        return res.json({ 
-            success: true, 
-            code, 
+        return res.json({
+            success: true,
+            code,
             resultado: logResultado,
-            submission: sub 
+            submission: sub
         });
     } catch (err) {
         console.error("[DEBUG] Erro MinIO:", err.message);
@@ -1668,6 +1762,168 @@ router.post('/professor/submissao-codigo', verificarProfessor, async (req, res) 
 
 router.get('/professor/submissao-codigo', verificarProfessor, async (req, res) => {
     return carregarSubmissaoProfessor(req, res, req.query);
+});
+
+router.post('/professor/gerar-testes-ia', verificarProfessor, async (req, res) => {
+    const hardTimeoutMs = aiQueueService.getHardTimeoutMs();
+    if (typeof req.setTimeout === 'function') req.setTimeout(hardTimeoutMs + 15000);
+    if (typeof res.setTimeout === 'function') res.setTimeout(hardTimeoutMs + 15000);
+
+    const ctx = obterContextoAuth(req);
+    const professorUserId = String(ctx.userId || 'preview_user');
+
+    const {
+        titulo,
+        descricao,
+        exerciseMode,
+        templateCode,
+        assinatura,
+        functionSignature,
+        quantidade,
+        loteIndex,
+        focoLote,
+        casosExistentes,
+        floatPrecision
+    } = req.body || {};
+
+    const tituloStr = typeof titulo === 'string' ? titulo.trim() : '';
+    const descStr = typeof descricao === 'string' ? descricao.trim() : '';
+
+    if (!tituloStr || !descStr) {
+        return res.status(400).json({
+            success: false,
+            error: 'Informe o título e a descrição do exercício antes de gerar casos de teste com IA.'
+        });
+    }
+
+    const qtd = Math.min(Math.max(parseInt(quantidade, 10) || 10, 1), 20);
+    const casosNormalizados = Array.isArray(casosExistentes)
+        ? casosExistentes
+            .filter(c => c && typeof c === 'object')
+            .map(c => ({
+                input: String(c.input !== undefined && c.input !== null ? c.input : (c.entrada || '')),
+                output: String(c.output !== undefined && c.output !== null ? c.output : (c.saida || ''))
+            }))
+        : [];
+
+    try {
+        const statusOllama = await aiService.getQuotaStatus();
+        if (!statusOllama.available) {
+            const queue = aiQueueService.getQueueSummary();
+            return res.status(503).json({
+                success: false,
+                error: 'O serviço local de IA (Ollama) está offline ou o modelo configurado não está disponível.',
+                quota: { ...statusOllama, ...queue, queue }
+            });
+        }
+
+        const dadosLote = {
+            titulo: tituloStr,
+            descricao: descStr,
+            exerciseMode: normalizarModoExercicio(exerciseMode),
+            templateCode: typeof templateCode === 'string' ? templateCode : '',
+            assinatura: typeof assinatura === 'string' ? assinatura : '',
+            functionSignature: typeof functionSignature === 'string' ? functionSignature : '',
+            quantidade: qtd,
+            loteIndex: parseInt(loteIndex, 10) || 0,
+            focoLote: typeof focoLote === 'string' ? focoLote : '',
+            casosExistentes: casosNormalizados,
+            floatPrecision: typeof floatPrecision === 'number' ? floatPrecision : (parseInt(floatPrecision, 10) || 2)
+        };
+
+        const filaInfo = aiQueueService.enqueueJob({
+            userId: professorUserId,
+            isProfessor: true,
+            priority: 'high',
+            jobType: 'professor_tests',
+            executor: async ({ signal, timeoutMs }) => {
+                const casosGerados = await aiService.gerarCasosTesteIA(dadosLote, { signal, timeoutMs });
+                return { testes: casosGerados };
+            }
+        });
+
+        const queueSummary = aiQueueService.getQueueSummary();
+        return res.status(202).json({
+            success: true,
+            queued: filaInfo.status === 'queued',
+            jobId: filaInfo.jobId,
+            status: filaInfo.status,
+            position: filaInfo.position,
+            totalInQueue: filaInfo.totalInQueue,
+            quota: { ...statusOllama, ...queueSummary, queue: queueSummary }
+        });
+    } catch (err) {
+        const quota = await aiService.getQuotaStatus();
+        const queue = aiQueueService.getQueueSummary();
+        console.error('❌ [Erro /professor/gerar-testes-ia]:', err?.message || err);
+        return res.status(500).json({
+            success: false,
+            error: 'Não foi possível enfileirar a geração de casos de teste com IA no momento.',
+            quota: { ...quota, ...queue, queue }
+        });
+    }
+});
+
+router.post('/professor/gerar-lista-ia', verificarProfessor, async (req, res) => {
+    const ollamaTimeoutMs = aiService.getOllamaTimeoutMs();
+    if (typeof req.setTimeout === 'function') req.setTimeout(ollamaTimeoutMs + 15000);
+    if (typeof res.setTimeout === 'function') res.setTimeout(ollamaTimeoutMs + 15000);
+
+    const { titulo, assunto, quantidade } = req.body || {};
+    const tituloStr = typeof titulo === 'string' ? titulo.trim() : '';
+    const assuntoStr = typeof assunto === 'string' ? assunto.trim() : '';
+    const qtd = Math.min(Math.max(parseInt(quantidade, 10) || 5, 1), 20);
+
+    if (!tituloStr) {
+        return res.status(400).json({
+            success: false,
+            error: 'Informe o título da lista antes de gerar com IA.'
+        });
+    }
+    if (!assuntoStr) {
+        return res.status(400).json({
+            success: false,
+            error: 'Informe o assunto/conteúdo da lista antes de gerar com IA.'
+        });
+    }
+
+    try {
+        const listaGerada = await aiService.gerarListaExerciciosIA({
+            titulo: tituloStr,
+            assunto: assuntoStr,
+            quantidadeExercicios: qtd,
+            quantidadeTestesPorExercicio: 10
+        });
+
+        const quota = await aiService.getQuotaStatus();
+        return res.json({
+            success: true,
+            listaGerada,
+            quota
+        });
+    } catch (err) {
+        const quota = await aiService.getQuotaStatus();
+        if (err && err.code === 'AI_TIMEOUT') {
+            return res.status(504).json({
+                success: false,
+                error: 'A geração da lista excedeu o tempo limite local (3 minutos). Tente reduzir a quantidade de exercícios.',
+                quota
+            });
+        }
+        if (err && err.code === 'AI_OFFLINE') {
+            return res.status(503).json({
+                success: false,
+                error: 'O serviço local de IA (Ollama) está offline. Verifique se o Ollama está em execução ou copie o prompt.',
+                quota
+            });
+        }
+        console.error('❌ [Erro /professor/gerar-lista-ia]:', err?.message || err);
+        return res.status(500).json({
+            success: false,
+            error: 'Não foi possível gerar a lista com IA no momento. Tente novamente ou utilize a opção de copiar o prompt.',
+            quota
+        });
+    }
 });
 
 module.exports = router;

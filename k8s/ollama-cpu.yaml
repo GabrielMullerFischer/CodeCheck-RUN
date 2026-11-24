@@ -1,0 +1,131 @@
+# ==============================================================================
+# CodeCheck-RUN — Manifesto Kubernetes (MicroK8s) para Ollama Isolado em CPU
+# ==============================================================================
+# Template parametrizado via variáveis do .env (substituídas por
+# scripts/deploy-ollama-k8s.sh via envsubst/sed):
+#   - ${OLLAMA_K8S_NAMESPACE}       (padrão: codecheck)
+#   - ${OLLAMA_PVC_SIZE}            (padrão: 10Gi)
+#   - ${OLLAMA_POD_CPU_REQUEST}     (padrão: 1000m)
+#   - ${OLLAMA_POD_CPU_LIMIT}       (padrão: 2000m)
+#   - ${OLLAMA_POD_MEMORY_REQUEST}  (padrão: 2Gi)
+#   - ${OLLAMA_POD_MEMORY_LIMIT}    (padrão: 4Gi)
+#   - ${OLLAMA_NUM_THREADS}         (padrão: 4)
+#
+# Recursos provisionados:
+#   1. PersistentVolumeClaim (ollama-models-pvc) -> persiste /root/.ollama
+#   2. Deployment (ollama-cpu-worker)            -> inferência isolada cgroups
+#   3. Service (ollama-service, ClusterIP:11434) -> acesso interno do backend
+# ==============================================================================
+
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ollama-models-pvc
+  namespace: ${OLLAMA_K8S_NAMESPACE}
+  labels:
+    app.kubernetes.io/name: ollama
+    app.kubernetes.io/part-of: codecheck-platform
+    component: ai-inference
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: "${OLLAMA_PVC_SIZE}"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ollama-cpu-worker
+  namespace: ${OLLAMA_K8S_NAMESPACE}
+  labels:
+    app: ollama-cpu-worker
+    app.kubernetes.io/name: ollama
+    app.kubernetes.io/part-of: codecheck-platform
+    component: ai-inference
+    hardware-mode: cpu
+spec:
+  replicas: 1
+  strategy:
+    # Necessário para evitar deadlock de montagem com PVC ReadWriteOnce
+    type: Recreate
+  selector:
+    matchLabels:
+      app: ollama-cpu-worker
+  template:
+    metadata:
+      labels:
+        app: ollama-cpu-worker
+        app.kubernetes.io/name: ollama
+        app.kubernetes.io/part-of: codecheck-platform
+        component: ai-inference
+        hardware-mode: cpu
+    spec:
+      containers:
+        - name: ollama
+          image: ollama/ollama:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 11434
+              protocol: TCP
+          env:
+            - name: OLLAMA_HOST
+              value: "0.0.0.0:11434"
+            - name: OLLAMA_NUM_PARALLEL
+              value: "1"
+            - name: OLLAMA_MAX_LOADED_MODELS
+              value: "1"
+            - name: OLLAMA_KEEP_ALIVE
+              value: "10m"
+            - name: OLLAMA_NUM_THREADS
+              value: "${OLLAMA_NUM_THREADS}"
+          resources:
+            requests:
+              cpu: "${OLLAMA_POD_CPU_REQUEST}"
+              memory: "${OLLAMA_POD_MEMORY_REQUEST}"
+            limits:
+              cpu: "${OLLAMA_POD_CPU_LIMIT}"
+              memory: "${OLLAMA_POD_MEMORY_LIMIT}"
+          volumeMounts:
+            - name: ollama-models
+              mountPath: /root/.ollama
+          readinessProbe:
+            httpGet:
+              path: /api/tags
+              port: 11434
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /api/tags
+              port: 11434
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+      volumes:
+        - name: ollama-models
+          persistentVolumeClaim:
+            claimName: ollama-models-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama-service
+  namespace: ${OLLAMA_K8S_NAMESPACE}
+  labels:
+    app.kubernetes.io/name: ollama
+    app.kubernetes.io/part-of: codecheck-platform
+    component: ai-inference
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: ollama
+  ports:
+    - name: http
+      protocol: TCP
+      port: 11434
+      targetPort: 11434

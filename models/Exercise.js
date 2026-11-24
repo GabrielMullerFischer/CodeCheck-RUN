@@ -6,6 +6,16 @@ const ExerciseSchema = new mongoose.Schema({
     authorId: { type: String, default: 'sistema' },
     authorName: { type: String, default: 'Professor' },
     courseId: { type: String, default: null, index: true },
+    folder: {
+        type: String,
+        default: 'Outros',
+        trim: true,
+        set: (v) => {
+            if (typeof v !== 'string') return 'Outros';
+            const limpo = v.trim().slice(0, 80);
+            return limpo || 'Outros';
+        }
+    },
     isPublic: { type: Boolean, default: true },
     timeLimit: { type: Number, default: 5000 },
     isArchived: { type: Boolean, default: false },

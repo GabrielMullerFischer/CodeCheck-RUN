@@ -6,9 +6,13 @@ const ActivityConfigSchema = new mongoose.Schema({
     courseId: { type: String, default: null, index: true },
     listId: { type: mongoose.Schema.Types.ObjectId, ref: 'ExerciseList' },
     isEvaluative: { type: Boolean, default: false },
-    maxAttempts: { type: Number, default: 3 },
+    maxAttempts: { type: Number, default: 3, min: 1, max: 200 },
     hasTimeLimit: { type: Boolean, default: false },
     timeLimitMinutes: { type: Number, default: 0 },
+    aiSyntaxHints: { type: Boolean, default: true },
+    aiLogicHints: { type: Boolean, default: true },
+    aiLimitHintsEnabled: { type: Boolean, default: false },
+    aiMaxHintsPerExercise: { type: Number, default: 5, min: 1, max: 200 },
     updatedAt: { type: Date, default: Date.now }
 });
 

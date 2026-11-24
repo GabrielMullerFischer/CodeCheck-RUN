@@ -1,9 +1,12 @@
 const express = require('express');
 const router = express.Router();
+const crypto = require('crypto');
 const { rateLimit } = require('express-rate-limit');
 
 const minioService = require('../services/minioService');
 const judgeService = require('../services/judgeService');
+const aiService = require('../services/aiService');
+const aiQueueService = require('../services/aiQueueService');
 const ActivityConfig = require('../models/ActivityConfig');
 const ExerciseList = require('../models/ExerciseList');
 const Exercise = require('../models/Exercise');
@@ -487,11 +490,17 @@ router.post('/submit', submitLimiter, async (req, res) => {
         const isTimeLimit = resultado.status === 'Time Limit';
         const dicaDidatica = gerarDicaDidatica(resultado.status, resultado.details, resultado.got, resultado.warnings, exercicioAlvo.exerciseMode);
 
+        // Guarda no servidor até 3 casos aprovados para análise contrastiva (nunca expostos ao navegador)
+        if (!isAccepted && Array.isArray(resultado.casosAprovados) && idExercicioFinal) {
+            aiQueueService.salvarCasosAprovadosRecentes(ctx.userId, idExercicioFinal, resultado.casosAprovados);
+        }
+
         let respostaResultado = {
             ...resultado,
             executionTime: tempoGastoMs,
             didacticHint: dicaDidatica
         };
+        delete respostaResultado.casosAprovados;
         if (isTimeLimit) {
             delete respostaResultado.input;
             delete respostaResultado.got;
@@ -1163,5 +1172,322 @@ router.get('/ranking', async (req, res) => {
         res.status(500).json({ success: false, error: "Ocorreu um erro interno no servidor ao carregar o ranking." });
     }
 });
+
+router.post('/aluno/dica-ia', async (req, res) => {
+    const hardTimeoutMs = aiQueueService.getHardTimeoutMs();
+    if (typeof req.setTimeout === 'function') req.setTimeout(hardTimeoutMs + 15000);
+    if (typeof res.setTimeout === 'function') res.setTimeout(hardTimeoutMs + 15000);
+
+    const ctx = obterContextoAuth(req);
+    if (!ctx.userId) {
+        return res.status(401).json({
+            success: false,
+            error: 'Não autorizado: faça login pelo Moodle.'
+        });
+    }
+
+    const {
+        activityId: bodyActivityId,
+        exerciseId,
+        codigoAluno,
+        tipoErro,
+        logErro,
+        primeiroCasoFalho,
+        casosAprovados: bodyCasosAprovados,
+        percentage
+    } = req.body || {};
+
+    const tipoErroNorm = tipoErro === 'syntax' ? 'syntax' : 'logic';
+    const percentageNum = typeof percentage === 'number' && !isNaN(percentage) ? percentage : null;
+    const effectiveActivityId = ctx.isProfessor
+        ? (ctx.activityId || bodyActivityId || 'preview')
+        : ctx.activityId;
+
+    if (!ctx.isProfessor && (!effectiveActivityId || effectiveActivityId === 'preview')) {
+        return res.status(403).json({
+            success: false,
+            error: 'O suporte com IA não está disponível sem uma atividade vinculada.'
+        });
+    }
+
+    if (!exerciseId || !ehObjectIdValido(String(exerciseId))) {
+        return res.status(400).json({
+            success: false,
+            error: 'ID de exercício inválido.'
+        });
+    }
+
+    if (typeof codigoAluno !== 'string' || !codigoAluno.trim()) {
+        return res.status(400).json({
+            success: false,
+            error: 'Código do aluno ausente para análise.'
+        });
+    }
+
+    if (codigoAluno.length > MAX_CODE_CHARS) {
+        return res.status(400).json({
+            success: false,
+            error: `O código excede o limite máximo permitido de ${MAX_CODE_CHARS} caracteres.`
+        });
+    }
+
+    try {
+        let maxHints = null;
+        let hintsUsed = 0;
+        let limitHintsEnabled = false;
+
+        if (!ctx.isProfessor) {
+            const config = await ActivityConfig.findOne({ activityId: effectiveActivityId }).lean();
+            const flagHabilitada = tipoErroNorm === 'syntax'
+                ? !!(config && config.aiSyntaxHints)
+                : !!(config && config.aiLogicHints);
+
+            if (!flagHabilitada) {
+                return res.status(403).json({
+                    success: false,
+                    error: 'O suporte com IA não está habilitado para este tipo de erro nesta atividade.'
+                });
+            }
+
+            if (config && config.listId) {
+                const pertenceLista = await ExerciseList.exists({
+                    _id: config.listId,
+                    exercises: exerciseId
+                });
+                if (!pertenceLista) {
+                    return res.status(403).json({
+                        success: false,
+                        error: 'Este exercício não pertence à atividade atual.'
+                    });
+                }
+            }
+
+            limitHintsEnabled = !!(config && config.aiLimitHintsEnabled);
+            if (limitHintsEnabled) {
+                maxHints = aiQueueService.normalizarMaxHints(config?.aiMaxHintsPerExercise);
+                hintsUsed = await aiQueueService.getHintUsageCount({
+                    userId: ctx.userId,
+                    activityId: effectiveActivityId,
+                    exerciseId
+                });
+            }
+        }
+
+        const exercicio = await Exercise.findById(exerciseId)
+            .select('title description exerciseMode templateCode functionSignature')
+            .lean();
+        if (!exercicio) {
+            return res.status(404).json({
+                success: false,
+                error: 'Exercício não encontrado.'
+            });
+        }
+
+        const casoFalhoNormalizado = (primeiroCasoFalho && typeof primeiroCasoFalho === 'object')
+            ? {
+                entrada: String(primeiroCasoFalho.entrada ?? primeiroCasoFalho.input ?? ''),
+                saidaObtida: String(primeiroCasoFalho.saidaObtida ?? primeiroCasoFalho.got ?? ''),
+                saidaEsperada: String(primeiroCasoFalho.saidaEsperada ?? primeiroCasoFalho.expected ?? '')
+            }
+            : null;
+
+        const casosAprovados = (Array.isArray(bodyCasosAprovados) && bodyCasosAprovados.length > 0)
+            ? bodyCasosAprovados
+            : aiQueueService.obterCasosAprovadosRecentes(ctx.userId, exerciseId);
+
+        const { nivelAjuda, dicasAnteriores } = aiQueueService.obterContextoProgressivo(ctx.userId, exerciseId, {
+            tipoErro: tipoErroNorm,
+            percentage: percentageNum
+        });
+
+        const logErroStr = typeof logErro === 'string' ? logErro : '';
+        const cacheKey = crypto
+            .createHash('sha256')
+            .update(JSON.stringify({
+                userId: String(ctx.userId),
+                exerciseId: String(exerciseId),
+                codigoAluno,
+                tipoErro: tipoErroNorm,
+                logErro: logErroStr,
+                casoFalhoNormalizado,
+                nivelAjuda
+            }))
+            .digest('hex');
+
+        // 1. Deduplicação: se já existe job ativo ('queued' ou 'processing') para o mesmo código, devolve o jobId atual
+        const activeExistingJob = aiQueueService.findActiveJobForDedup(ctx.userId, cacheKey);
+        if (activeExistingJob) {
+            const quota = await aiService.getQuotaStatus();
+            const resumo = aiQueueService.enqueueJob({
+                userId: ctx.userId,
+                dedupKey: cacheKey
+            });
+            return res.status(202).json({
+                success: true,
+                queued: true,
+                ...resumo,
+                hintsUsed,
+                maxHints,
+                quota
+            });
+        }
+
+        // 2. Controle Anti-Spam (apenas alunos): limite máximo de dicas por exercício (persistido no MongoDB)
+        if (!ctx.isProfessor && maxHints !== null && hintsUsed >= maxHints) {
+            const quota = await aiService.getQuotaStatus();
+            return res.status(403).json({
+                success: false,
+                limitReached: true,
+                error: 'Limite máximo de dicas atingido para este exercício.',
+                hintsUsed,
+                maxHints,
+                quota
+            });
+        }
+
+        const statusOllama = await aiService.getQuotaStatus();
+        if (!statusOllama.available) {
+            return res.status(503).json({
+                success: false,
+                fallback: true,
+                error: 'O serviço local de IA (Ollama) está offline no momento. Utilize as saídas exibidas abaixo para depurar seu código.',
+                hintsUsed,
+                maxHints,
+                quota: statusOllama
+            });
+        }
+
+        // 5. Enfileira na fila FIFO (concorrência máxima 1 no Ollama)
+        const filaInfo = aiQueueService.enqueueJob({
+            userId: ctx.userId,
+            dedupKey: cacheKey,
+            isProfessor: ctx.isProfessor,
+            hintsUsed,
+            maxHints,
+            executor: async ({ signal, timeoutMs }) => {
+                const analise = await aiService.analisarErroAlunoIA(
+                    {
+                        enunciado: `${exercicio.title || ''}\n\n${exercicio.description || ''}`.trim(),
+                        exerciseMode: exercicio.exerciseMode || 'main_default',
+                        templateCode: exercicio.templateCode || '',
+                        assinatura: exercicio.functionSignature || '',
+                        codigoAluno,
+                        tipoErro: tipoErroNorm,
+                        logErro: logErroStr,
+                        primeiroCasoFalho: casoFalhoNormalizado,
+                        casosAprovados,
+                        nivelAjuda,
+                        dicasAnteriores
+                    },
+                    { signal, timeoutMs }
+                );
+
+                const resultadoFinal = {
+                    linhas_suspeitas: analise.linhas_suspeitas,
+                    dica_didatica: analise.dica_didatica
+                };
+
+                aiQueueService.setCachedHint(cacheKey, resultadoFinal);
+                aiQueueService.registrarHistoricoProgressivo(ctx.userId, exerciseId, {
+                    tipoErro: tipoErroNorm,
+                    linhas: analise.linhas_suspeitas,
+                    dica: analise.dica_didatica,
+                    nivelAjuda,
+                    percentage: percentageNum
+                });
+
+                return resultadoFinal;
+            },
+            onCompleted: async () => {
+                if (ctx.isProfessor || !limitHintsEnabled) return 0;
+                return aiQueueService.incrementHintUsage({
+                    userId: ctx.userId,
+                    activityId: effectiveActivityId,
+                    exerciseId
+                });
+            }
+        });
+
+        const queueSummary = aiQueueService.getQueueSummary();
+        return res.status(202).json({
+            success: true,
+            queued: filaInfo.status === 'queued',
+            jobId: filaInfo.jobId,
+            status: filaInfo.status,
+            position: filaInfo.position,
+            totalInQueue: filaInfo.totalInQueue,
+            totalQueue: filaInfo.totalInQueue,
+            hintsUsed: filaInfo.hintsUsed,
+            maxHints: filaInfo.maxHints,
+            quota: { ...statusOllama, ...queueSummary, queue: queueSummary }
+        });
+    } catch (err) {
+        console.warn('[IA Aluno] Erro ao enfileirar análise:', err?.message || err);
+        const quota = await aiService.getQuotaStatus();
+        return res.status(503).json({
+            success: false,
+            fallback: true,
+            error: 'Não foi possível obter a dica da IA neste momento. Utilize as saídas exibidas abaixo para depurar seu código.',
+            quota
+        });
+    }
+});
+
+async function handleStatusJobIA(req, res) {
+    const ctx = obterContextoAuth(req);
+    if (!ctx.userId) {
+        return res.status(401).json({ success: false, error: 'Não autorizado: faça login pelo Moodle.' });
+    }
+
+    const statusJob = await aiQueueService.getJobStatus(req.params.jobId, ctx.userId);
+    if (!statusJob) {
+        return res.status(404).json({
+            success: false,
+            status: 'not_found',
+            error: 'Solicitação na fila não encontrada ou expirada.'
+        });
+    }
+
+    const payload = {
+        success: statusJob.status !== 'failed' && statusJob.status !== 'cancelled',
+        jobId: statusJob.jobId,
+        status: statusJob.status,
+        position: statusJob.position,
+        totalInQueue: statusJob.totalInQueue,
+        totalQueue: statusJob.totalInQueue,
+        elapsedSeconds: statusJob.elapsedSeconds,
+        warnThresholdReached: statusJob.warnThresholdReached,
+        result: statusJob.result,
+        error: statusJob.error,
+        hintsUsed: statusJob.hintsUsed,
+        maxHints: statusJob.maxHints,
+        quota: statusJob.quota
+    };
+
+    if (statusJob.status === 'completed' && statusJob.result) {
+        payload.linhas_suspeitas = statusJob.result.linhas_suspeitas;
+        payload.dica_didatica = statusJob.result.dica_didatica;
+    }
+
+    return res.json(payload);
+}
+
+router.get('/aluno/dica-ia/status/:jobId', handleStatusJobIA);
+router.get('/aluno/dica-ia/fila/:jobId', handleStatusJobIA);
+
+function handleCancelarJobIA(req, res) {
+    const ctx = obterContextoAuth(req);
+    if (!ctx.userId) {
+        return res.status(401).json({ success: false, error: 'Não autorizado.' });
+    }
+    const ok = aiQueueService.cancelJob(req.params.jobId, ctx.userId);
+    return res.json({
+        success: ok,
+        status: ok ? 'cancelled' : 'not_found'
+    });
+}
+
+router.post('/aluno/dica-ia/cancelar/:jobId', handleCancelarJobIA);
+router.delete('/aluno/dica-ia/fila/:jobId', handleCancelarJobIA);
 
 module.exports = router;

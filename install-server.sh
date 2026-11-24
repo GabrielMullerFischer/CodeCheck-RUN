@@ -139,6 +139,7 @@ docker save gcc:latest | $SUDO microk8s ctr image import -
 echo -e "\n${AZUL}[6/7] Ajustando permissões de execução dos scripts locais...${NC}"
 chmod +x deploy.sh || true
 chmod +x install-server.sh || true
+chmod +x scripts/*.sh || true
 
 echo -e "\n${AZUL}[7/7] Verificando preparação para o deploy...${NC}"
 echo -e "${VERDE}Infraestrutura do servidor pronta para receber a aplicação.${NC}"

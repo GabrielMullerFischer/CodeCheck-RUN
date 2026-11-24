@@ -14,6 +14,7 @@ const { initMinio } = require('./services/minioService');
 const seederService = require('./services/seederService');
 const professorRoutes = require('./routes/professorRoutes');
 const alunoRoutes = require('./routes/alunoRoutes');
+const aiRoutes = require('./routes/aiRoutes');
 const judgeService = require('./services/judgeService');
 
 const app = express();
@@ -95,6 +96,7 @@ async function start() {
         app.use(express.urlencoded({ extended: true, limit: '1mb' }));
         app.use('/judge', alunoRoutes);
         app.use('/judge', professorRoutes);
+        app.use('/api', aiRoutes);
 
         const PORT = process.env.PORT || 3000;
         server.requestTimeout = 600000;

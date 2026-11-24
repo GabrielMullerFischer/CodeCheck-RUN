@@ -3,8 +3,10 @@
   "version": "1.0.0",
   "main": "server.js",
   "scripts": {
+    "prestart": "node scripts/ai-init.js --best-effort",
     "start": "node server.js",
-    "deploy": "powershell -ExecutionPolicy Bypass -File ./deploy.ps1"
+    "deploy": "powershell -ExecutionPolicy Bypass -File ./deploy.ps1",
+    "ai:init": "node scripts/ai-init.js"
   },
   "dependencies": {
     "@kubernetes/client-node": "^1.4.0",

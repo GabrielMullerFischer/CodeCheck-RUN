@@ -615,66 +615,305 @@
                 transform: translateY(15px) scale(0.96);
             }
         }
+
+        .prof-main-wrapper {
+            width: 96%;
+            max-width: 1560px;
+            margin: 10px auto 18px auto;
+        }
+
+        .top-bar-grid {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .top-bar-brand {
+            font-size: 1.32rem;
+            font-weight: 800;
+            color: #ffffff;
+            letter-spacing: 0.4px;
+            line-height: 1.1;
+            white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+        }
+
+        @media (max-width: 768px) {
+            .top-bar-grid {
+                grid-template-columns: 1fr;
+                justify-items: center;
+            }
+        }
+
+        .badge-ia-topbar {
+            background-color: #ffffff;
+            font-size: 0.84rem;
+            cursor: pointer;
+            user-select: none;
+            border-radius: 6px;
+            padding: 5px 11px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .lista-item-compacto {
+            padding-top: 0.55rem !important;
+            padding-bottom: 0.55rem !important;
+        }
+
+        .btn-action-compact {
+            width: 34px;
+            height: 34px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 7px;
+            font-size: 0.98rem;
+        }
+
+        .pasta-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+            gap: 12px;
+            padding: 6px;
+        }
+
+        .pasta-card {
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            padding: 14px 16px;
+            background-color: #ffffff;
+            cursor: pointer;
+            transition: border-color 0.15s ease, background-color 0.15s ease;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            min-height: 84px;
+        }
+
+        .pasta-card:hover {
+            border-color: #00539b;
+            background-color: #f4f8fc;
+        }
+
+        .pasta-card-titulo {
+            font-weight: 700;
+            color: #212529;
+            font-size: 1.03rem;
+            word-break: break-word;
+        }
+
+        .sub-pill-tabs .nav-link {
+            color: #00539b !important;
+            background-color: #f4f7fa;
+            border: 1.5px solid #00539b;
+            border-radius: 8px;
+            font-weight: 700;
+            font-size: 0.94rem;
+            padding: 0.45rem 1rem;
+            transition: all 0.15s ease-in-out;
+        }
+
+        .sub-pill-tabs .nav-link:hover {
+            background-color: #e6f0fa;
+            color: #00407a !important;
+        }
+
+        .sub-pill-tabs .nav-link.active {
+            background-color: #00539b !important;
+            border-color: #00539b !important;
+            color: #ffffff !important;
+        }
+
+        .btn-prof-accent {
+            color: #00539b;
+            background-color: #ffffff;
+            border: 1.5px solid #00539b;
+            border-radius: 8px;
+            font-weight: 700;
+            transition: all 0.15s ease-in-out;
+        }
+
+        .btn-prof-accent:hover {
+            background-color: #00539b;
+            border-color: #00539b;
+            color: #ffffff;
+        }
+
+        .btn-outline-orange {
+            color: #d96506;
+            background-color: #ffffff;
+            border: 1px solid #fd7e14;
+        }
+
+        .btn-outline-orange:hover,
+        .btn-outline-orange:focus {
+            color: #ffffff;
+            background-color: #fd7e14;
+            border-color: #fd7e14;
+        }
+
+        .btn-orange {
+            color: #ffffff;
+            background-color: #fd7e14;
+            border: 1px solid #fd7e14;
+        }
+
+        .btn-orange:hover,
+        .btn-orange:focus {
+            color: #ffffff;
+            background-color: #e36d0a;
+            border-color: #d96506;
+        }
+
+        .btn-outline-surface {
+            background-color: #ffffff;
+        }
+
+        .item-exercicio-criacao.item-exercicio-selecionado,
+        .item-edit-lista-ex.item-exercicio-selecionado {
+            background-color: #edf5ff !important;
+            border-left: 4px solid #00539b !important;
+            border-bottom-color: #cfe2ff !important;
+        }
+
+        .item-exercicio-criacao.item-exercicio-selecionado:hover,
+        .item-edit-lista-ex.item-exercicio-selecionado:hover {
+            background-color: #e2efff !important;
+        }
+
+        .pasta-card.pasta-com-selecionados {
+            border-color: #6ea8fe;
+            background-color: #f3f8ff;
+        }
+
+        .banner-destaque-atividade {
+            background-color: #eef5fc !important;
+            border: 1.5px solid #9ec5fe !important;
+            border-left: 5px solid #00539b !important;
+            border-radius: 8px !important;
+        }
+
+        .pasta-input-encontrada {
+            border-color: #28a745 !important;
+            box-shadow: 0 0 0 0.15rem rgba(40, 167, 69, 0.2) !important;
+        }
+
+        .barra-selecionados-inferior {
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            background-color: #ffffff;
+            box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.05);
+            overflow: hidden;
+        }
+
+        .barra-selecionados-header {
+            padding: 10px 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            background-color: #ffffff;
+        }
+
+        .barra-selecionados-toggle {
+            cursor: pointer;
+            user-select: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        #painel-selecionados-expandido {
+            border-top: 1px solid #dee2e6;
+            max-height: 220px;
+            overflow-y: auto;
+            background-color: #f8f9fa;
+        }
+
+        .item-resumo-selecionado {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 6px 14px;
+            border-bottom: 1px solid #e9ecef;
+            background-color: #ffffff;
+        }
+
+        .item-resumo-selecionado:last-child {
+            border-bottom: none;
+        }
     </style>
 </head>
 
 <body class="bg-light">
 
-    <div class="container-fluid px-4 my-4" style="max-width: 1700px;">
+    <div class="container-fluid px-2 prof-main-wrapper">
         <div id="setup-professor">
-            <div class="mb-4">
-                <h2 class="text-primary font-weight-bold"><i class="fas fa-code mr-2"></i> CODE CHECK-RUN</h2>
-            </div>
-            <div class="card shadow mb-4 main-container-card">
-                <div class="card-header text-white" style="background-color: #00539b;">
-                    <ul class="nav nav-tabs card-header-tabs border-0" id="professorTabs" role="tablist">
-                        <li class="nav-item">
-                            <a class="nav-link font-weight-bold disabled" id="tab-gerenciar-link" data-toggle="tab"
-                                href="#tab-gerenciar" role="tab"
-                                title="Vincule uma lista primeiro para liberar esta aba">
-                                <i class="fas fa-tachometer-alt mr-1"></i> Gerenciar Atividade
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link font-weight-bold" id="tab-listas-link" data-toggle="tab"
-                                href="#tab-listas" role="tab">
-                                <i class="fas fa-list mr-1"></i> Lista de Atividades
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link font-weight-bold" id="tab-nova-link" data-toggle="tab" href="#tab-nova"
-                                role="tab">
-                                <i class="fas fa-plus mr-1"></i> Criar Lista
-                            </a>
-                        </li>
-                    </ul>
+            <div class="card shadow mb-3 main-container-card">
+                <div class="card-header text-white py-2 px-3" style="background-color: #00539b;">
+                    <div class="top-bar-grid">
+                        <div style="justify-self: start;">
+                            <ul class="nav nav-tabs card-header-tabs border-0 mb-0" id="professorTabs" role="tablist"
+                                style="margin-bottom: -0.5rem !important;">
+                                <li class="nav-item">
+                                    <a class="nav-link font-weight-bold disabled py-2" id="tab-gerenciar-link"
+                                        data-toggle="tab" href="#tab-gerenciar" role="tab"
+                                        title="Vincule uma lista primeiro para liberar esta aba">
+                                        Gerenciar Atividades
+                                    </a>
+                                </li>
+                                <li class="nav-item">
+                                    <a class="nav-link font-weight-bold py-2" id="tab-arquivos-link" data-toggle="tab"
+                                        href="#tab-arquivos" role="tab">
+                                        Meus Arquivos
+                                    </a>
+                                </li>
+                            </ul>
+                        </div>
+                        <div style="justify-self: center;">
+                            <span id="badge-cota-ia" class="badge badge-light border text-secondary badge-ia-topbar"
+                                tabindex="0" role="button" aria-label="Status da IA local" data-toggle="popover"
+                                data-trigger="hover focus click" data-placement="bottom" title="IA Local (Ollama)"
+                                data-content="Verificando serviço local de IA (Ollama)...">
+                                IA: ...
+                            </span>
+                        </div>
+                        <div style="justify-self: end;">
+                            <span class="top-bar-brand"><i class="fas fa-code mr-2"></i>CodeCheck-RUN</span>
+                        </div>
+                    </div>
                 </div>
 
-                <div class="card-body">
+                <div class="card-body py-3">
                     <div class="tab-content" id="professorTabsContent">
 
                         <div class="tab-pane" id="tab-gerenciar" role="tabpanel">
-                            <div class="card bg-white card-standard mb-3 p-3">
+                            <div class="card banner-destaque-atividade shadow-sm mb-3 p-3">
                                 <div class="d-flex justify-content-between align-items-center flex-wrap">
                                     <div>
-                                        <span class="small font-weight-bold text-muted text-uppercase d-block mb-1">
+                                        <span class="small font-weight-bold text-primary text-uppercase d-block mb-1">
                                             <i class="fas fa-check-circle text-success mr-1"></i> Atividade Ativa
                                         </span>
                                         <h4 class="font-weight-bold text-dark mb-0" id="nome-atividade-gerenciar">-</h4>
                                     </div>
                                     <div class="mt-2 mt-md-0 d-flex align-items-center">
                                         <button type="button" id="btnEditarAtividadeAtiva"
-                                            class="btn btn-outline-secondary btn-sm mr-2 font-weight-bold shadow-sm"
+                                            class="btn btn-outline-primary btn-outline-surface btn-sm mr-2 font-weight-bold shadow-sm"
                                             style="border-radius: 6px;">
                                             <i class="fas fa-sliders-h mr-1"></i> Editar Atividade
                                         </button>
                                         <button type="button" id="btnPreview"
-                                            class="btn btn-outline-primary btn-sm mr-2 font-weight-bold shadow-sm"
+                                            class="btn btn-outline-success btn-outline-surface btn-sm mr-2 font-weight-bold shadow-sm"
                                             style="border-radius: 6px;">
-                                            <i class="fas fa-eye mr-1"></i> Modo Aluno
+                                            <i class="fas fa-play mr-1"></i> Modo Aluno
                                         </button>
                                         <button type="button" id="btnDesvincularAtividade"
-                                            class="btn btn-outline-danger btn-sm font-weight-bold shadow-sm"
+                                            class="btn btn-outline-danger btn-outline-surface btn-sm font-weight-bold shadow-sm"
                                             style="border-radius: 6px;">
                                             <i class="fas fa-unlink mr-1"></i> Remover Submissão
                                         </button>
@@ -840,239 +1079,376 @@
                             </div>
                         </div>
 
-                        <div class="tab-pane" id="tab-listas" role="tabpanel">
-                            <ul class="nav nav-pills nav-fill mb-3 nav-segmented" id="pills-tipo-lista" role="tablist">
-                                <li class="nav-item">
-                                    <a class="nav-link active font-weight-bold" id="pill-minhas-listas"
-                                        data-toggle="pill" href="#tab-minhas-listas" role="tab">
-                                        <i class="fas fa-user-check mr-1"></i> Minhas Listas
-                                    </a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link font-weight-bold" id="pill-banco-universal" data-toggle="pill"
-                                        href="#tab-banco-universal" role="tab">
-                                        <i class="fas fa-globe mr-1"></i> Banco Universal de Listas
-                                    </a>
-                                </li>
-                            </ul>
-
-                            <div class="tab-content" id="pills-tipo-lista-content">
-                                <div class="tab-pane show active" id="tab-minhas-listas" role="tabpanel">
-                                    <div class="row mb-3 align-items-center">
-                                        <div class="col-md-8">
-                                            <h5 class="font-weight-bold text-secondary mb-0">Lista de Atividades</h5>
-                                        </div>
-                                        <div class="col-md-4">
-                                            <div class="input-group standard-search-group">
-                                                <div class="input-group-prepend">
-                                                    <span class="input-group-text bg-white"><i
-                                                            class="fas fa-search text-muted"></i></span>
-                                                </div>
-                                                <input type="search" id="input-busca-lista" class="form-control"
-                                                    placeholder="Pesquisar lista...">
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div class="scrollable-list p-2 mb-3" id="container-listas-salvas"></div>
-
-                                    <div class="card p-3 mb-3 bg-white card-standard">
-                                        <div class="row align-items-center">
-                                            <div class="col-md-6 border-right">
-                                                <div class="d-flex align-items-center flex-wrap">
-                                                    <div class="custom-control custom-switch">
-                                                        <input type="checkbox" class="custom-control-input"
-                                                            id="chk-limite-tentativas">
-                                                        <label
-                                                            class="custom-control-label font-weight-bold text-dark cursor-pointer mb-0"
-                                                            for="chk-limite-tentativas">
-                                                            Limite de Tentativas por Exercício
-                                                        </label>
-                                                    </div>
-                                                    <div id="box-tentativas"
-                                                        class="align-items-center ml-3 mt-1 mt-sm-0"
-                                                        style="display: none;">
-                                                        <label for="input-max-tentativas"
-                                                            class="small text-muted mb-0 mr-2 font-weight-bold">
-                                                            Tentativas:
-                                                        </label>
-                                                        <input type="number" id="input-max-tentativas"
-                                                            class="form-control form-control-sm text-center font-weight-bold"
-                                                            min="1" max="10" value="3" onwheel="this.blur()"
-                                                            style="width: 70px; border: 1px solid #dee2e6; border-radius: 6px;">
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            <div class="col-md-6 mt-3 mt-md-0">
-                                                <div class="d-flex align-items-center flex-wrap">
-                                                    <div class="custom-control custom-switch">
-                                                        <input type="checkbox" class="custom-control-input"
-                                                            id="chk-tempo-atividade">
-                                                        <label
-                                                            class="custom-control-label font-weight-bold text-dark cursor-pointer mb-0"
-                                                            for="chk-tempo-atividade">
-                                                            Tempo Limite da Atividade
-                                                        </label>
-                                                    </div>
-                                                    <div id="box-tempo-atividade"
-                                                        class="align-items-center ml-3 mt-1 mt-sm-0"
-                                                        style="display: none;">
-                                                        <label for="input-tempo-atividade"
-                                                            class="small text-muted mb-0 mr-2 font-weight-bold">
-                                                            Duração (min):
-                                                        </label>
-                                                        <input type="number" id="input-tempo-atividade"
-                                                            class="form-control form-control-sm text-center font-weight-bold"
-                                                            min="5" max="720" step="5" value="60" onwheel="this.blur()"
-                                                            style="width: 85px; border: 1px solid #dee2e6; border-radius: 6px;">
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div
-                                        class="d-flex justify-content-between align-items-center bg-white p-3 card-standard">
-                                        <span class="text-muted font-weight-bold" style="font-size: 0.95rem;">
-                                            <i class="fas fa-info-circle text-primary mr-1"></i> Selecione uma lista
-                                            acima para vincular à turma
-                                        </span>
-                                        <button type="button" id="btnVincularLista"
-                                            class="btn btn-success btn-lg px-5 font-weight-bold shadow-sm"
-                                            style="border-radius: 8px;">
-                                            <i class="fas fa-check-circle mr-2"></i> Submeter Lista de Atividades
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <div class="tab-pane" id="tab-banco-universal" role="tabpanel">
-                                    <div class="row mb-3 align-items-center">
-                                        <div class="col-md-8">
-                                            <h5 class="font-weight-bold text-secondary mb-0">Listas compartilhadas pela
-                                                comunidade:</h5>
-                                        </div>
-                                        <div class="col-md-4">
-                                            <div class="input-group standard-search-group">
-                                                <div class="input-group-prepend">
-                                                    <span class="input-group-text bg-white"><i
-                                                            class="fas fa-search text-muted"></i></span>
-                                                </div>
-                                                <input type="search" id="input-busca-banco-universal"
-                                                    class="form-control" placeholder="Pesquisar lista...">
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div class="scrollable-list p-2 mb-3" id="container-banco-universal"></div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="tab-pane" id="tab-nova" role="tabpanel">
-                            <div class="card p-3 mb-3 bg-white card-standard">
-                                <div class="d-flex align-items-center justify-content-between flex-wrap"
-                                    style="gap: 12px;">
-                                    <div class="d-flex align-items-center flex-grow-1 flex-wrap" style="gap: 12px;">
-                                        <label class="font-weight-bold text-dark mb-0 text-nowrap"
-                                            for="nome-nova-lista">
-                                            Nome da Nova Lista:
-                                        </label>
-                                        <input type="text" id="nome-nova-lista" class="form-control"
-                                            style="max-width: 480px; border: 1px solid #dee2e6; border-radius: 8px;"
-                                            placeholder="Digite o nome da lista de exercícios...">
-                                        <div class="custom-control custom-checkbox ml-md-2">
-                                            <input type="checkbox" class="custom-control-input" id="chk-lista-privada">
-                                            <label
-                                                class="custom-control-label small cursor-pointer text-muted font-weight-bold"
-                                                for="chk-lista-privada">
-                                                <i class="fas fa-lock mr-1"></i> Tornar lista privada
-                                            </label>
-                                        </div>
-                                    </div>
-                                    <div class="d-flex justify-content-end align-items-center flex-wrap"
-                                        style="gap: 8px;">
-                                        <button type="button" class="btn btn-outline-primary font-weight-bold shadow-sm"
-                                            style="border-radius: 8px;" id="btnAbrirModalImportarListaIA">
-                                            <i class="fas fa-file-alt mr-1"></i> Criar Lista com Prompt
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <ul class="nav nav-pills nav-fill mb-3 nav-segmented" id="pills-tipo-exercicio"
+                        <div class="tab-pane" id="tab-arquivos" role="tabpanel">
+                            <ul class="nav nav-pills nav-fill mb-3 nav-segmented" id="pills-meus-arquivos"
                                 role="tablist">
                                 <li class="nav-item">
-                                    <a class="nav-link active font-weight-bold" id="pill-meus-ex" data-toggle="pill"
-                                        href="#tab-meus-exercicios" role="tab">
-                                        <i class="fas fa-user-check mr-1"></i> Meus Exercícios
+                                    <a class="nav-link active font-weight-bold" id="subtab-minhas-listas-link"
+                                        data-toggle="pill" href="#pane-minhas-listas" role="tab">
+                                        Minhas Listas
                                     </a>
                                 </li>
                                 <li class="nav-item">
-                                    <a class="nav-link font-weight-bold" id="pill-comunidade-ex" data-toggle="pill"
-                                        href="#tab-banco-exercicios" role="tab">
-                                        <i class="fas fa-globe mr-1"></i> Banco Universal de Exercícios
+                                    <a class="nav-link font-weight-bold" id="subtab-meus-exercicios-link"
+                                        data-toggle="pill" href="#pane-meus-exercicios" role="tab">
+                                        Meus Exercícios
                                     </a>
                                 </li>
                             </ul>
 
-                            <div class="tab-content" id="pills-tipo-exercicio-content">
-                                <div class="tab-pane show active" id="tab-meus-exercicios" role="tabpanel">
-                                    <div class="row mb-3 align-items-center">
-                                        <div class="col-md-5">
-                                            <h5 class="font-weight-bold text-secondary mb-0">Selecione os exercícios
-                                                para compor esta lista:</h5>
-                                        </div>
-                                        <div class="col-md-7 d-flex justify-content-md-end align-items-center flex-wrap"
-                                            style="gap: 10px;">
-                                            <div class="input-group standard-search-group" style="max-width: 280px;">
-                                                <div class="input-group-prepend">
-                                                    <span class="input-group-text bg-white"><i
-                                                            class="fas fa-search text-muted"></i></span>
+                            <div class="tab-content" id="pills-meus-arquivos-content">
+                                <!-- Sub-aba: Minhas Listas -->
+                                <div class="tab-pane show active" id="pane-minhas-listas" role="tabpanel">
+                                    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap"
+                                        style="gap: 10px;">
+                                        <ul class="nav nav-pills sub-pill-tabs" id="pills-tipo-lista" role="tablist"
+                                            style="gap: 8px;">
+                                            <li class="nav-item">
+                                                <a class="nav-link active" id="pill-minhas-listas" data-toggle="pill"
+                                                    href="#tab-minhas-listas" role="tab">
+                                                    Minhas Listas
+                                                </a>
+                                            </li>
+                                            <li class="nav-item">
+                                                <a class="nav-link" id="pill-banco-universal" data-toggle="pill"
+                                                    href="#tab-banco-universal" role="tab">
+                                                    Banco Universal de Listas
+                                                </a>
+                                            </li>
+                                        </ul>
+                                        <button type="button" id="btnIrCriarLista"
+                                            class="btn btn-prof-accent px-4 shadow-sm">
+                                            Criar Lista
+                                        </button>
+                                    </div>
+
+                                    <div class="tab-content" id="pills-tipo-lista-content">
+                                        <div class="tab-pane show active" id="tab-minhas-listas" role="tabpanel">
+                                            <div class="row mb-2 align-items-center">
+                                                <div class="col-md-8">
+                                                    <h5 class="font-weight-bold text-secondary mb-0">Atividades
+                                                        Cadastradas</h5>
                                                 </div>
-                                                <input type="search" id="input-busca-exercicio" class="form-control"
-                                                    placeholder="Pesquisar exercício...">
+                                                <div class="col-md-4">
+                                                    <div class="input-group standard-search-group">
+                                                        <div class="input-group-prepend">
+                                                            <span class="input-group-text bg-white"><i
+                                                                    class="fas fa-search text-muted"></i></span>
+                                                        </div>
+                                                        <input type="search" id="input-busca-lista" class="form-control"
+                                                            placeholder="Pesquisar lista...">
+                                                    </div>
+                                                </div>
                                             </div>
-                                            <button type="button"
-                                                class="btn btn-outline-primary font-weight-bold shadow-sm"
-                                                style="border-radius: 8px;" id="btnAbrirModalNovoExercicio">
-                                                <i class="fas fa-plus-circle mr-1"></i> Adicionar Novo Exercício
+
+                                            <div class="scrollable-list p-2 mb-3" id="container-listas-salvas"
+                                                style="height: 360px;"></div>
+
+                                            <div class="card p-3 mb-3 bg-white card-standard">
+                                                <div class="row align-items-center">
+                                                    <div class="col-md-6 border-right">
+                                                        <div class="d-flex align-items-center flex-wrap">
+                                                            <div class="custom-control custom-switch">
+                                                                <input type="checkbox" class="custom-control-input"
+                                                                    id="chk-limite-tentativas">
+                                                                <label
+                                                                    class="custom-control-label font-weight-bold text-dark cursor-pointer mb-0"
+                                                                    for="chk-limite-tentativas">
+                                                                    Limite de Tentativas por Exercício
+                                                                </label>
+                                                            </div>
+                                                            <div id="box-tentativas"
+                                                                class="align-items-center ml-3 mt-1 mt-sm-0"
+                                                                style="display: none;">
+                                                                <label for="input-max-tentativas"
+                                                                    class="small text-muted mb-0 mr-2 font-weight-bold">
+                                                                    Tentativas:
+                                                                </label>
+                                                                <input type="number" id="input-max-tentativas"
+                                                                    class="form-control form-control-sm text-center font-weight-bold"
+                                                                    min="1" value="3" onwheel="this.blur()"
+                                                                    style="width: 72px; border: 1px solid #dee2e6; border-radius: 6px;">
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    <div class="col-md-6 mt-3 mt-md-0">
+                                                        <div class="d-flex align-items-center flex-wrap">
+                                                            <div class="custom-control custom-switch">
+                                                                <input type="checkbox" class="custom-control-input"
+                                                                    id="chk-tempo-atividade">
+                                                                <label
+                                                                    class="custom-control-label font-weight-bold text-dark cursor-pointer mb-0"
+                                                                    for="chk-tempo-atividade">
+                                                                    Tempo Limite da Atividade
+                                                                </label>
+                                                            </div>
+                                                            <div id="box-tempo-atividade"
+                                                                class="align-items-center ml-3 mt-1 mt-sm-0"
+                                                                style="display: none;">
+                                                                <label for="input-tempo-atividade"
+                                                                    class="small text-muted mb-0 mr-2 font-weight-bold">
+                                                                    Duração (min):
+                                                                </label>
+                                                                <input type="number" id="input-tempo-atividade"
+                                                                    class="form-control form-control-sm text-center font-weight-bold"
+                                                                    min="5" max="720" step="5" value="60"
+                                                                    onwheel="this.blur()"
+                                                                    style="width: 85px; border: 1px solid #dee2e6; border-radius: 6px;">
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <hr class="my-2">
+
+                                                <div>
+                                                    <div class="custom-control custom-switch">
+                                                        <input type="checkbox" class="custom-control-input"
+                                                            id="chk-suporte-ia" checked>
+                                                        <label
+                                                            class="custom-control-label font-weight-bold text-dark cursor-pointer mb-0"
+                                                            for="chk-suporte-ia">
+                                                            Ativar suporte com IA
+                                                        </label>
+                                                    </div>
+                                                    <div id="box-suporte-ia" class="ml-4 mt-2" style="display: block;">
+                                                        <div class="d-flex align-items-center flex-wrap"
+                                                            style="gap: 16px;">
+                                                            <div class="custom-control custom-checkbox">
+                                                                <input type="checkbox" class="custom-control-input"
+                                                                    id="chk-ia-syntax" checked>
+                                                                <label
+                                                                    class="custom-control-label small font-weight-bold text-dark cursor-pointer"
+                                                                    for="chk-ia-syntax">
+                                                                    Dicas Sintáticas
+                                                                </label>
+                                                            </div>
+                                                            <div class="custom-control custom-checkbox">
+                                                                <input type="checkbox" class="custom-control-input"
+                                                                    id="chk-ia-logic" checked>
+                                                                <label
+                                                                    class="custom-control-label small font-weight-bold text-dark cursor-pointer"
+                                                                    for="chk-ia-logic">
+                                                                    Dicas Lógicas
+                                                                </label>
+                                                            </div>
+                                                        </div>
+                                                        <div class="d-flex align-items-center flex-wrap mt-2"
+                                                            style="gap: 10px;">
+                                                            <div class="custom-control custom-checkbox">
+                                                                <input type="checkbox" class="custom-control-input"
+                                                                    id="chk-ia-limit-hints">
+                                                                <label
+                                                                    class="custom-control-label small font-weight-bold text-dark cursor-pointer"
+                                                                    for="chk-ia-limit-hints">
+                                                                    Limitar quantidade de dicas por exercício
+                                                                </label>
+                                                            </div>
+                                                            <div id="box-ia-max-hints"
+                                                                class="align-items-center"
+                                                                style="display: none;">
+                                                                <input type="number" id="input-ia-max-hints"
+                                                                    class="form-control form-control-sm text-center font-weight-bold"
+                                                                    min="1" value="5" onwheel="this.blur()"
+                                                                    style="width: 72px; border: 1px solid #dee2e6; border-radius: 6px;">
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div
+                                                class="d-flex justify-content-between align-items-center p-3 banner-destaque-atividade shadow-sm flex-wrap"
+                                                style="gap: 10px;">
+                                                <span class="font-weight-bold"
+                                                    style="font-size: 0.96rem; color: #00407a;">
+                                                    <i class="fas fa-info-circle text-primary mr-2"></i>Selecione uma
+                                                    lista acima para vincular à turma
+                                                </span>
+                                                <button type="button" id="btnVincularLista"
+                                                    class="btn btn-success btn-lg px-5 font-weight-bold shadow-sm"
+                                                    style="border-radius: 8px;">
+                                                    Submeter Lista de Atividades
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <div class="tab-pane" id="tab-banco-universal" role="tabpanel">
+                                            <div class="row mb-2 align-items-center">
+                                                <div class="col-md-8">
+                                                    <h5 class="font-weight-bold text-secondary mb-0">Listas
+                                                        compartilhadas pela comunidade</h5>
+                                                </div>
+                                                <div class="col-md-4">
+                                                    <div class="input-group standard-search-group">
+                                                        <div class="input-group-prepend">
+                                                            <span class="input-group-text bg-white"><i
+                                                                    class="fas fa-search text-muted"></i></span>
+                                                        </div>
+                                                        <input type="search" id="input-busca-banco-universal"
+                                                            class="form-control" placeholder="Pesquisar lista...">
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="scrollable-list p-2 mb-3" id="container-banco-universal"></div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Sub-aba: Meus Exercícios (Unificação de Banco por Pastas + Montagem/Edição de Lista) -->
+                                <div class="tab-pane" id="pane-meus-exercicios" role="tabpanel">
+                                    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap"
+                                        style="gap: 10px;">
+                                        <div class="d-flex align-items-center flex-wrap" style="gap: 10px;">
+                                            <ul class="nav nav-pills sub-pill-tabs" id="pills-tipo-exercicio"
+                                                role="tablist" style="gap: 8px;">
+                                                <li class="nav-item">
+                                                    <a class="nav-link active" id="pill-meus-ex" data-toggle="pill"
+                                                        href="#tab-meus-exercicios" role="tab">
+                                                        Minhas Pastas
+                                                    </a>
+                                                </li>
+                                                <li class="nav-item">
+                                                    <a class="nav-link" id="pill-comunidade-ex" data-toggle="pill"
+                                                        href="#tab-banco-exercicios" role="tab">
+                                                        Banco Universal de Exercícios
+                                                    </a>
+                                                </li>
+                                            </ul>
+                                            <span id="badge-modo-edicao-lista"
+                                                class="badge badge-light border text-dark font-weight-bold px-2 py-1"
+                                                style="display: none; font-size: 0.85rem;">
+                                                Editando lista
+                                            </span>
+                                        </div>
+                                        <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                                            <button type="button" class="btn btn-prof-accent shadow-sm px-4"
+                                                id="btnAbrirModalNovoExercicio">
+                                                Novo Exercício
                                             </button>
                                         </div>
                                     </div>
-                                    <div class="scrollable-list p-2 mb-3" id="container-exercicios-disponiveis"></div>
 
-                                    <div
-                                        class="d-flex justify-content-between align-items-center bg-white p-3 card-standard">
-                                        <span class="font-weight-bold text-primary" id="contador-selecionados"
-                                            style="font-size: 1.05rem;">
-                                            <i class="fas fa-check-square mr-1"></i> 0 exercícios selecionados
-                                        </span>
-                                        <button type="button" id="btnSalvarNovaLista"
-                                            class="btn btn-success btn-lg px-5 font-weight-bold shadow-sm"
-                                            style="border-radius: 8px;">
-                                            <i class="fas fa-save mr-2"></i> Salvar Nova Lista
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <div class="tab-pane" id="tab-banco-exercicios" role="tabpanel">
-                                    <div class="row mb-3 align-items-center">
-                                        <div class="col-md-8">
-                                            <h5 class="font-weight-bold text-secondary mb-0">Exercícios compartilhados
-                                                pela comunidade:</h5>
-                                        </div>
-                                        <div class="col-md-4">
-                                            <div class="input-group standard-search-group">
-                                                <div class="input-group-prepend">
-                                                    <span class="input-group-text bg-white"><i
-                                                            class="fas fa-search text-muted"></i></span>
+                                    <div class="tab-content" id="pills-tipo-exercicio-content">
+                                        <div class="tab-pane show active" id="tab-meus-exercicios" role="tabpanel">
+                                            <!-- Primeira linha: Nome da Lista à esquerda + Criar Lista com IA / Prompt à direita -->
+                                            <div class="card p-3 mb-2 bg-white card-standard">
+                                                <div class="d-flex align-items-center justify-content-between flex-wrap"
+                                                    style="gap: 12px;">
+                                                    <div class="d-flex align-items-center flex-grow-1 flex-wrap"
+                                                        style="gap: 12px;">
+                                                        <label class="font-weight-bold text-dark mb-0 text-nowrap"
+                                                            for="nome-nova-lista">
+                                                            Nome da Lista:
+                                                        </label>
+                                                        <input type="text" id="nome-nova-lista" class="form-control"
+                                                            style="max-width: 440px; border: 1px solid #dee2e6; border-radius: 8px;"
+                                                            placeholder="Digite o nome da lista para salvar...">
+                                                        <div class="custom-control custom-checkbox">
+                                                            <input type="checkbox" class="custom-control-input"
+                                                                id="chk-lista-privada">
+                                                            <label
+                                                                class="custom-control-label cursor-pointer text-muted font-weight-bold"
+                                                                for="chk-lista-privada" style="font-size: 0.92rem;">
+                                                                Lista privada
+                                                            </label>
+                                                        </div>
+                                                    </div>
+                                                    <button type="button" class="btn btn-prof-accent shadow-sm px-3"
+                                                        id="btnAbrirModalImportarListaIA">
+                                                        Criar Lista com IA / Prompt
+                                                    </button>
                                                 </div>
-                                                <input type="search" id="input-busca-banco-ex" class="form-control"
-                                                    placeholder="Pesquisar exercício público...">
+                                            </div>
+
+                                            <!-- Segunda linha: Barra de pesquisa separada abaixo -->
+                                            <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap"
+                                                style="gap: 10px;">
+                                                <div class="input-group standard-search-group"
+                                                    style="max-width: 380px;">
+                                                    <div class="input-group-prepend">
+                                                        <span class="input-group-text bg-white"><i
+                                                                class="fas fa-search text-muted"></i></span>
+                                                    </div>
+                                                    <input type="search" id="input-busca-exercicio" class="form-control"
+                                                        placeholder="Pesquisar exercício...">
+                                                </div>
+                                            </div>
+
+                                            <div id="barra-navegacao-pasta"
+                                                class="d-flex justify-content-between align-items-center mb-2 py-1 px-1"
+                                                style="display: none !important;">
+                                                <div class="d-flex align-items-center" style="gap: 12px;">
+                                                    <button type="button" id="btnVoltarPastas"
+                                                        class="btn btn-outline-secondary font-weight-bold px-3 shadow-sm"
+                                                        style="border-radius: 8px;">
+                                                        <i class="fas fa-arrow-left mr-1"></i> Voltar
+                                                    </button>
+                                                    <span class="font-weight-bold text-dark" id="titulo-pasta-ativa"
+                                                        style="font-size: 1.08rem;">-</span>
+                                                </div>
+                                                <span class="text-muted font-weight-bold" id="contador-pasta-ativa"
+                                                    style="font-size: 0.92rem;"></span>
+                                            </div>
+
+                                            <div class="scrollable-list p-2 mb-2" id="container-exercicios-disponiveis"
+                                                style="height: 410px;"></div>
+
+                                            <div class="barra-selecionados-inferior" id="barra-selecionados-inferior">
+                                                <div class="barra-selecionados-header">
+                                                    <div class="barra-selecionados-toggle"
+                                                        id="btnToggleResumoSelecionados" role="button" tabindex="0"
+                                                        title="Clique para expandir ou recolher os exercícios selecionados">
+                                                        <span class="font-weight-bold text-dark"
+                                                            id="contador-selecionados" style="font-size: 1.02rem;">
+                                                            Exercícios selecionados: 0
+                                                        </span>
+                                                        <span class="text-muted font-weight-bold"
+                                                            id="label-toggle-selecionados">
+                                                            <i class="fas fa-chevron-down ml-1"
+                                                                id="icone-expandir-selecionados"></i>
+                                                        </span>
+                                                    </div>
+                                                    <div class="d-flex align-items-center" style="gap: 10px;">
+                                                        <button type="button" id="btnCancelarEdicaoLista"
+                                                            class="btn btn-outline-secondary font-weight-bold px-3"
+                                                            style="display: none; border-radius: 8px;">
+                                                            Cancelar Edição
+                                                        </button>
+                                                        <button type="button" id="btnSalvarNovaLista"
+                                                            class="btn btn-success btn-lg font-weight-bold px-5 shadow-sm"
+                                                            style="border-radius: 8px;">
+                                                            Salvar Nova Lista
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                                <div id="painel-selecionados-expandido" style="display: none;"></div>
                                             </div>
                                         </div>
-                                    </div>
-                                    <div class="scrollable-list p-2 mb-3" id="container-banco-exercicios-comunidade">
+
+                                        <div class="tab-pane" id="tab-banco-exercicios" role="tabpanel">
+                                            <div class="row mb-2 align-items-center">
+                                                <div class="col-md-8">
+                                                    <h5 class="font-weight-bold text-secondary mb-0">Exercícios
+                                                        compartilhados pela comunidade</h5>
+                                                </div>
+                                                <div class="col-md-4">
+                                                    <div class="input-group standard-search-group">
+                                                        <div class="input-group-prepend">
+                                                            <span class="input-group-text bg-white"><i
+                                                                    class="fas fa-search text-muted"></i></span>
+                                                        </div>
+                                                        <input type="search" id="input-busca-banco-ex"
+                                                            class="form-control"
+                                                            placeholder="Pesquisar exercício público...">
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="scrollable-list p-2 mb-3"
+                                                id="container-banco-exercicios-comunidade">
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -1110,11 +1486,35 @@
                         <input type="hidden" id="modal-exercicio-id" value="">
 
                         <div class="row">
-                            <div class="col-md-8">
+                            <div class="col-md-5">
                                 <div class="form-group mb-3">
                                     <label class="font-weight-bold">Título do Exercício: <span
                                             class="text-danger">*</span></label>
                                     <input type="text" id="modal-titulo" class="form-control">
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="form-group mb-3">
+                                    <label class="font-weight-bold d-flex justify-content-between align-items-center"
+                                        for="modal-pasta">
+                                        <span>Pasta:</span>
+                                        <small id="indicador-pasta-existente" class="text-success font-weight-bold"
+                                            style="display: none;">Pasta existente</small>
+                                    </label>
+                                    <div class="input-group">
+                                        <input type="text" id="modal-pasta" class="form-control" placeholder="Outros"
+                                            autocomplete="off">
+                                        <div class="input-group-append">
+                                            <button type="button"
+                                                class="btn btn-outline-secondary dropdown-toggle dropdown-toggle-split"
+                                                id="btnDropdownPastas" data-toggle="dropdown" aria-haspopup="true"
+                                                aria-expanded="false" title="Selecionar pasta existente">
+                                                <span class="sr-only">Selecionar pasta</span>
+                                            </button>
+                                            <div class="dropdown-menu dropdown-menu-right" id="menuDropdownPastas"
+                                                style="max-height: 220px; overflow-y: auto;"></div>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                             <div class="col-md-4 d-flex flex-column justify-content-center">
@@ -1335,10 +1735,23 @@
                         <div class="mb-3">
                             <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap"
                                 style="gap: 8px;">
-                                <button type="button" class="btn btn-sm btn-outline-primary font-weight-bold shadow-sm"
-                                    id="btnToggleImportarTestesIA" style="border-radius: 6px;">
-                                    <i class="fas fa-terminal mr-1"></i> Importar Testes com Prompt
-                                </button>
+                                <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                                    <button type="button" class="btn btn-sm btn-primary font-weight-bold shadow-sm"
+                                        id="btnGerarTestesIA" style="border-radius: 6px;">
+                                        <i class="fas fa-magic mr-1"></i> Gerar Casos de Teste com IA
+                                        Gerar Casos de Teste com IA
+                                    </button>
+                                    <button type="button"
+                                        class="btn btn-sm btn-outline-secondary font-weight-bold shadow-sm"
+                                        id="btnCancelarGerarTestesIA" style="display: none; border-radius: 6px;">
+                                        Cancelar
+                                    </button>
+                                    <button type="button"
+                                        class="btn btn-sm btn-outline-primary font-weight-bold shadow-sm"
+                                        id="btnToggleImportarTestesIA" style="border-radius: 6px;">
+                                        <i class="fas fa-terminal mr-1"></i> Importar Testes com Prompt
+                                    </button>
+                                </div>
                                 <span class="small text-muted font-italic">Gere casos de teste a partir do título,
                                     descrição e exemplos base</span>
                             </div>
@@ -1391,7 +1804,10 @@
 
                         <!-- Avisos dos Casos de Teste e botão de apagar todos os casos de teste -->
                         <div class="alert alert-info py-2 px-3 small border-0 mb-2" id="alert-dica-casos-teste">
-                            <i class="fas fa-info-circle mr-1"></i> A separação de valores é feita por quebra de linha. As entradas dos casos de teste aceitam comentários iniciados por <strong>//</strong> para orientar o aluno. Marque os testes que serão visíveis como exemplos para o aluno (mínimo 1, máximo 3).
+                            <i class="fas fa-info-circle mr-1"></i> A separação de valores é feita por quebra de linha.
+                            As entradas dos casos de teste aceitam comentários iniciados por <strong>//</strong> para
+                            orientar o aluno. Marque os testes que serão visíveis como exemplos para o aluno (mínimo 1,
+                            máximo 3).
                         </div>
                         <div class="alert alert-info py-2 px-3 small border-0 mb-2" id="alert-dica-vetores-matrizes"
                             style="display: none;">
@@ -1461,7 +1877,7 @@
                     style="border-radius: 12px; overflow: hidden; border: none; box-shadow: 0 10px 30px rgba(0,0,0,0.15);">
                     <div class="modal-header bg-primary text-white py-3">
                         <h5 class="modal-title font-weight-bold" id="modalImportarListaIATitulo">
-                            <i class="fas fa-file-alt mr-2"></i> Criar Lista com Prompt
+                            <i class="fas fa-magic mr-2"></i> Criar Lista com IA / Prompt
                         </h5>
                         <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
                             <span aria-hidden="true">&times;</span>
@@ -1471,11 +1887,12 @@
                         <div class="card border-0 mb-3" style="background-color: #f0f7ff; border-radius: 10px;">
                             <div class="card-body p-3">
                                 <h6 class="font-weight-bold text-primary mb-2">
-                                    <i class="fas fa-magic mr-1"></i> Passo 1: Configure os Dados e Copie o Prompt
+                                    <i class="fas fa-magic mr-1"></i> Passo 1: Configure os Dados e Gere com IA ou Copie
+                                    o Prompt
                                 </h6>
                                 <p class="small text-muted mb-3">
-                                    Informe o título, a quantidade de questões e o assunto desejado para gerar o prompt
-                                    já pronto para uso.
+                                    Informe o título, a quantidade de questões e o assunto desejado. Você pode gerar a
+                                    lista diretamente com a IA integrada ou copiar o prompt para usar externamente.
                                 </p>
 
                                 <div class="form-row">
@@ -1485,7 +1902,7 @@
                                         </label>
                                         <input type="text" id="inputImportarListaIATitulo"
                                             class="form-control form-control-sm" style="border-radius: 8px;"
-                                            placeholder="Ex: Lista 01 - Estruturas Condicionais">
+                                            placeholder="Digite o título ou nome da lista...">
                                     </div>
                                     <div class="form-group col-md-4 mb-2">
                                         <label class="font-weight-bold text-dark small mb-1">
@@ -1503,23 +1920,37 @@
                                     </label>
                                     <textarea id="inputImportarListaIAAssunto" class="form-control form-control-sm"
                                         rows="2" style="border-radius: 8px;"
-                                        placeholder="Descreva os tópicos e restrições (ex: Comandos if/else e switch-case em C, cálculos simples com inteiros, sem usar laços de repetição nem vetores)..."></textarea>
+                                        placeholder="Descreva os tópicos e restrições da lista..."></textarea>
                                 </div>
 
-                                <div class="d-flex justify-content-end">
-                                    <button type="button" class="btn btn-sm btn-primary px-3 font-weight-bold shadow-sm"
+                                <div class="d-flex justify-content-end flex-wrap" style="gap: 8px;">
+                                    <button type="button"
+                                        class="btn btn-sm btn-outline-primary px-3 font-weight-bold shadow-sm"
                                         id="btnCopiarPromptListaIA" style="border-radius: 8px;">
                                         <i class="fas fa-copy mr-1"></i> Copiar Prompt Gerado
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-primary px-3 font-weight-bold shadow-sm"
+                                        id="btnGerarListaDiretaIA" style="border-radius: 8px;">
+                                        <i class="fas fa-magic mr-1"></i> Gerar Lista com IA
                                     </button>
                                 </div>
                             </div>
                         </div>
 
                         <div class="form-group mb-2">
-                            <label class="font-weight-bold text-dark">
-                                <i class="fas fa-paste text-primary mr-1"></i> Passo 2: Cole aqui a resposta do prompt:
-                                <span class="text-danger">*</span>
-                            </label>
+                            <div class="d-flex justify-content-between align-items-center flex-wrap mb-1"
+                                style="gap: 8px;">
+                                <label class="font-weight-bold text-dark mb-0">
+                                    <i class="fas fa-paste text-primary mr-1"></i> Passo 2: Revise o resultado gerado ou
+                                    cole a resposta do prompt:
+                                    <span class="text-danger">*</span>
+                                </label>
+                                <span id="badgeListaGeradaIA"
+                                    class="badge badge-light border text-muted font-weight-normal"
+                                    style="display: none;">
+                                    Gerado por IA — revise antes de criar
+                                </span>
+                            </div>
                             <textarea id="txtImportarListaJSON" class="form-control font-monospace" rows="8"
                                 style="border-radius: 8px; font-size: 0.85rem;"
                                 placeholder='Cole aqui o JSON gerado a partir do prompt com a estrutura dos exercícios e casos de teste...'></textarea>
@@ -1668,8 +2099,8 @@
                                     Tentativas:
                                 </label>
                                 <input type="number" id="modal-ativ-input-tentativas"
-                                    class="form-control form-control-sm text-center font-weight-bold" min="1" max="10"
-                                    value="3" onwheel="this.blur()" style="width: 75px;">
+                                    class="form-control form-control-sm text-center font-weight-bold" min="1" value="3"
+                                    onwheel="this.blur()" style="width: 75px;">
                             </div>
                         </div>
 
@@ -1688,6 +2119,55 @@
                                 <input type="number" id="modal-ativ-input-tempo"
                                     class="form-control form-control-sm text-center font-weight-bold" min="5" max="720"
                                     step="5" value="60" onwheel="this.blur()" style="width: 85px;">
+                            </div>
+                        </div>
+
+                        <div class="card p-3 mt-3 bg-light border rounded">
+                            <div class="custom-control custom-switch mb-2">
+                                <input type="checkbox" class="custom-control-input" id="modal-ativ-chk-suporte-ia" checked>
+                                <label class="custom-control-label font-weight-bold text-dark cursor-pointer"
+                                    for="modal-ativ-chk-suporte-ia">
+                                    Ativar suporte com IA
+                                </label>
+                            </div>
+                            <div id="modal-ativ-box-suporte-ia" class="ml-4 mt-2" style="display: block;">
+                                <div class="d-flex align-items-center flex-wrap" style="gap: 16px;">
+                                    <div class="custom-control custom-checkbox">
+                                        <input type="checkbox" class="custom-control-input"
+                                            id="modal-ativ-chk-ia-syntax" checked>
+                                        <label
+                                            class="custom-control-label small font-weight-bold text-dark cursor-pointer"
+                                            for="modal-ativ-chk-ia-syntax">
+                                            Dicas Sintáticas
+                                        </label>
+                                    </div>
+                                    <div class="custom-control custom-checkbox">
+                                        <input type="checkbox" class="custom-control-input"
+                                            id="modal-ativ-chk-ia-logic" checked>
+                                        <label
+                                            class="custom-control-label small font-weight-bold text-dark cursor-pointer"
+                                            for="modal-ativ-chk-ia-logic">
+                                            Dicas Lógicas
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="d-flex align-items-center flex-wrap mt-2" style="gap: 10px;">
+                                    <div class="custom-control custom-checkbox">
+                                        <input type="checkbox" class="custom-control-input"
+                                            id="modal-ativ-chk-ia-limit-hints">
+                                        <label
+                                            class="custom-control-label small font-weight-bold text-dark cursor-pointer"
+                                            for="modal-ativ-chk-ia-limit-hints">
+                                            Limitar quantidade de dicas por exercício
+                                        </label>
+                                    </div>
+                                    <div id="modal-ativ-box-ia-max-hints" class="align-items-center"
+                                        style="display: none;">
+                                        <input type="number" id="modal-ativ-input-ia-max-hints"
+                                            class="form-control form-control-sm text-center font-weight-bold" min="1"
+                                            value="5" onwheel="this.blur()" style="width: 72px;">
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1920,7 +2400,7 @@
                                 <i class="fas fa-play mr-1"></i> Testar no Modo Aluno
                             </button>
                             <button type="button" id="modalBtnImportarListaAberta"
-                                class="btn btn-sm btn-success font-weight-bold shadow-sm">
+                                class="btn btn-sm btn-orange font-weight-bold shadow-sm">
                                 <i class="fas fa-file-import mr-1"></i> Importar esta Lista
                             </button>
                         </div>
@@ -1971,7 +2451,7 @@
                                 <i class="fas fa-play mr-1"></i> Testar no Modo Aluno
                             </button>
                             <button type="button" id="modalBtnCopiarExAberto"
-                                class="btn btn-sm btn-success font-weight-bold shadow-sm">
+                                class="btn btn-sm btn-orange font-weight-bold shadow-sm">
                                 <i class="fas fa-file-import mr-1"></i> Importar
                             </button>
                         </div>
