@@ -11,8 +11,9 @@ const RESTART_DEBOUNCE_MS = 60 * 1000;            // Evita tempestade de reiníc
 const MAX_CONCURRENCY = 1;
 
 const aiHintCache = new Map();
-const studentCooldowns = new Map();
 const studentHistories = new Map();
+const studentExerciseGateMap = new Map();
+const activeStreakMap = new Map();
 const recentPassedCases = new Map();
 
 const jobsById = new Map();
@@ -31,11 +32,6 @@ function getHardTimeoutMs() {
     return Number.isFinite(val) && val >= 2000 ? val : 300000;
 }
 
-function getUserCooldownSec() {
-    const val = Number(process.env.OLLAMA_USER_COOLDOWN_SEC);
-    return Number.isFinite(val) && val >= 0 ? val : 30;
-}
-
 function getDefaultMaxHints() {
     const val = parseInt(process.env.OLLAMA_DEFAULT_MAX_HINTS, 10);
     if (!Number.isFinite(val)) return 5;
@@ -48,16 +44,28 @@ function normalizarMaxHints(valor) {
     return Math.min(Math.max(parsed, 1), 200);
 }
 
+function normalizarMaxWarmthLevel(valor) {
+    const n = parseInt(valor, 10);
+    return (n === 1 || n === 2 || n === 3) ? n : 2;
+}
+
 function limparExpirados(now = Date.now()) {
     for (const [key, entry] of aiHintCache.entries()) {
         if (!entry || entry.expiresAt <= now) aiHintCache.delete(key);
     }
-    for (const [uid, expiresAt] of studentCooldowns.entries()) {
-        if (expiresAt <= now) studentCooldowns.delete(uid);
-    }
     for (const [hKey, entry] of studentHistories.entries()) {
         if (!entry || (now - entry.updatedAt) > STUDENT_HISTORY_TTL_MS) {
             studentHistories.delete(hKey);
+        }
+    }
+    for (const [gKey, entry] of studentExerciseGateMap.entries()) {
+        if (!entry || (now - entry.updatedAt) > STUDENT_HISTORY_TTL_MS) {
+            studentExerciseGateMap.delete(gKey);
+        }
+    }
+    for (const [sKey, entry] of activeStreakMap.entries()) {
+        if (!entry || (now - entry.updatedAt) > STUDENT_HISTORY_TTL_MS) {
+            activeStreakMap.delete(sKey);
         }
     }
     for (const [pKey, entry] of recentPassedCases.entries()) {
@@ -90,31 +98,166 @@ function setCachedHint(cacheKey, data) {
     });
 }
 
-function checkStudentCooldown(userId) {
+function montarChaveExercicioAluno(userId, activityId, exerciseId) {
+    if (!userId || !activityId || !exerciseId) return '';
+    return `${String(userId)}|${String(activityId)}|${String(exerciseId)}`;
+}
+
+function recordCompilationUnlock({ userId, activityId, exerciseId }) {
+    const key = montarChaveExercicioAluno(userId, activityId, exerciseId);
+    if (!key) return null;
     const now = Date.now();
-    const uid = String(userId || '');
-    const expiresAt = studentCooldowns.get(uid) || 0;
-    if (expiresAt > now) {
-        const retryAfterSeconds = Math.max(1, Math.ceil((expiresAt - now) / 1000));
+    const token = crypto.randomUUID();
+    const existente = studentExerciseGateMap.get(key);
+    studentExerciseGateMap.set(key, {
+        lastHintAtMs: existente?.lastHintAtMs || 0,
+        lastCompileAtMs: now,
+        compileUnlockToken: token,
+        compileUnlocked: true,
+        updatedAt: now
+    });
+    return token;
+}
+
+function checkCompilationUnlock({ userId, activityId, exerciseId, compileUnlockToken = null }) {
+    const key = montarChaveExercicioAluno(userId, activityId, exerciseId);
+    if (!key) {
+        return { allowed: false };
+    }
+    const entry = studentExerciseGateMap.get(key);
+    if (!entry || entry.compileUnlocked !== true) {
+        return { allowed: false };
+    }
+    if ((entry.lastCompileAtMs || 0) <= (entry.lastHintAtMs || 0)) {
+        return { allowed: false };
+    }
+    if (compileUnlockToken && entry.compileUnlockToken && entry.compileUnlockToken !== compileUnlockToken) {
+        return { allowed: false };
+    }
+    return { allowed: true };
+}
+
+function consumeCompilationUnlock({ userId, activityId, exerciseId }) {
+    const key = montarChaveExercicioAluno(userId, activityId, exerciseId);
+    if (!key) return;
+    const now = Date.now();
+    const existente = studentExerciseGateMap.get(key);
+    studentExerciseGateMap.set(key, {
+        lastHintAtMs: now,
+        lastCompileAtMs: existente?.lastCompileAtMs || 0,
+        compileUnlockToken: null,
+        compileUnlocked: false,
+        updatedAt: now
+    });
+}
+
+function restoreCompilationUnlock({ userId, activityId, exerciseId }) {
+    const key = montarChaveExercicioAluno(userId, activityId, exerciseId);
+    if (!key) return;
+    const entry = studentExerciseGateMap.get(key);
+    if (!entry || !entry.lastCompileAtMs) return;
+    entry.compileUnlocked = true;
+    if (!entry.compileUnlockToken) {
+        entry.compileUnlockToken = crypto.randomUUID();
+    }
+    entry.lastHintAtMs = Math.min(entry.lastHintAtMs || 0, entry.lastCompileAtMs - 1);
+    entry.updatedAt = Date.now();
+    studentExerciseGateMap.set(key, entry);
+}
+
+function clearCompilationUnlock({ userId, activityId, exerciseId }) {
+    const key = montarChaveExercicioAluno(userId, activityId, exerciseId);
+    if (!key) return;
+    studentExerciseGateMap.delete(key);
+}
+
+function getActiveStreakHints({ userId, activityId, exerciseId, maxWarmthLevel = 2 }) {
+    const key = montarChaveExercicioAluno(userId, activityId, exerciseId);
+    if (!key) return [];
+    const entry = activeStreakMap.get(key);
+    if (!entry || (Date.now() - entry.updatedAt) > STUDENT_HISTORY_TTL_MS) {
+        if (entry) activeStreakMap.delete(key);
+        return [];
+    }
+    const teto = normalizarMaxWarmthLevel(maxWarmthLevel);
+    const hints = Array.isArray(entry.hints) ? entry.hints : [];
+    return hints.slice(-teto).map(h => ({
+        foco_erro: String(h.foco_erro || ''),
+        temperatura: normalizarMaxWarmthLevel(h.temperatura),
+        resumo_orientacao: String(h.resumo_orientacao || '')
+    }));
+}
+
+function updateActiveStreakHints({
+    userId,
+    activityId,
+    exerciseId,
+    mesmoFocoAnterior = false,
+    focoErro = '',
+    resumoOrientacao = '',
+    maxWarmthLevel = 2
+}) {
+    const key = montarChaveExercicioAluno(userId, activityId, exerciseId);
+    const teto = normalizarMaxWarmthLevel(maxWarmthLevel);
+    const focoLimpo = String(focoErro || 'erro_nao_especificado').trim().slice(0, 120);
+    const resumoLimpo = String(resumoOrientacao || '').trim().slice(0, 240);
+
+    if (!key) {
         return {
-            blocked: true,
-            retryAfterSeconds,
-            waitSeconds: retryAfterSeconds
+            temperaturaAtual: 1,
+            activeStreakHints: [{ foco_erro: focoLimpo, temperatura: 1, resumo_orientacao: resumoLimpo }]
         };
     }
-    return { blocked: false, retryAfterSeconds: 0, waitSeconds: 0 };
+
+    const now = Date.now();
+    const entry = activeStreakMap.get(key);
+    const streakAtual = (entry && (now - entry.updatedAt) <= STUDENT_HISTORY_TTL_MS && Array.isArray(entry.hints))
+        ? entry.hints
+        : [];
+
+    let temperaturaAtual = 1;
+    let novaStreak;
+
+    if (mesmoFocoAnterior === true && streakAtual.length > 0) {
+        temperaturaAtual = Math.min(streakAtual.length + 1, teto);
+        novaStreak = [
+            ...streakAtual,
+            {
+                foco_erro: focoLimpo,
+                temperatura: temperaturaAtual,
+                resumo_orientacao: resumoLimpo
+            }
+        ].slice(-teto);
+    } else {
+        temperaturaAtual = 1;
+        novaStreak = [{
+            foco_erro: focoLimpo,
+            temperatura: 1,
+            resumo_orientacao: resumoLimpo
+        }];
+    }
+
+    activeStreakMap.set(key, {
+        updatedAt: now,
+        hints: novaStreak
+    });
+
+    return {
+        temperaturaAtual,
+        activeStreakHints: novaStreak.map(h => ({ ...h }))
+    };
 }
 
-function markStudentCooldown(userId) {
-    const uid = String(userId || '');
-    const cooldownMs = getUserCooldownSec() * 1000;
-    if (!uid || cooldownMs <= 0) return;
-    studentCooldowns.set(uid, Date.now() + cooldownMs);
-}
-
-function clearStudentCooldown(userId) {
-    const uid = String(userId || '');
-    if (uid) studentCooldowns.delete(uid);
+function clearActivityAiState(activityId) {
+    const act = String(activityId || '');
+    if (!act) return;
+    const token = `|${act}|`;
+    for (const key of studentExerciseGateMap.keys()) {
+        if (key.includes(token)) studentExerciseGateMap.delete(key);
+    }
+    for (const key of activeStreakMap.keys()) {
+        if (key.includes(token)) activeStreakMap.delete(key);
+    }
 }
 
 async function getHintUsageCount({ userId, activityId, exerciseId }) {
@@ -430,10 +573,16 @@ async function processarProximoDaFila() {
         if (job.status !== 'processing') return;
         job.timedOutHard = true;
         job.status = 'failed';
-        job.error = 'O tempo limite de 5 minutos foi excedido. A IA foi reiniciada, tente novamente.';
+        job.error = job.isProfessor
+            ? 'O tempo limite de 5 minutos foi excedido. A IA foi reiniciada, tente novamente.'
+            : 'O tempo limite de 5 minutos foi excedido. Tente gerar a dica novamente.';
         job.finishedAt = Date.now();
         if (!job.isProfessor) {
-            clearStudentCooldown(job.userId);
+            restoreCompilationUnlock({
+                userId: job.userId,
+                activityId: job.activityId,
+                exerciseId: job.exerciseId
+            });
         }
         try {
             abortController.abort('HARD_TIMEOUT');
@@ -457,7 +606,11 @@ async function processarProximoDaFila() {
         }
 
         if (!job.isProfessor) {
-            markStudentCooldown(job.userId);
+            consumeCompilationUnlock({
+                userId: job.userId,
+                activityId: job.activityId,
+                exerciseId: job.exerciseId
+            });
         }
 
         job.status = 'completed';
@@ -472,21 +625,42 @@ async function processarProximoDaFila() {
 
         if (job.timedOutHard || err?.code === 'AI_HARD_TIMEOUT') {
             job.status = 'failed';
-            job.error = 'O tempo limite de 5 minutos foi excedido. A IA foi reiniciada, tente novamente.';
+            job.error = job.isProfessor
+                ? 'O tempo limite de 5 minutos foi excedido. A IA foi reiniciada, tente novamente.'
+                : 'O tempo limite de 5 minutos foi excedido. Tente gerar a dica novamente.';
             if (!job.finishedAt) job.finishedAt = Date.now();
             if (!job.isProfessor) {
-                clearStudentCooldown(job.userId);
+                restoreCompilationUnlock({
+                    userId: job.userId,
+                    activityId: job.activityId,
+                    exerciseId: job.exerciseId
+                });
             }
             return;
         }
 
         console.warn('[AIQueue] Job local falhou:', err?.message || err);
         job.status = 'failed';
-        job.error = err?.code === 'AI_OFFLINE'
-            ? 'O serviço local de IA (Ollama) está offline no momento. Utilize as saídas exibidas abaixo para depurar seu código.'
-            : (err?.code === 'AI_TIMEOUT'
-                ? 'A análise local excedeu o tempo limite de processamento. Utilize as saídas exibidas abaixo para depurar seu código.'
-                : 'Não foi possível obter a dica da IA neste momento. Utilize as saídas exibidas abaixo para depurar seu código.');
+        if (!job.isProfessor) {
+            restoreCompilationUnlock({
+                userId: job.userId,
+                activityId: job.activityId,
+                exerciseId: job.exerciseId
+            });
+        }
+        if (job.isProfessor) {
+            job.error = err?.code === 'AI_OFFLINE'
+                ? 'O serviço local de IA (Ollama) está offline no momento. Utilize as saídas exibidas abaixo para depurar seu código.'
+                : (err?.code === 'AI_TIMEOUT'
+                    ? 'A análise local excedeu o tempo limite de processamento. Utilize as saídas exibidas abaixo para depurar seu código.'
+                    : 'Não foi possível obter a dica da IA neste momento. Utilize as saídas exibidas abaixo para depurar seu código.');
+        } else {
+            job.error = err?.code === 'AI_OFFLINE'
+                ? 'O serviço de dicas está indisponível no momento. Utilize as saídas exibidas abaixo para depurar seu código.'
+                : (err?.code === 'AI_TIMEOUT'
+                    ? 'O tempo limite para gerar a dica foi excedido. Utilize as saídas exibidas abaixo para depurar seu código.'
+                    : 'Não foi possível gerar a dica neste momento. Utilize as saídas exibidas abaixo para depurar seu código.');
+        }
         job.finishedAt = Date.now();
     } finally {
         if (hardTimeoutTimer) {
@@ -506,6 +680,8 @@ async function processarProximoDaFila() {
 
 function enqueueJob({
     userId,
+    activityId = '',
+    exerciseId = '',
     dedupKey = '',
     isProfessor = false,
     priority = 'normal',
@@ -554,6 +730,8 @@ function enqueueJob({
     const job = {
         id: crypto.randomUUID(),
         userId: uid,
+        activityId: String(activityId || ''),
+        exerciseId: String(exerciseId || ''),
         dedupKey: String(dedupKey || ''),
         isProfessor: !!isProfessor,
         priority: prioNorm,
@@ -573,7 +751,11 @@ function enqueueJob({
     };
 
     if (!job.isProfessor) {
-        markStudentCooldown(uid);
+        consumeCompilationUnlock({
+            userId: uid,
+            activityId: job.activityId,
+            exerciseId: job.exerciseId
+        });
     }
 
     jobsById.set(job.id, job);
@@ -632,7 +814,6 @@ async function getJobStatus(jobId, userId) {
 function cancelJob(jobId, userId) {
     const uid = String(userId || '');
     const idAlvo = String(jobId || '');
-    clearStudentCooldown(uid);
 
     let job = jobsById.get(idAlvo);
     if (!job || job.userId !== uid) {
@@ -650,6 +831,14 @@ function cancelJob(jobId, userId) {
 
     if (job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled') {
         return false;
+    }
+
+    if (!job.isProfessor) {
+        restoreCompilationUnlock({
+            userId: uid,
+            activityId: job.activityId,
+            exerciseId: job.exerciseId
+        });
     }
 
     const wasProcessing = job.status === 'processing';
@@ -693,8 +882,9 @@ function _resetStateForTest() {
         }
     }
     aiHintCache.clear();
-    studentCooldowns.clear();
     studentHistories.clear();
+    studentExerciseGateMap.clear();
+    activeStreakMap.clear();
     recentPassedCases.clear();
     jobsById.clear();
     pendingQueue.length = 0;
@@ -707,14 +897,19 @@ module.exports = {
     MAX_CONCURRENCY,
     getWarnMs,
     getHardTimeoutMs,
-    getUserCooldownSec,
     getDefaultMaxHints,
     normalizarMaxHints,
+    normalizarMaxWarmthLevel,
     getCachedHint,
     setCachedHint,
-    checkStudentCooldown,
-    markStudentCooldown,
-    clearStudentCooldown,
+    recordCompilationUnlock,
+    checkCompilationUnlock,
+    consumeCompilationUnlock,
+    restoreCompilationUnlock,
+    clearCompilationUnlock,
+    getActiveStreakHints,
+    updateActiveStreakHints,
+    clearActivityAiState,
     getHintUsageCount,
     incrementHintUsage,
     salvarCasosAprovadosRecentes,

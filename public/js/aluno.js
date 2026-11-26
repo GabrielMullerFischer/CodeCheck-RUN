@@ -54,9 +54,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     const blocoEnunciadoQuestao = document.getElementById('bloco-enunciado-questao');
     const hrEnunciadoPadrao = document.getElementById('hr-enunciado-padrao');
     const splitterModoFoco = document.getElementById('splitter-modo-foco');
+    const splitterDireitaAluno = document.getElementById('splitter-direita-aluno');
     const labelPosMinimalista = document.getElementById('label-pos-minimalista');
     const btnTrofeuMinimalista = document.getElementById('btnTrofeuMinimalista');
     const navContainerMini = document.getElementById('container-nav-questoes-mini');
+    const containerBtnGuiaEstruturas = document.getElementById('container-btn-guia-estruturas');
+    const btnAbrirGuiaEstruturas = document.getElementById('btnAbrirGuiaEstruturas');
+    const btnFecharGuiaEstruturas = document.getElementById('btnFecharGuiaEstruturas');
+    const painelConteudoPadraoEsquerda = document.getElementById('painel-conteudo-padrao-esquerda');
+    const painelGuiaEstruturas = document.getElementById('painel-guia-estruturas');
+    const badgeLinguagemGuia = document.getElementById('badge-linguagem-guia');
+    const inputBuscaGuiaEstruturas = document.getElementById('input-busca-guia-estruturas');
+    const containerCategoriasGuia = document.getElementById('container-categorias-guia');
+    const containerItensGuia = document.getElementById('container-itens-guia');
     const MODELO_PADRAO = '#include <stdio.h>\n\nint main() {\n    \n    return 0;\n}';
 
     const badgeCronometro = document.getElementById('badge-cronometro-atividade');
@@ -84,6 +94,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const mapaUltimoCodigoAnalisadoIA = {};
     const mapaUltimoStatusCompilado = {};
     const mapaUltimoTesteCustom = {};
+    const mapaTokenCompilacaoIA = {};
     const wrapperBtnTesteCustom = document.getElementById('wrapperBtnTesteCustom');
 
     let listaSubmissoesMeta = [];
@@ -106,10 +117,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     let intervaloStatusIaAluno = null;
     let ultimoEstadoFilaIA = null;
     let avisoDemoraIaConfirmado = false;
-    let cooldownIaAteMs = 0;
-    let timerCooldownIA = null;
-    const AI_COOLDOWN_DEFAULT_SEC = 30;
+    const ehPreviewProfessor = urlParams.get('mode') === 'preview' || !activityId || activityId === 'preview';
     const AI_FETCH_TIMEOUT_MS = 185000;
+
+    let enableSyntaxGuideAtividade = true;
+    let linguagemAtivaGuia = 'c';
+    let guiaEstruturasAberto = false;
+    let categoriaAtivaGuia = 'Todas';
+    let termoBuscaGuia = '';
 
     function pedirConfirmacaoAluno({
         titulo = "Tem certeza?",
@@ -453,11 +468,29 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
+    function obterPorcentagensPainelNormal() {
+        const leftSalvo = parseFloat(localStorage.getItem('codecheck_normal_left_pct'));
+        const rightSalvo = parseFloat(localStorage.getItem('codecheck_normal_right_pct'));
+        let leftPct = (!isNaN(leftSalvo) && leftSalvo >= 16 && leftSalvo <= 42) ? leftSalvo : 25;
+        let rightPct = (!isNaN(rightSalvo) && rightSalvo >= 15 && rightSalvo <= 38) ? rightSalvo : 25;
+        if (leftPct + rightPct > 72) {
+            rightPct = Math.max(15, 72 - leftPct);
+            if (leftPct + rightPct > 72) {
+                leftPct = Math.max(16, 72 - rightPct);
+            }
+        }
+        return { leftPct, rightPct };
+    }
+
     function aplicarLarguraSplitterSalva() {
         if (!conteudoPrincipalEl) return;
         const pctSalvo = parseFloat(localStorage.getItem('codecheck_foco_split_pct'));
         const pctValido = (!isNaN(pctSalvo) && pctSalvo >= 20 && pctSalvo <= 55) ? pctSalvo : 32;
         conteudoPrincipalEl.style.setProperty('--foco-left-width', `${pctValido}%`);
+
+        const { leftPct, rightPct } = obterPorcentagensPainelNormal();
+        conteudoPrincipalEl.style.setProperty('--normal-left-width', `${leftPct}%`);
+        conteudoPrincipalEl.style.setProperty('--normal-right-width', `${rightPct}%`);
     }
 
     const ALTURA_PADRAO_NORMAL = 500;
@@ -565,8 +598,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         const emTelaGrande = window.innerWidth >= 992;
         const ativarVisualmente = modoFocoAtivo && emTelaGrande;
 
+        aplicarLarguraSplitterSalva();
+
         if (ativarVisualmente) {
-            aplicarLarguraSplitterSalva();
             conteudoPrincipalEl.classList.add('modo-foco-ativo');
 
             if (bodyEnunciadoFoco && blocoEnunciadoQuestao.parentElement !== bodyEnunciadoFoco) {
@@ -597,9 +631,165 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         ajustarTipografiaEnunciado();
+        if (guiaEstruturasAberto) {
+            if (painelConteudoPadraoEsquerda) painelConteudoPadraoEsquerda.style.display = 'none';
+            if (painelGuiaEstruturas) painelGuiaEstruturas.style.display = 'flex';
+        }
         setTimeout(() => {
             ajustarAlturaEditorModoFoco();
         }, 50);
+    }
+
+    async function copiarTextoGuia(texto) {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            try {
+                await navigator.clipboard.writeText(texto);
+                return true;
+            } catch (_) { }
+        }
+        try {
+            const ta = document.createElement('textarea');
+            ta.value = texto;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            const ok = document.execCommand('copy');
+            document.body.removeChild(ta);
+            return ok;
+        } catch (_) {
+            return false;
+        }
+    }
+
+    function renderizarCategoriasGuia() {
+        if (!containerCategoriasGuia || !window.SyntaxGuideData) return;
+        const catalogo = window.SyntaxGuideData.obterCatalogoLinguagem(linguagemAtivaGuia);
+        if (badgeLinguagemGuia) {
+            badgeLinguagemGuia.textContent = catalogo.label || 'Linguagem C';
+        }
+        const cats = ['Todas', ...window.SyntaxGuideData.obterCategoriasLinguagem(linguagemAtivaGuia)];
+        if (!cats.includes(categoriaAtivaGuia)) {
+            categoriaAtivaGuia = 'Todas';
+        }
+
+        containerCategoriasGuia.innerHTML = '';
+        cats.forEach(cat => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `btn btn-sm btn-outline-secondary py-1 px-2 guia-cat-btn${cat === categoriaAtivaGuia ? ' active' : ''}`;
+            btn.textContent = cat;
+            btn.onclick = () => {
+                categoriaAtivaGuia = cat;
+                renderizarCategoriasGuia();
+                renderizarItensGuia();
+            };
+            containerCategoriasGuia.appendChild(btn);
+        });
+    }
+
+    function renderizarItensGuia() {
+        if (!containerItensGuia || !window.SyntaxGuideData) return;
+        const itens = window.SyntaxGuideData.filtrarItensGuia(linguagemAtivaGuia, termoBuscaGuia, categoriaAtivaGuia);
+        containerItensGuia.innerHTML = '';
+
+        if (!itens || itens.length === 0) {
+            containerItensGuia.innerHTML = '<div class="text-center text-muted small py-4">Nenhuma estrutura encontrada para esta busca.</div>';
+            return;
+        }
+
+        itens.forEach(item => {
+            const card = document.createElement('div');
+            card.className = 'card border mb-2';
+            card.innerHTML = `
+                <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center flex-wrap" style="gap: 6px;">
+                    <div style="min-width: 0;">
+                        <div class="font-weight-bold text-dark small">${escapeHtml(item.title)}</div>
+                        <span class="badge badge-light border text-secondary font-weight-normal">${escapeHtml(item.category)}</span>
+                    </div>
+                    <button type="button" class="btn btn-xs btn-outline-secondary font-weight-bold py-0 px-2 btn-copiar-guia">
+                        Copiar
+                    </button>
+                </div>
+                <div class="card-body p-2 px-3">
+                    <p class="small text-secondary mb-2">${escapeHtml(item.description)}</p>
+                    <pre class="guia-code-pre p-2 border rounded mb-0 text-dark">${escapeHtml(item.code)}</pre>
+                </div>
+            `;
+            const btnCopiar = card.querySelector('.btn-copiar-guia');
+            if (btnCopiar) {
+                btnCopiar.onclick = async () => {
+                    const copiou = await copiarTextoGuia(item.code || '');
+                    if (copiou) {
+                        btnCopiar.textContent = 'Copiado';
+                        btnCopiar.disabled = true;
+                        setTimeout(() => {
+                            btnCopiar.textContent = 'Copiar';
+                            btnCopiar.disabled = false;
+                        }, 1500);
+                    }
+                };
+            }
+            containerItensGuia.appendChild(card);
+        });
+    }
+
+    function abrirGuiaEstruturas() {
+        if (!enableSyntaxGuideAtividade) return;
+        guiaEstruturasAberto = true;
+        aplicarLarguraSplitterSalva();
+        if (conteudoPrincipalEl) conteudoPrincipalEl.classList.add('guia-estruturas-ativo');
+        if (containerBtnGuiaEstruturas) containerBtnGuiaEstruturas.style.display = 'none';
+        if (painelConteudoPadraoEsquerda) painelConteudoPadraoEsquerda.style.display = 'none';
+        if (painelGuiaEstruturas) painelGuiaEstruturas.style.display = 'flex';
+        renderizarCategoriasGuia();
+        renderizarItensGuia();
+        if (inputBuscaGuiaEstruturas) inputBuscaGuiaEstruturas.focus();
+        setTimeout(() => {
+            if (editorCM) editorCM.refresh();
+        }, 50);
+    }
+
+    function fecharGuiaEstruturas() {
+        guiaEstruturasAberto = false;
+        if (conteudoPrincipalEl) conteudoPrincipalEl.classList.remove('guia-estruturas-ativo');
+        if (painelGuiaEstruturas) painelGuiaEstruturas.style.display = 'none';
+        if (painelConteudoPadraoEsquerda) painelConteudoPadraoEsquerda.style.display = 'block';
+        if (containerBtnGuiaEstruturas) {
+            containerBtnGuiaEstruturas.style.display = enableSyntaxGuideAtividade ? 'block' : 'none';
+        }
+        sincronizarLayoutModoFoco();
+    }
+
+    function atualizarVisibilidadeGuiaEstruturas() {
+        if (!enableSyntaxGuideAtividade) {
+            if (guiaEstruturasAberto) {
+                fecharGuiaEstruturas();
+            }
+            if (containerBtnGuiaEstruturas) containerBtnGuiaEstruturas.style.display = 'none';
+            return;
+        }
+        if (containerBtnGuiaEstruturas) {
+            containerBtnGuiaEstruturas.style.display = guiaEstruturasAberto ? 'none' : 'block';
+        }
+        if (guiaEstruturasAberto) {
+            renderizarCategoriasGuia();
+            renderizarItensGuia();
+        }
+    }
+
+    if (btnAbrirGuiaEstruturas) {
+        btnAbrirGuiaEstruturas.addEventListener('click', abrirGuiaEstruturas);
+    }
+    if (btnFecharGuiaEstruturas) {
+        btnFecharGuiaEstruturas.addEventListener('click', fecharGuiaEstruturas);
+    }
+    if (inputBuscaGuiaEstruturas) {
+        inputBuscaGuiaEstruturas.addEventListener('input', () => {
+            termoBuscaGuia = inputBuscaGuiaEstruturas.value || '';
+            renderizarItensGuia();
+        });
     }
 
     function alternarModoFoco(forcarEstado) {
@@ -631,69 +821,131 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    if (splitterModoFoco && rowLayoutEl && conteudoPrincipalEl) {
-        let arrastandoSplitter = false;
+    if (rowLayoutEl && conteudoPrincipalEl) {
+        const vincularSplitterHorizontal = ({ elemento, aoArrastar, aoFinalizar, aoRestaurar }) => {
+            if (!elemento) return;
+            let arrastando = false;
 
-        const atualizarLarguraPorPosicao = (clientX) => {
-            if (!arrastandoSplitter) return;
-            const rect = rowLayoutEl.getBoundingClientRect();
-            if (!rect.width) return;
-            const relativoX = clientX - rect.left;
-            const pct = Math.min(55, Math.max(20, (relativoX / rect.width) * 100));
-            const pctFormatado = pct.toFixed(2);
-            conteudoPrincipalEl.style.setProperty('--foco-left-width', `${pctFormatado}%`);
-            if (editorCM) editorCM.refresh();
+            const iniciar = () => {
+                arrastando = true;
+                elemento.classList.add('arrastando');
+                document.body.classList.add('arrastando-splitter');
+            };
+
+            const encerrar = () => {
+                if (!arrastando) return;
+                arrastando = false;
+                elemento.classList.remove('arrastando');
+                document.body.classList.remove('arrastando-splitter');
+                aoFinalizar();
+                if (editorCM) editorCM.refresh();
+            };
+
+            elemento.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                iniciar();
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (!arrastando) return;
+                const rect = rowLayoutEl.getBoundingClientRect();
+                if (!rect.width) return;
+                aoArrastar(e.clientX, rect);
+                if (editorCM) editorCM.refresh();
+            });
+
+            window.addEventListener('mouseup', encerrar);
+
+            elemento.addEventListener('touchstart', () => {
+                iniciar();
+            }, { passive: true });
+
+            window.addEventListener('touchmove', (e) => {
+                if (!arrastando || !e.touches || !e.touches.length) return;
+                const rect = rowLayoutEl.getBoundingClientRect();
+                if (!rect.width) return;
+                aoArrastar(e.touches[0].clientX, rect);
+                if (editorCM) editorCM.refresh();
+            }, { passive: true });
+
+            window.addEventListener('touchend', encerrar);
+
+            elemento.addEventListener('dblclick', () => {
+                aoRestaurar();
+                if (editorCM) editorCM.refresh();
+            });
         };
 
-        const finalizarArrasteSplitter = () => {
-            if (!arrastandoSplitter) return;
-            arrastandoSplitter = false;
-            splitterModoFoco.classList.remove('arrastando');
-            document.body.classList.remove('arrastando-splitter');
-            const valorAtual = conteudoPrincipalEl.style.getPropertyValue('--foco-left-width');
-            if (valorAtual) {
+        const resolverModoEsquerda = () => {
+            const emFoco = modoFocoAtivo && window.innerWidth >= 992;
+            if (emFoco) {
+                return {
+                    cssVar: '--foco-left-width',
+                    storageKey: 'codecheck_foco_split_pct',
+                    padrao: 32,
+                    min: 20,
+                    max: 55
+                };
+            }
+            const rightAtual = parseFloat(conteudoPrincipalEl.style.getPropertyValue('--normal-right-width')) || 25;
+            return {
+                cssVar: '--normal-left-width',
+                storageKey: 'codecheck_normal_left_pct',
+                padrao: 25,
+                min: 16,
+                max: Math.max(16, Math.min(42, 72 - rightAtual))
+            };
+        };
+
+        vincularSplitterHorizontal({
+            elemento: splitterModoFoco,
+            aoArrastar: (clientX, rect) => {
+                const cfg = resolverModoEsquerda();
+                const bruto = ((clientX - rect.left) / rect.width) * 100;
+                const pct = Math.min(cfg.max, Math.max(cfg.min, bruto));
+                conteudoPrincipalEl.style.setProperty(cfg.cssVar, `${pct.toFixed(2)}%`);
+            },
+            aoFinalizar: () => {
+                const cfg = resolverModoEsquerda();
+                const valorAtual = conteudoPrincipalEl.style.getPropertyValue(cfg.cssVar);
+                if (valorAtual) {
+                    try {
+                        localStorage.setItem(cfg.storageKey, parseFloat(valorAtual));
+                    } catch { }
+                }
+            },
+            aoRestaurar: () => {
+                const cfg = resolverModoEsquerda();
+                conteudoPrincipalEl.style.setProperty(cfg.cssVar, `${cfg.padrao}%`);
                 try {
-                    localStorage.setItem('codecheck_foco_split_pct', parseFloat(valorAtual));
+                    localStorage.setItem(cfg.storageKey, String(cfg.padrao));
                 } catch { }
             }
-            if (editorCM) editorCM.refresh();
-        };
-
-        splitterModoFoco.addEventListener('mousedown', (e) => {
-            e.preventDefault();
-            arrastandoSplitter = true;
-            splitterModoFoco.classList.add('arrastando');
-            document.body.classList.add('arrastando-splitter');
         });
 
-        window.addEventListener('mousemove', (e) => {
-            if (arrastandoSplitter) {
-                atualizarLarguraPorPosicao(e.clientX);
+        vincularSplitterHorizontal({
+            elemento: splitterDireitaAluno,
+            aoArrastar: (clientX, rect) => {
+                const leftAtual = parseFloat(conteudoPrincipalEl.style.getPropertyValue('--normal-left-width')) || 25;
+                const max = Math.max(15, Math.min(38, 72 - leftAtual));
+                const bruto = ((rect.right - clientX) / rect.width) * 100;
+                const pct = Math.min(max, Math.max(15, bruto));
+                conteudoPrincipalEl.style.setProperty('--normal-right-width', `${pct.toFixed(2)}%`);
+            },
+            aoFinalizar: () => {
+                const valorAtual = conteudoPrincipalEl.style.getPropertyValue('--normal-right-width');
+                if (valorAtual) {
+                    try {
+                        localStorage.setItem('codecheck_normal_right_pct', parseFloat(valorAtual));
+                    } catch { }
+                }
+            },
+            aoRestaurar: () => {
+                conteudoPrincipalEl.style.setProperty('--normal-right-width', '25%');
+                try {
+                    localStorage.setItem('codecheck_normal_right_pct', '25');
+                } catch { }
             }
-        });
-
-        window.addEventListener('mouseup', finalizarArrasteSplitter);
-
-        splitterModoFoco.addEventListener('touchstart', () => {
-            arrastandoSplitter = true;
-            splitterModoFoco.classList.add('arrastando');
-            document.body.classList.add('arrastando-splitter');
-        }, { passive: true });
-
-        window.addEventListener('touchmove', (e) => {
-            if (arrastandoSplitter && e.touches && e.touches.length > 0) {
-                atualizarLarguraPorPosicao(e.touches[0].clientX);
-            }
-        }, { passive: true });
-
-        window.addEventListener('touchend', finalizarArrasteSplitter);
-
-        splitterModoFoco.addEventListener('dblclick', () => {
-            conteudoPrincipalEl.style.setProperty('--foco-left-width', '32%');
-            try {
-                localStorage.setItem('codecheck_foco_split_pct', '32');
-            } catch { }
-            if (editorCM) editorCM.refresh();
         });
     }
 
@@ -751,7 +1003,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (resultDiv) {
         resultDiv.addEventListener('click', (e) => {
-            if (e.target && e.target.closest('#btnAnalisarErroIA, #btnCancelarFilaIA, #painel-dica-didatica-ia, #aviso-cota-botao-ia')) {
+            if (e.target && e.target.closest('#bloco-acao-ia, #btnAnalisarErroIA, #btnCancelarFilaIA, #painel-dica-didatica-ia, #aviso-cota-botao-ia')) {
                 return;
             }
             removerDestaqueErro();
@@ -971,47 +1223,24 @@ document.addEventListener('DOMContentLoaded', async () => {
         atualizarBotaoAnaliseIA();
     }
 
-    function obterCooldownRestanteSeg() {
-        const diff = cooldownIaAteMs - Date.now();
-        return diff > 0 ? Math.ceil(diff / 1000) : 0;
-    }
-
-    function limparCooldownIA() {
-        cooldownIaAteMs = 0;
-        if (timerCooldownIA) {
-            clearInterval(timerCooldownIA);
-            timerCooldownIA = null;
-        }
-        atualizarBotaoAnaliseIA();
-    }
-
-    function iniciarCooldownIA(segundos = AI_COOLDOWN_DEFAULT_SEC) {
-        if (isProfessor) return;
-        const seg = Math.max(1, parseInt(segundos, 10) || AI_COOLDOWN_DEFAULT_SEC);
-        cooldownIaAteMs = Date.now() + (seg * 1000);
-        if (timerCooldownIA) {
-            clearInterval(timerCooldownIA);
-        }
-        atualizarBotaoAnaliseIA();
-        timerCooldownIA = setInterval(() => {
-            if (obterCooldownRestanteSeg() <= 0) {
-                limparCooldownIA();
-            } else {
-                atualizarBotaoAnaliseIA();
-            }
-        }, 1000);
+    function podeSolicitarDicaIA(exIdOpcional) {
+        if (!ultimaFalhaParaIA) return false;
+        if (ehPreviewProfessor) return true;
+        const alvoId = String(exIdOpcional || obterExercicioIdAtualIA() || '');
+        if (!alvoId) return false;
+        return Boolean(mapaTokenCompilacaoIA[alvoId]);
     }
 
     function atualizarBotaoAnaliseIA() {
+        const linhaBtn = document.getElementById('linha-botao-gerar-dica');
         const btn = document.getElementById('btnAnalisarErroIA');
         const contadorEl = document.getElementById('contador-dicas-ia');
         const avisoEl = document.getElementById('aviso-cota-botao-ia');
         if (!btn) return;
 
         const { exId, hintsUsed, maxHints, restantes } = obterInfoLimiteDicasAtual();
-        const cooldownSeg = obterCooldownRestanteSeg();
+        const liberadoPorCompilacao = podeSolicitarDicaIA(exId);
         const ollamaOffline = !!(ultimoStatusOllama && ultimoStatusOllama.available === false);
-        const semAlteracao = codigoJaAnalisadoSemAlteracao(exId);
 
         if (contadorEl) {
             if (maxHints !== null) {
@@ -1034,46 +1263,49 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         }
 
-        const classesBaseBotao = 'btn font-weight-bold shadow-sm px-3 py-1';
+        const classesBaseBotao = 'btn btn-sm btn-dica-padrao font-weight-bold shadow-sm px-3 py-1';
 
         if (jobFilaIaAtivo || enviandoRequisicaoIA) {
+            if (linhaBtn) linhaBtn.style.display = 'none';
             btn.disabled = true;
-            btn.className = `${classesBaseBotao} btn-primary`;
-            const isQueued = ultimoEstadoFilaIA && ultimoEstadoFilaIA.status === 'queued';
-            btn.textContent = isQueued ? 'Na fila...' : 'Gerando dica...';
+            btn.className = classesBaseBotao;
+            const isQueued = Boolean(ultimoEstadoFilaIA && ultimoEstadoFilaIA.status === 'queued' && typeof ultimoEstadoFilaIA.position === 'number' && ultimoEstadoFilaIA.position >= 1);
+            btn.textContent = isQueued ? `Aguarde! Número ${ultimoEstadoFilaIA.position} da fila` : 'Analisando...';
+            btn.removeAttribute('title');
+            return;
+        }
+
+        if (linhaBtn) linhaBtn.style.display = 'flex';
+
+        if (timerBloqueado || indiceSubmissaoAtiva !== -1) {
+            btn.disabled = true;
+            btn.className = classesBaseBotao;
+            btn.innerHTML = '<i class="fas fa-lightbulb mr-1"></i> Gerar Dica';
             btn.removeAttribute('title');
             return;
         }
 
         if (maxHints !== null && restantes <= 0) {
             btn.disabled = true;
-            btn.className = `${classesBaseBotao} btn-secondary`;
-            btn.textContent = 'Gerar Dica';
+            btn.className = classesBaseBotao;
+            btn.innerHTML = '<i class="fas fa-lightbulb mr-1"></i> Gerar Dica';
             btn.title = 'Limite de dicas atingido para este exercício.';
             return;
         }
 
-        if (semAlteracao) {
+        if (!liberadoPorCompilacao) {
             btn.disabled = true;
-            btn.className = `${classesBaseBotao} btn-secondary`;
-            btn.textContent = 'Gerar Dica';
-            btn.title = 'Altere o código no editor para gerar uma nova dica.';
-            return;
-        }
-
-        if (cooldownSeg > 0) {
-            btn.disabled = true;
-            btn.className = `${classesBaseBotao} btn-secondary`;
-            btn.textContent = `Aguarde ${cooldownSeg}s...`;
-            btn.removeAttribute('title');
+            btn.className = classesBaseBotao;
+            btn.innerHTML = '<i class="fas fa-lightbulb mr-1"></i> Gerar Dica';
+            btn.title = 'Compile ou execute seu código novamente para gerar outra dica.';
             return;
         }
 
         btn.disabled = false;
         btn.className = ollamaOffline
-            ? `${classesBaseBotao} btn-danger`
-            : `${classesBaseBotao} btn-primary`;
-        btn.textContent = 'Gerar Dica';
+            ? `${classesBaseBotao} border-danger`
+            : classesBaseBotao;
+        btn.innerHTML = '<i class="fas fa-lightbulb text-warning mr-1"></i> Gerar Dica';
         btn.removeAttribute('title');
     }
 
@@ -1132,11 +1364,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     function renderizarDicaIASucesso(painel, data) {
         const resultObj = (data && data.result && typeof data.result === 'object') ? data.result : data;
         const linhas = Array.isArray(resultObj?.linhas_suspeitas) ? resultObj.linhas_suspeitas : [];
-        const dicaTxt = resultObj?.dica_didatica || '';
+        const dicaTxt = resultObj?.dica ?? resultObj?.dica_didatica ?? '';
+        const exemploTxt = typeof resultObj?.exemplo_ou_estrutura === 'string'
+            ? resultObj.exemplo_ou_estrutura.trim()
+            : '';
+
         painel.innerHTML = `
-            <div class="alert alert-warning py-2 mb-2 border-warning shadow-sm">
-                <div class="font-weight-bold mb-1"><i class="fas fa-lightbulb text-warning mr-1"></i> Dica</div>
-                <div class="small" style="white-space: pre-line;">${escapeHtml(dicaTxt)}</div>
+            <div class="alert alert-warning py-2 px-3 mb-2 border-warning shadow-sm text-dark">
+                <div class="mb-1"><i class="fas fa-lightbulb text-warning mr-1"></i> <strong>Dica:</strong></div>
+                <div class="small text-dark" style="white-space: pre-line; line-height: 1.55;">${escapeHtml(dicaTxt)}</div>
+                ${exemploTxt ? `<pre class="p-2 mt-2 mb-0 border rounded bg-white pre-io text-dark">${escapeHtml(exemploTxt)}</pre>` : ''}
             </div>
         `;
         destacarLinhasSuspeitasIA(linhas);
@@ -1150,7 +1387,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const mostrarAvisoDemora = Boolean(!isQueued && ultimoEstadoFilaIA.warnThresholdReached && !avisoDemoraIaConfirmado);
 
         const textoPrincipal = isQueued
-            ? `Posição na fila: ${pos}`
+            ? `Aguarde! Número ${pos} da fila`
             : 'Analisando...';
         const tituloBotaoParar = isQueued ? 'Clique para cancelar' : 'Clique para parar';
 
@@ -1186,7 +1423,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             : '';
 
         painel.innerHTML = `
-            <div id="card-status-fila-ia" class="alert alert-light border py-2 mb-2 small text-dark shadow-sm">
+            <div id="card-status-fila-ia" class="alert alert-warning py-2 px-3 mb-2 border-warning small text-dark shadow-sm">
                 <div class="d-flex align-items-center" style="gap: 10px;">
                     <button type="button" id="btnCancelarFilaIA" class="btn-ia-stop-spinner"
                         title="${escapeHtml(tituloBotaoParar)}" aria-label="${escapeHtml(tituloBotaoParar)}">
@@ -1265,26 +1502,26 @@ document.addEventListener('DOMContentLoaded', async () => {
                     atualizarUsoDicasLocal(exIdJob, data.hintsUsed, data.maxHints);
                 }
 
-                if (res.ok && (data.status === 'completed' || data.status === 'done')) {
+                if (res.ok && (data.status === 'completed' || data.status === 'done' || typeof data.dica === 'string')) {
                     const codigoConcluido = (ultimaFalhaParaIA && ultimaFalhaParaIA.codigoAluno !== undefined)
                         ? ultimaFalhaParaIA.codigoAluno
                         : (editorCM ? editorCM.getValue() : '');
                     if (exIdJob) {
                         mapaUltimoCodigoAnalisadoIA[String(exIdJob)] = codigoConcluido;
+                        delete mapaTokenCompilacaoIA[String(exIdJob)];
                     }
                     cancelarEsperaFilaIA(false);
                     if (pAtual) renderizarDicaIASucesso(pAtual, data);
+                    atualizarBotaoAnaliseIA();
                     return;
                 }
 
                 if (!res.ok || data.status === 'failed' || data.status === 'error' || data.status === 'cancelled' || data.status === 'not_found') {
                     cancelarEsperaFilaIA(false);
-                    if (data.status === 'failed' || data.status === 'error') {
-                        limparCooldownIA();
-                    }
+                    atualizarBotaoAnaliseIA();
                     if (pAtual && data.status !== 'cancelled') {
                         pAtual.innerHTML = `
-                            <div class="alert alert-light border py-2 mb-2 small text-dark">
+                            <div class="alert alert-warning py-2 px-3 mb-2 border-warning small text-dark shadow-sm">
                                 ${escapeHtml(data.error || 'Não foi possível gerar a dica. Utilize as saídas exibidas abaixo para depurar seu código.')}
                             </div>
                         `;
@@ -1742,23 +1979,39 @@ document.addEventListener('DOMContentLoaded', async () => {
     async function solicitarAnaliseErroIA() {
         const btn = document.getElementById('btnAnalisarErroIA');
         const painel = document.getElementById('painel-dica-didatica-ia');
-        if (!btn || !painel || !ultimaFalhaParaIA) return;
+        const exAtual = (Array.isArray(listaExercicios) && typeof indiceAtual === 'number') ? listaExercicios[indiceAtual] : null;
+        if (!btn || !painel || !exAtual || !exAtual._id) return;
         if (jobFilaIaAtivo || enviandoRequisicaoIA) return;
+        if (timerBloqueado || indiceSubmissaoAtiva !== -1) return;
+        if (!ultimaFalhaParaIA || String(ultimaFalhaParaIA.exerciseId) !== String(exAtual._id)) return;
 
         const { exId, maxHints, restantes } = obterInfoLimiteDicasAtual();
         if (maxHints !== null && restantes <= 0) {
             atualizarBotaoAnaliseIA();
             return;
         }
-        if (codigoJaAnalisadoSemAlteracao(exId)) {
+        if (!podeSolicitarDicaIA(exId)) {
             atualizarBotaoAnaliseIA();
             return;
         }
 
         cancelarEsperaFilaIA(true, true);
 
-        const codigoParaAnalise = editorCM ? editorCM.getValue() : (ultimaFalhaParaIA.codigoAluno || '');
-        ultimaFalhaParaIA.codigoAluno = codigoParaAnalise;
+        const codigoParaAnalise = editorCM ? editorCM.getValue() : '';
+        if (!codigoParaAnalise.trim()) {
+            painel.innerHTML = `
+                <div class="alert alert-warning py-2 px-3 mb-2 border-warning small text-dark shadow-sm">
+                    Escreva seu código no editor antes de gerar uma dica.
+                </div>
+            `;
+            return;
+        }
+
+        const payloadAnalise = {
+            ...ultimaFalhaParaIA,
+            codigoAluno: codigoParaAnalise,
+            compileUnlockToken: mapaTokenCompilacaoIA[String(exAtual._id)] || null
+        };
 
         enviandoRequisicaoIA = true;
         const controllerLocal = new AbortController();
@@ -1781,7 +2034,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const res = await fetch(url, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(ultimaFalhaParaIA),
+                body: JSON.stringify(payloadAnalise),
                 signal: controllerLocal.signal
             });
 
@@ -1810,20 +2063,32 @@ document.addEventListener('DOMContentLoaded', async () => {
                 return;
             }
 
-            if (res.ok && data.success) {
+            if (res.ok && (data.success || typeof data.dica === 'string')) {
                 if (exId) {
                     mapaUltimoCodigoAnalisadoIA[String(exId)] = codigoParaAnalise;
+                    delete mapaTokenCompilacaoIA[String(exId)];
                 }
                 renderizarDicaIASucesso(painel, data);
+                atualizarBotaoAnaliseIA();
+            } else if (res.status === 429 && data.requiresCompilation) {
+                if (exId) {
+                    delete mapaTokenCompilacaoIA[String(exId)];
+                }
+                atualizarBotaoAnaliseIA();
+                painel.innerHTML = `
+                    <div class="alert alert-warning py-2 px-3 mb-2 border-warning small text-dark shadow-sm">
+                        ${escapeHtml(data.error || 'Compile ou execute seu código novamente antes de solicitar uma nova dica.')}
+                    </div>
+                `;
             } else if (data.limitReached) {
                 painel.innerHTML = `
-                    <div class="alert alert-light border py-2 mb-2 small text-dark">
+                    <div class="alert alert-warning py-2 px-3 mb-2 border-warning small text-dark shadow-sm">
                         ${escapeHtml(data.error || 'Limite máximo de dicas atingido para este exercício.')}
                     </div>
                 `;
             } else {
                 painel.innerHTML = `
-                    <div class="alert alert-light border py-2 mb-2 small text-dark">
+                    <div class="alert alert-warning py-2 px-3 mb-2 border-warning small text-dark shadow-sm">
                         ${escapeHtml(data.error || 'O serviço de dicas está temporariamente indisponível. Utilize as saídas exibidas abaixo para depurar seu código.')}
                     </div>
                 `;
@@ -1838,7 +2103,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 ? 'Tempo limite excedido ao gerar a dica. Utilize as saídas exibidas abaixo para depurar seu código.'
                 : 'Não foi possível conectar ao serviço de dicas. Utilize as saídas exibidas abaixo para depurar seu código.';
             painel.innerHTML = `
-                <div class="alert alert-light border py-2 mb-2 small text-dark">
+                <div class="alert alert-warning py-2 px-3 mb-2 border-warning small text-dark shadow-sm">
                     ${escapeHtml(msg)}
                 </div>
             `;
@@ -1889,10 +2154,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         let cardDica = '';
-        if (dicaTexto && !tipoErroIA) {
+        if (dicaTexto && (data.status === 'Compilation Error' || !tipoErroIA)) {
             cardDica = `
-                <div class="alert alert-warning py-2 mb-2 border-warning shadow-sm font-weight-bold">
-                    <i class="fas fa-lightbulb text-warning mr-1"></i> <strong>Dica:</strong> ${escapeHtml(dicaTexto)}
+                <div class="alert alert-warning py-2 px-3 mb-2 border-warning shadow-sm text-dark">
+                    <i class="fas fa-lightbulb text-warning mr-1"></i> <strong>Dica de possível problema:</strong> ${escapeHtml(dicaTexto)}
                 </div>
             `;
         }
@@ -1920,16 +2185,19 @@ document.addEventListener('DOMContentLoaded', async () => {
             ultimaFalhaParaIA = null;
         }
 
-        const blocoAcaoIA = tipoErroIA
+        const mostrarBlocoIA = Boolean(tipoErroIA && indiceSubmissaoAtiva === -1);
+        const blocoAcaoIA = mostrarBlocoIA
             ? `
-                <div class="d-flex align-items-center flex-wrap mb-2" style="gap: 8px;">
-                    <button type="button" id="btnAnalisarErroIA" class="btn btn-primary font-weight-bold shadow-sm px-3 py-1" style="font-size: 0.94rem;">
-                        Gerar Dica
-                    </button>
-                    <span id="contador-dicas-ia" class="badge badge-light border text-dark font-weight-bold px-2 py-1" style="display: none;"></span>
-                    <span id="aviso-cota-botao-ia" style="display: none;"></span>
+                <div id="bloco-acao-ia" class="mb-2">
+                    <div id="painel-dica-didatica-ia"></div>
+                    <div id="linha-botao-gerar-dica" class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                        <button type="button" id="btnAnalisarErroIA" class="btn btn-sm btn-dica-padrao font-weight-bold shadow-sm px-3 py-1" style="font-size: 0.88rem;">
+                            <i class="fas fa-lightbulb text-warning mr-1"></i> Gerar Dica
+                        </button>
+                        <span id="contador-dicas-ia" class="badge badge-light border text-dark font-weight-bold px-2 py-1" style="display: none; font-size: 0.8rem;"></span>
+                        <span id="aviso-cota-botao-ia" style="display: none;"></span>
+                    </div>
                 </div>
-                <div id="painel-dica-didatica-ia"></div>
             `
             : '';
 
@@ -1951,6 +2219,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         const tempoFormatado = formatarTempoExecucao(data.executionTime);
 
         if (data.status === 'Accepted') {
+            if (listaExercicios[indiceAtual] && listaExercicios[indiceAtual]._id) {
+                delete mapaTokenCompilacaoIA[String(listaExercicios[indiceAtual]._id)];
+            }
             removerDestaqueErro();
             resultDiv.innerHTML = `
                 <div class="alert alert-success p-3 shadow-sm border">
@@ -1985,11 +2256,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             resultDiv.innerHTML = `
                 <div class="alert alert-danger py-2">
-                    ${cardDica}
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <strong>Resposta Incorreta</strong>
                         <span class="badge badge-danger font-weight-bold" style="font-size: 0.85rem;">0% Correto</span>
                     </div>
+                    ${cardDica}
                     ${blocoAcaoIA}
                     <div class="small font-weight-bold mb-1">Erro de compilação:</div>
                     <pre class="bg-dark text-white p-2 mt-1 rounded small pre-io">${escapeHtml(data.details)}</pre>
@@ -2013,11 +2284,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             resultDiv.innerHTML = `
                 <div class="alert alert-danger py-2">
-                    ${cardDica}
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <strong>Resposta Incorreta</strong>
                         ${badgePorcentagem}
                     </div>
+                    ${cardDica}
                     ${blocoAcaoIA}
                     ${legendaHtml}
                     <div class="small mt-2">
@@ -2044,11 +2315,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             removerDestaqueErro();
             resultDiv.innerHTML = `
                 <div class="alert alert-danger py-2">
-                    ${cardDica}
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <strong>Tempo Limite Excedido</strong>
                         ${badgePorcentagem}
                     </div>
+                    ${cardDica}
                     ${blocoAcaoIA}
                 </div>
             `;
@@ -2066,11 +2337,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             resultDiv.innerHTML = `
                 <div class="alert alert-danger py-2">
-                    ${cardDica}
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <strong>${escapeHtml(data.status === 'Runtime Error' ? 'Erro de Execução' : data.status)}</strong>
                         ${badgePorcentagem}
                     </div>
+                    ${cardDica}
                     ${blocoAcaoIA}
                     ${!temCasoTeste ? `<div>${escapeHtml(detalheMsg)}</div>` : `
                     <div class="small mt-2">
@@ -2095,26 +2366,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             `;
         }
 
-        const btnAnalisarErroIA = document.getElementById('btnAnalisarErroIA');
-        if (btnAnalisarErroIA) {
-            btnAnalisarErroIA.onclick = solicitarAnaliseErroIA;
-            atualizarBotaoAnaliseIA();
-            const deveAutoGerar = Boolean(opcoes && opcoes.autoGerarDicaIA === true);
-            if (deveAutoGerar) {
-                const { exId, maxHints, restantes } = obterInfoLimiteDicasAtual();
-                const ollamaOffline = !!(ultimoStatusOllama && ultimoStatusOllama.available === false);
-                const podeAutoGerar = !ollamaOffline
-                    && !(maxHints !== null && restantes <= 0)
-                    && !codigoJaAnalisadoSemAlteracao(exId)
-                    && obterCooldownRestanteSeg() <= 0;
-                if (podeAutoGerar) {
-                    solicitarAnaliseErroIA();
-                } else {
-                    verificarCotaParaBotaoIA();
-                }
-            } else {
-                verificarCotaParaBotaoIA();
-            }
+        const btnAnalisarErroIADom = document.getElementById('btnAnalisarErroIA');
+        if (btnAnalisarErroIADom) {
+            btnAnalisarErroIADom.onclick = solicitarAnaliseErroIA;
+        }
+
+        atualizarBotaoAnaliseIA();
+        if (configIaAtividade.aiSyntaxHints || configIaAtividade.aiLogicHints) {
+            verificarCotaParaBotaoIA();
         }
     }
 
@@ -2551,6 +2810,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                         intervaloStatusIaAluno = setInterval(verificarCotaParaBotaoIA, 60000);
                     }
                 }
+                enableSyntaxGuideAtividade = data.enableSyntaxGuide !== false;
+                if (window.SyntaxGuideData && typeof window.SyntaxGuideData.normalizarLinguagem === 'function') {
+                    linguagemAtivaGuia = window.SyntaxGuideData.normalizarLinguagem(data.language || (data.lista && data.lista.language) || 'c');
+                }
+                atualizarVisibilidadeGuiaEstruturas();
+                atualizarBotaoAnaliseIA();
             }
 
             if (res.ok && data.success && data.lista && data.lista.exercises.length > 0) {
@@ -3003,6 +3268,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         resultDiv.innerHTML = '';
         if (resultTesteCustom) resultTesteCustom.innerHTML = '';
+        ultimaFalhaParaIA = null;
+        if (jobFilaIaAtivo || enviandoRequisicaoIA) {
+            cancelarEsperaFilaIA(true, true);
+        } else {
+            const painelIaEl = document.getElementById('painel-dica-didatica-ia');
+            if (painelIaEl) painelIaEl.innerHTML = '';
+        }
         removerDestaqueErro();
         atualizarStatusAutoSave('limpar');
 
@@ -3094,6 +3366,24 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (res.ok && data.success) {
                     if (exercicioAtual) {
                         mapaUltimoTesteCustom[exercicioAtual._id] = { code, input };
+                        if (data.status === 'Success') {
+                            delete mapaTokenCompilacaoIA[String(exercicioAtual._id)];
+                        } else {
+                            if (data.compileUnlockToken) {
+                                mapaTokenCompilacaoIA[String(exercicioAtual._id)] = data.compileUnlockToken;
+                            }
+                            const tipoErroCustom = data.status === 'Compilation Error' ? 'syntax' : 'logic';
+                            ultimaFalhaParaIA = {
+                                activityId,
+                                exerciseId: exercicioAtual._id,
+                                codigoAluno: code,
+                                tipoErro: tipoErroCustom,
+                                logErro: [data.status, data.details || ''].filter(Boolean).join(' — '),
+                                percentage: 0,
+                                primeiroCasoFalho: null
+                            };
+                        }
+                        atualizarBotaoAnaliseIA();
                     }
                     let dicaCustomTexto = data.didacticHint || '';
                     const estaTruncadoCustom = (data.output && String(data.output).includes('256 KiB')) ||
@@ -3106,8 +3396,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                     let cardDica = '';
                     if (dicaCustomTexto) {
                         cardDica = `
-                            <div class="alert alert-warning py-2 mb-2 border-warning shadow-sm font-weight-bold">
-                                <i class="fas fa-lightbulb text-warning mr-1"></i> <strong>Dica:</strong> ${escapeHtml(dicaCustomTexto)}
+                            <div class="alert alert-warning py-2 px-3 mb-2 border-warning shadow-sm text-dark">
+                                <i class="fas fa-lightbulb text-warning mr-1"></i> <strong>Dica de possível problema:</strong> ${escapeHtml(dicaCustomTexto)}
                             </div>
                         `;
                     }
@@ -3189,6 +3479,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
             temAlteracaoPendenteServidor = false;
 
+            cancelarEsperaFilaIA(true, true);
             resultDiv.innerHTML = '<div class="alert alert-info py-2"><i class="fas fa-spinner fa-spin mr-2"></i> Validando...</div>';
             btnSubmit.disabled = true;
             btnSubmit.style.pointerEvents = 'none';
@@ -3225,8 +3516,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                     if (exercicioAtual) {
                         mapaUltimoCodigoCompilado[exercicioAtual._id] = code;
                         mapaUltimoStatusCompilado[exercicioAtual._id] = data.status;
+                        if (data.status === 'Accepted') {
+                            delete mapaTokenCompilacaoIA[String(exercicioAtual._id)];
+                        } else if (data.compileUnlockToken) {
+                            mapaTokenCompilacaoIA[String(exercicioAtual._id)] = data.compileUnlockToken;
+                        }
                     }
-                    renderizarFeedbackJuiz(data, { autoGerarDicaIA: true });
+                    renderizarFeedbackJuiz(data);
 
                     if (exercicioAtual && data.status) {
                         const exIdStr = String(exercicioAtual._id);

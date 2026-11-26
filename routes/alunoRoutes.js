@@ -501,6 +501,24 @@ router.post('/submit', submitLimiter, async (req, res) => {
             didacticHint: dicaDidatica
         };
         delete respostaResultado.casosAprovados;
+        if (idExercicioFinal) {
+            if (isAccepted) {
+                aiQueueService.clearCompilationUnlock({
+                    userId: ctx.userId,
+                    activityId: effectiveActivityId,
+                    exerciseId: idExercicioFinal
+                });
+            } else {
+                const compileUnlockToken = aiQueueService.recordCompilationUnlock({
+                    userId: ctx.userId,
+                    activityId: effectiveActivityId,
+                    exerciseId: idExercicioFinal
+                });
+                if (compileUnlockToken) {
+                    respostaResultado.compileUnlockToken = compileUnlockToken;
+                }
+            }
+        }
         if (isTimeLimit) {
             delete respostaResultado.input;
             delete respostaResultado.got;
@@ -696,13 +714,31 @@ router.post('/test-custom', submitLimiter, async (req, res) => {
         const isSuccess = (resultado.status === 'Accepted' || (resultado.status === 'Wrong Answer' && !resultado.details)) && !estaTruncado;
         const dicaDidatica = isSuccess ? null : gerarDicaDidatica(resultado.status, resultado.details, resultado.got, resultado.warnings, exercicioCustom?.exerciseMode);
 
+        let compileUnlockToken = null;
+        if (exerciseId && ehObjectIdValido(String(exerciseId))) {
+            if (isSuccess) {
+                aiQueueService.clearCompilationUnlock({
+                    userId: ctx.userId,
+                    activityId: effectiveActivityId,
+                    exerciseId
+                });
+            } else {
+                compileUnlockToken = aiQueueService.recordCompilationUnlock({
+                    userId: ctx.userId,
+                    activityId: effectiveActivityId,
+                    exerciseId
+                });
+            }
+        }
+
         res.json({
             success: true,
             status: isSuccess ? 'Success' : resultado.status,
             output: resultado.got || '',
             details: resultado.details || '',
             executionTime: tempoGastoMs,
-            didacticHint: dicaDidatica
+            didacticHint: dicaDidatica,
+            compileUnlockToken
         });
     } catch (err) {
         console.error("Erro no teste customizado:", err);
@@ -1194,11 +1230,10 @@ router.post('/aluno/dica-ia', async (req, res) => {
         logErro,
         primeiroCasoFalho,
         casosAprovados: bodyCasosAprovados,
-        percentage
+        compileUnlockToken
     } = req.body || {};
 
     const tipoErroNorm = tipoErro === 'syntax' ? 'syntax' : 'logic';
-    const percentageNum = typeof percentage === 'number' && !isNaN(percentage) ? percentage : null;
     const effectiveActivityId = ctx.isProfessor
         ? (ctx.activityId || bodyActivityId || 'preview')
         : ctx.activityId;
@@ -1206,7 +1241,7 @@ router.post('/aluno/dica-ia', async (req, res) => {
     if (!ctx.isProfessor && (!effectiveActivityId || effectiveActivityId === 'preview')) {
         return res.status(403).json({
             success: false,
-            error: 'O suporte com IA não está disponível sem uma atividade vinculada.'
+            error: 'O recurso de dicas não está disponível sem uma atividade vinculada.'
         });
     }
 
@@ -1220,7 +1255,7 @@ router.post('/aluno/dica-ia', async (req, res) => {
     if (typeof codigoAluno !== 'string' || !codigoAluno.trim()) {
         return res.status(400).json({
             success: false,
-            error: 'Código do aluno ausente para análise.'
+            error: 'Código ausente para gerar dica.'
         });
     }
 
@@ -1235,9 +1270,14 @@ router.post('/aluno/dica-ia', async (req, res) => {
         let maxHints = null;
         let hintsUsed = 0;
         let limitHintsEnabled = false;
+        let config = null;
+
+        if (effectiveActivityId && effectiveActivityId !== 'preview') {
+            config = await ActivityConfig.findOne({ activityId: effectiveActivityId }).lean();
+        }
+        const maxWarmthLevel = aiQueueService.normalizarMaxWarmthLevel(config?.aiMaxWarmthLevel);
 
         if (!ctx.isProfessor) {
-            const config = await ActivityConfig.findOne({ activityId: effectiveActivityId }).lean();
             const flagHabilitada = tipoErroNorm === 'syntax'
                 ? !!(config && config.aiSyntaxHints)
                 : !!(config && config.aiLogicHints);
@@ -1245,7 +1285,7 @@ router.post('/aluno/dica-ia', async (req, res) => {
             if (!flagHabilitada) {
                 return res.status(403).json({
                     success: false,
-                    error: 'O suporte com IA não está habilitado para este tipo de erro nesta atividade.'
+                    error: 'A geração de dicas não está habilitada para este tipo de erro nesta atividade.'
                 });
             }
 
@@ -1269,6 +1309,22 @@ router.post('/aluno/dica-ia', async (req, res) => {
                     userId: ctx.userId,
                     activityId: effectiveActivityId,
                     exerciseId
+                });
+            }
+
+            const statusCompilacao = aiQueueService.checkCompilationUnlock({
+                userId: ctx.userId,
+                activityId: effectiveActivityId,
+                exerciseId,
+                compileUnlockToken: compileUnlockToken || null
+            });
+            if (!statusCompilacao.allowed) {
+                return res.status(429).json({
+                    success: false,
+                    requiresCompilation: true,
+                    error: 'Compile ou execute seu código novamente antes de solicitar uma nova dica.',
+                    hintsUsed,
+                    maxHints
                 });
             }
         }
@@ -1295,9 +1351,11 @@ router.post('/aluno/dica-ia', async (req, res) => {
             ? bodyCasosAprovados
             : aiQueueService.obterCasosAprovadosRecentes(ctx.userId, exerciseId);
 
-        const { nivelAjuda, dicasAnteriores } = aiQueueService.obterContextoProgressivo(ctx.userId, exerciseId, {
-            tipoErro: tipoErroNorm,
-            percentage: percentageNum
+        const activeStreakHints = aiQueueService.getActiveStreakHints({
+            userId: ctx.userId,
+            activityId: effectiveActivityId,
+            exerciseId,
+            maxWarmthLevel
         });
 
         const logErroStr = typeof logErro === 'string' ? logErro : '';
@@ -1305,12 +1363,14 @@ router.post('/aluno/dica-ia', async (req, res) => {
             .createHash('sha256')
             .update(JSON.stringify({
                 userId: String(ctx.userId),
+                activityId: String(effectiveActivityId),
                 exerciseId: String(exerciseId),
                 codigoAluno,
                 tipoErro: tipoErroNorm,
                 logErro: logErroStr,
                 casoFalhoNormalizado,
-                nivelAjuda
+                streakLen: activeStreakHints.length,
+                maxWarmthLevel
             }))
             .digest('hex');
 
@@ -1350,7 +1410,7 @@ router.post('/aluno/dica-ia', async (req, res) => {
             return res.status(503).json({
                 success: false,
                 fallback: true,
-                error: 'O serviço local de IA (Ollama) está offline no momento. Utilize as saídas exibidas abaixo para depurar seu código.',
+                error: 'O serviço de dicas está indisponível no momento. Utilize as saídas exibidas abaixo para depurar seu código.',
                 hintsUsed,
                 maxHints,
                 quota: statusOllama
@@ -1360,6 +1420,8 @@ router.post('/aluno/dica-ia', async (req, res) => {
         // 5. Enfileira na fila FIFO (concorrência máxima 1 no Ollama)
         const filaInfo = aiQueueService.enqueueJob({
             userId: ctx.userId,
+            activityId: effectiveActivityId,
+            exerciseId,
             dedupKey: cacheKey,
             isProfessor: ctx.isProfessor,
             hintsUsed,
@@ -1376,26 +1438,30 @@ router.post('/aluno/dica-ia', async (req, res) => {
                         logErro: logErroStr,
                         primeiroCasoFalho: casoFalhoNormalizado,
                         casosAprovados,
-                        nivelAjuda,
-                        dicasAnteriores
+                        activeStreakHints,
+                        maxWarmthLevel
                     },
                     { signal, timeoutMs }
                 );
 
+                aiQueueService.updateActiveStreakHints({
+                    userId: ctx.userId,
+                    activityId: effectiveActivityId,
+                    exerciseId,
+                    mesmoFocoAnterior: analise.mesmo_foco_anterior,
+                    focoErro: analise.foco_erro,
+                    resumoOrientacao: analise.resumo_orientacao,
+                    maxWarmthLevel
+                });
+
+                // Filtragem estrita para sigilo absoluto na interface do aluno
                 const resultadoFinal = {
-                    linhas_suspeitas: analise.linhas_suspeitas,
-                    dica_didatica: analise.dica_didatica
+                    dica: analise.dica,
+                    linhas_suspeitas: Array.isArray(analise.linhas_suspeitas) ? analise.linhas_suspeitas : [],
+                    exemplo_ou_estrutura: analise.exemplo_ou_estrutura || null
                 };
 
                 aiQueueService.setCachedHint(cacheKey, resultadoFinal);
-                aiQueueService.registrarHistoricoProgressivo(ctx.userId, exerciseId, {
-                    tipoErro: tipoErroNorm,
-                    linhas: analise.linhas_suspeitas,
-                    dica: analise.dica_didatica,
-                    nivelAjuda,
-                    percentage: percentageNum
-                });
-
                 return resultadoFinal;
             },
             onCompleted: async () => {
@@ -1427,7 +1493,7 @@ router.post('/aluno/dica-ia', async (req, res) => {
         return res.status(503).json({
             success: false,
             fallback: true,
-            error: 'Não foi possível obter a dica da IA neste momento. Utilize as saídas exibidas abaixo para depurar seu código.',
+            error: 'Não foi possível gerar a dica neste momento. Utilize as saídas exibidas abaixo para depurar seu código.',
             quota
         });
     }
@@ -1448,6 +1514,16 @@ async function handleStatusJobIA(req, res) {
         });
     }
 
+    if (statusJob.status === 'completed' && statusJob.result) {
+        return res.json({
+            dica: statusJob.result.dica || '',
+            linhas_suspeitas: Array.isArray(statusJob.result.linhas_suspeitas) ? statusJob.result.linhas_suspeitas : [],
+            exemplo_ou_estrutura: statusJob.result.exemplo_ou_estrutura || null,
+            hintsUsed: statusJob.hintsUsed,
+            maxHints: statusJob.maxHints
+        });
+    }
+
     const payload = {
         success: statusJob.status !== 'failed' && statusJob.status !== 'cancelled',
         jobId: statusJob.jobId,
@@ -1457,17 +1533,11 @@ async function handleStatusJobIA(req, res) {
         totalQueue: statusJob.totalInQueue,
         elapsedSeconds: statusJob.elapsedSeconds,
         warnThresholdReached: statusJob.warnThresholdReached,
-        result: statusJob.result,
         error: statusJob.error,
         hintsUsed: statusJob.hintsUsed,
         maxHints: statusJob.maxHints,
         quota: statusJob.quota
     };
-
-    if (statusJob.status === 'completed' && statusJob.result) {
-        payload.linhas_suspeitas = statusJob.result.linhas_suspeitas;
-        payload.dica_didatica = statusJob.result.dica_didatica;
-    }
 
     return res.json(payload);
 }

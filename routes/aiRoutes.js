@@ -69,9 +69,10 @@ router.get('/ai-job/status/:jobId', async (req, res) => {
         if (Array.isArray(statusJob.result.testes)) {
             payload.testes = statusJob.result.testes;
         }
-        if (statusJob.result.dica_didatica) {
+        if (statusJob.result.dica || statusJob.result.dica_didatica) {
             payload.linhas_suspeitas = statusJob.result.linhas_suspeitas;
-            payload.dica_didatica = statusJob.result.dica_didatica;
+            payload.dica = statusJob.result.dica || statusJob.result.dica_didatica;
+            payload.exemplo_ou_estrutura = statusJob.result.exemplo_ou_estrutura || null;
         }
     }
 

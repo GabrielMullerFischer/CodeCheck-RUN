@@ -20,7 +20,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const nomeNovaLista = document.getElementById('nome-nova-lista');
     const modalContainerTestes = document.getElementById('modal-container-testes');
     const modalBtnMaisTeste = document.getElementById('modalBtnMaisTeste');
+    const modalBtnCancelarEx = document.getElementById('modalBtnCancelarEx');
+    const modalBtnSalvarAoTerminar = document.getElementById('modalBtnSalvarAoTerminar');
     const modalBtnSalvarEx = document.getElementById('modalBtnSalvarEx');
+    const bannerGeracaoBackground = document.getElementById('banner-geracao-background');
+    const textoBannerGeracaoBackground = document.getElementById('texto-banner-geracao-background');
+    const btnCancelarGeracaoBackground = document.getElementById('btnCancelarGeracaoBackground');
     const inputBuscaLista = document.getElementById('input-busca-lista');
     const inputBuscaExercicio = document.getElementById('input-busca-exercicio');
     const inputBuscaBancoUniversal = document.getElementById('input-busca-banco-universal');
@@ -33,10 +38,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const chkLimiteTentativas = document.getElementById('chk-limite-tentativas');
     const boxTentativas = document.getElementById('box-tentativas');
+    const descLimiteTentativas = document.getElementById('desc-limite-tentativas');
     const inputMaxTentativas = document.getElementById('input-max-tentativas');
     const chkTempoAtividade = document.getElementById('chk-tempo-atividade');
     const boxTempoAtividade = document.getElementById('box-tempo-atividade');
+    const descTempoAtividade = document.getElementById('desc-tempo-atividade');
     const inputTempoAtividade = document.getElementById('input-tempo-atividade');
+    const chkGuiaEstruturas = document.getElementById('chk-guia-estruturas');
+    const descGuiaEstruturas = document.getElementById('desc-guia-estruturas');
     const chkSuporteIA = document.getElementById('chk-suporte-ia');
     const boxSuporteIA = document.getElementById('box-suporte-ia');
     const chkIaSyntax = document.getElementById('chk-ia-syntax');
@@ -44,6 +53,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const chkIaLimitHints = document.getElementById('chk-ia-limit-hints');
     const boxIaMaxHints = document.getElementById('box-ia-max-hints');
     const inputIaMaxHints = document.getElementById('input-ia-max-hints');
+    const selectIaMaxWarmth = document.getElementById('select-ia-max-warmth');
     const badgeCotaIA = document.getElementById('badge-cota-ia');
 
     const tabGerenciarLink = document.getElementById('tab-gerenciar-link');
@@ -93,6 +103,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const txtImportarListaJSON = document.getElementById('txtImportarListaJSON');
 
     const btnToggleImportarTestesIA = document.getElementById('btnToggleImportarTestesIA');
+    const inputQtdTestesIA = document.getElementById('input-qtd-testes-ia');
     const btnGerarTestesIA = document.getElementById('btnGerarTestesIA');
     const btnCancelarGerarTestesIA = document.getElementById('btnCancelarGerarTestesIA');
     const boxImportarTestesIA = document.getElementById('box-importar-testes-ia');
@@ -105,10 +116,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const modalAtivChkTentativas = document.getElementById('modal-ativ-chk-tentativas');
     const modalAtivBoxTentativas = document.getElementById('modal-ativ-box-tentativas');
+    const modalAtivDescTentativas = document.getElementById('modal-ativ-desc-tentativas');
     const modalAtivInputTentativas = document.getElementById('modal-ativ-input-tentativas');
     const modalAtivChkTempo = document.getElementById('modal-ativ-chk-tempo');
     const modalAtivBoxTempo = document.getElementById('modal-ativ-box-tempo');
+    const modalAtivDescTempo = document.getElementById('modal-ativ-desc-tempo');
     const modalAtivInputTempo = document.getElementById('modal-ativ-input-tempo');
+    const modalAtivChkGuiaEstruturas = document.getElementById('modal-ativ-chk-guia-estruturas');
+    const modalAtivDescGuiaEstruturas = document.getElementById('modal-ativ-desc-guia-estruturas');
     const modalAtivChkSuporteIA = document.getElementById('modal-ativ-chk-suporte-ia');
     const modalAtivBoxSuporteIA = document.getElementById('modal-ativ-box-suporte-ia');
     const modalAtivChkIaSyntax = document.getElementById('modal-ativ-chk-ia-syntax');
@@ -116,6 +131,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const modalAtivChkIaLimitHints = document.getElementById('modal-ativ-chk-ia-limit-hints');
     const modalAtivBoxIaMaxHints = document.getElementById('modal-ativ-box-ia-max-hints');
     const modalAtivInputIaMaxHints = document.getElementById('modal-ativ-input-ia-max-hints');
+    const modalAtivSelectIaMaxWarmth = document.getElementById('modal-ativ-select-ia-max-warmth');
     const btnSalvarConfigAtividadeModal = document.getElementById('btnSalvarConfigAtividadeModal');
 
     const modalConflitosImportacao = $('#modalResolverConflitosImportacao');
@@ -131,6 +147,33 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnConfirmarNovoNomeEx = document.getElementById('btnConfirmarNovoNomeExercicio');
     const msgConflitoEx = document.getElementById('msgConflitoExercicio');
     let exIdPendenteRenomear = null;
+
+    window.todosMeusExerciciosCache = window.todosMeusExerciciosCache || [];
+    window.exerciciosComunidadeCache = window.exerciciosComunidadeCache || [];
+    window.listasComunidadeCache = window.listasComunidadeCache || [];
+    window.minhasListasCache = window.minhasListasCache || [];
+
+    let minhasListasCarregadas = false;
+    let promessaMinhasListas = null;
+    let reqMinhasListasSeq = 0;
+    let meusExerciciosCarregados = false;
+    let promessaMeusExercicios = null;
+    let reqMeusExerciciosSeq = 0;
+    let bancoListasCarregado = false;
+    let promessaBancoListas = null;
+    let reqBancoListasSeq = 0;
+    let bancoExerciciosCarregado = false;
+    let promessaBancoExercicios = null;
+    let reqBancoExerciciosSeq = 0;
+    let reqInspecaoExercicioSeq = 0;
+    let reqInspecaoListaSeq = 0;
+
+    let backgroundJobState = null;
+    let isSavingBackground = false;
+    let minimizandoParaBackground = false;
+    let execucaoAtualEmBackground = false;
+    let totalAlvoExecucaoAtual = 0;
+    let geradosExecucaoAtual = 0;
 
     let exerciciosSelecionadosNovaLista = [];
     let exerciciosEdicaoOrdem = [];
@@ -433,29 +476,105 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let modalOrigemRetorno = null;
 
-    function exibirDetalhesExercicioModal(exerciseId, showImportButton = false, modalOrigem = null) {
-        const exerciciosDasListas = [
-            ...(window.minhasListasCache || []).flatMap(l => l.exercises || []),
-            ...(window.listasComunidadeCache || []).flatMap(l => l.exercises || [])
-        ];
-        const todos = [
-            ...(window.todosMeusExerciciosCache || []),
-            ...(window.exerciciosComunidadeCache || []),
-            ...exerciciosDasListas
-        ];
+    function prepararModalVerExercicioCarregando(showImportButton, isRetornoParaLista) {
+        const tituloEl = document.getElementById('modalVerExTitulo');
+        const descEl = document.getElementById('modalVerExDescricao');
+        const tempoEl = document.getElementById('modalVerExTempoLimite');
+        const testeEl = document.getElementById('modalVerExTeste');
+        const btnFechar = document.getElementById('btnFecharModalVerEx');
+        const btnTestar = document.getElementById('modalBtnTestarExAberto');
+        const btnImportar = document.getElementById('modalBtnCopiarExAberto');
 
-        const ex = todos.find(e => e && String(e._id) === String(exerciseId));
-        if (!ex) return;
-        if (modalOrigem && $(modalOrigem).hasClass('show')) {
+        if (tituloEl) {
+            tituloEl.innerHTML = '<i class="fas fa-file-code text-primary mr-2"></i> Carregando...';
+        }
+        if (tempoEl) {
+            tempoEl.innerText = '...';
+        }
+        if (descEl) {
+            descEl.innerHTML = '<div class="text-center text-muted py-3"><i class="fas fa-spinner fa-spin mr-2"></i>Carregando enunciado...</div>';
+        }
+        if (testeEl) {
+            testeEl.innerHTML = '<div class="text-center text-muted py-2"><i class="fas fa-spinner fa-spin mr-2"></i>Carregando caso de teste...</div>';
+        }
+        if (btnFechar) {
+            if (isRetornoParaLista) {
+                btnFechar.innerHTML = '<i class="fas fa-arrow-left mr-1"></i> Voltar';
+            } else {
+                btnFechar.innerText = 'Fechar';
+            }
+        }
+        if (btnTestar) {
+            btnTestar.disabled = true;
+            btnTestar.onclick = null;
+        }
+        if (btnImportar) {
+            btnImportar.style.display = showImportButton ? 'inline-block' : 'none';
+            btnImportar.disabled = true;
+            btnImportar.onclick = null;
+        }
+    }
+
+    function mostrarErroModalVerExercicio(mensagem) {
+        const tituloEl = document.getElementById('modalVerExTitulo');
+        const descEl = document.getElementById('modalVerExDescricao');
+        const tempoEl = document.getElementById('modalVerExTempoLimite');
+        const testeEl = document.getElementById('modalVerExTeste');
+
+        if (tituloEl) {
+            tituloEl.innerHTML = '<i class="fas fa-file-code text-primary mr-2"></i> Erro ao carregar exercício';
+        }
+        if (tempoEl) {
+            tempoEl.innerText = '-';
+        }
+        if (descEl) {
+            descEl.innerHTML = `<div class="text-danger">${escapeHtml(mensagem)}</div>`;
+        }
+        if (testeEl) {
+            testeEl.innerHTML = '<span class="text-muted">-</span>';
+        }
+        mostrarToast(mensagem, 'danger');
+    }
+
+    async function exibirDetalhesExercicioModal(exerciseId, showImportButton = false, modalOrigem = null) {
+        if (!exerciseId) return;
+        const seq = ++reqInspecaoExercicioSeq;
+        const isRetornoParaLista = !!(modalOrigem && $(modalOrigem).hasClass('show'));
+
+        if (isRetornoParaLista) {
             modalOrigemRetorno = modalOrigem;
-            $(modalOrigem).one('hidden.bs.modal', () => {
-                abrirModalUnificado(ex, showImportButton, true);
-            }).modal('hide');
-            return;
+            await new Promise(resolve => {
+                $(modalOrigem).one('hidden.bs.modal', resolve).modal('hide');
+            });
+        } else {
+            modalOrigemRetorno = null;
         }
 
-        modalOrigemRetorno = null;
-        abrirModalUnificado(ex, showImportButton, false);
+        if (seq !== reqInspecaoExercicioSeq) return;
+
+        prepararModalVerExercicioCarregando(showImportButton, isRetornoParaLista);
+        $('#modalVerExercicioIndividual').modal('show');
+
+        try {
+            const res = await fetch(comLtik(`/judge/professor/exercicios/${encodeURIComponent(exerciseId)}?mode=inspect`));
+            let data = {};
+            try {
+                data = await res.json();
+            } catch (_) {
+                data = {};
+            }
+            if (seq !== reqInspecaoExercicioSeq) return;
+
+            if (!res.ok || !data.success || !data.exercicio) {
+                mostrarErroModalVerExercicio(data.error || 'Não foi possível carregar os detalhes do exercício.');
+                return;
+            }
+
+            abrirModalUnificado(data.exercicio, showImportButton, isRetornoParaLista);
+        } catch (err) {
+            if (seq !== reqInspecaoExercicioSeq) return;
+            mostrarErroModalVerExercicio('Erro de conexão ao buscar exercício no banco de dados.');
+        }
     }
 
     const TEMPLATE_PADRAO_MAIN_CUSTOM = `#include <stdio.h>
@@ -566,6 +685,7 @@ int main() {
 
         const btnTestar = document.getElementById('modalBtnTestarExAberto');
         if (btnTestar) {
+            btnTestar.disabled = false;
             btnTestar.onclick = () => {
                 modalOrigemRetorno = null;
                 $('#modalVerExercicioIndividual').modal('hide');
@@ -576,6 +696,7 @@ int main() {
         const btnImportar = document.getElementById('modalBtnCopiarExAberto');
         if (btnImportar) {
             btnImportar.style.display = showImportButton ? 'inline-block' : 'none';
+            btnImportar.disabled = !showImportButton;
             if (showImportButton) {
                 btnImportar.onclick = () => {
                     modalOrigemRetorno = null;
@@ -585,7 +706,9 @@ int main() {
             }
         }
 
-        $('#modalVerExercicioIndividual').modal('show');
+        if (!$('#modalVerExercicioIndividual').hasClass('show')) {
+            $('#modalVerExercicioIndividual').modal('show');
+        }
     }
 
     $('#modalVerExercicioIndividual').on('hidden.bs.modal', function () {
@@ -597,6 +720,43 @@ int main() {
             }, 50);
         }
     });
+
+    function atualizarEstadoBotaoExplicacao(btn, aberto) {
+        if (!btn) return;
+        btn.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+        const icone = btn.querySelector('i');
+        if (icone) {
+            icone.className = aberto ? 'fas fa-chevron-up' : 'fas fa-chevron-down';
+        }
+    }
+
+    function recolherExplicacoesRegras(container) {
+        const raiz = container || document;
+        raiz.querySelectorAll('.btn-toggle-regra-desc').forEach((btn) => {
+            const seletor = btn.getAttribute('data-target');
+            const alvo = seletor ? document.querySelector(seletor) : null;
+            if (alvo) alvo.style.display = 'none';
+            atualizarEstadoBotaoExplicacao(btn, false);
+        });
+    }
+
+    function inicializarTogglesExplicacaoRegras() {
+        document.querySelectorAll('.btn-toggle-regra-desc').forEach((btn) => {
+            if (btn.dataset.toggleBound === '1') return;
+            btn.dataset.toggleBound = '1';
+            btn.addEventListener('click', () => {
+                const seletor = btn.getAttribute('data-target');
+                const alvo = seletor ? document.querySelector(seletor) : null;
+                if (!alvo) return;
+                const estaVisivel = alvo.style.display !== 'none' && window.getComputedStyle(alvo).display !== 'none';
+                const proximoAberto = !estaVisivel;
+                alvo.style.display = proximoAberto ? 'block' : 'none';
+                atualizarEstadoBotaoExplicacao(btn, proximoAberto);
+            });
+        });
+    }
+
+    inicializarTogglesExplicacaoRegras();
 
     if (chkLimiteTentativas && boxTentativas) {
         chkLimiteTentativas.addEventListener('change', () => {
@@ -622,7 +782,12 @@ int main() {
         };
     }
 
-    function configurarToggleSuporteIA(chkMaster, box, chkSyntax, chkLogic, chkLimit, boxLimit, inputLimit) {
+    function normalizarWarmthProf(v) {
+        const n = parseInt(v, 10);
+        return (n === 1 || n === 2 || n === 3) ? n : 2;
+    }
+
+    function configurarToggleSuporteIA(chkMaster, box, chkSyntax, chkLogic, chkLimit, boxLimit, inputLimit, selectWarmth) {
         if (!chkMaster || !box) return;
         chkMaster.addEventListener('change', () => {
             if (chkMaster.checked) {
@@ -633,6 +798,9 @@ int main() {
                 }
                 if (chkLimit && boxLimit) {
                     boxLimit.style.display = chkLimit.checked ? 'flex' : 'none';
+                }
+                if (selectWarmth && !['1', '2', '3'].includes(String(selectWarmth.value))) {
+                    selectWarmth.value = '2';
                 }
             } else {
                 box.style.display = 'none';
@@ -652,8 +820,8 @@ int main() {
         }
     }
 
-    configurarToggleSuporteIA(chkSuporteIA, boxSuporteIA, chkIaSyntax, chkIaLogic, chkIaLimitHints, boxIaMaxHints, inputIaMaxHints);
-    configurarToggleSuporteIA(modalAtivChkSuporteIA, modalAtivBoxSuporteIA, modalAtivChkIaSyntax, modalAtivChkIaLogic, modalAtivChkIaLimitHints, modalAtivBoxIaMaxHints, modalAtivInputIaMaxHints);
+    configurarToggleSuporteIA(chkSuporteIA, boxSuporteIA, chkIaSyntax, chkIaLogic, chkIaLimitHints, boxIaMaxHints, inputIaMaxHints, selectIaMaxWarmth);
+    configurarToggleSuporteIA(modalAtivChkSuporteIA, modalAtivBoxSuporteIA, modalAtivChkIaSyntax, modalAtivChkIaLogic, modalAtivChkIaLimitHints, modalAtivBoxIaMaxHints, modalAtivInputIaMaxHints, modalAtivSelectIaMaxWarmth);
 
     const AI_FETCH_TIMEOUT_MS = 185000;
     let sincronizandoStatusIA = false;
@@ -861,12 +1029,14 @@ int main() {
     function iniciarModoCriarLista() {
         sairModoEdicaoLista();
         irParaMeusArquivos('exercicios');
+        garantirMeusExerciciosCarregados(false);
         if (nomeNovaLista) {
             setTimeout(() => nomeNovaLista.focus(), 100);
         }
     }
 
-    function iniciarModoEditarListaNaTela(listId) {
+    async function iniciarModoEditarListaNaTela(listId) {
+        await garantirMinhasListasCarregadas(false);
         const lista = (window.minhasListasCache || []).find(l => String(l._id) === String(listId));
         if (!lista) return;
 
@@ -886,6 +1056,7 @@ int main() {
         if (btnSalvarNovaLista) btnSalvarNovaLista.textContent = 'Salvar Alterações';
 
         irParaMeusArquivos('exercicios');
+        await garantirMeusExerciciosCarregados(false);
         renderizarMeusExercicios(window.todosMeusExerciciosCache || []);
     }
 
@@ -922,8 +1093,12 @@ int main() {
     }
 
     if (btnAbrirModalNovoExercicio) {
-        btnAbrirModalNovoExercicio.onclick = () => {
+        btnAbrirModalNovoExercicio.onclick = async () => {
+            if (!(await verificarConcorrenciaBackgroundAntesDeAbrirModal())) return;
             limparModalNovoExercicio();
+            if (!meusExerciciosCarregados) {
+                await garantirMeusExerciciosCarregados(false);
+            }
             atualizarDropdownPastasModal();
             if (inputModalPasta && pastaAtivaExercicios) {
                 inputModalPasta.value = pastaAtivaExercicios;
@@ -1071,9 +1246,279 @@ int main() {
         if (iframeAluno) iframeAluno.src = targetUrl;
     }
 
-    async function carregarEstadoInicial(isInitialLoad = false) {
+    function obterActivityIdAtual() {
         const activityIdMeta = document.querySelector('meta[name="activity-id"]');
-        const activityId = activityIdMeta ? activityIdMeta.content.trim() : '';
+        return activityIdMeta ? activityIdMeta.content.trim() : '';
+    }
+
+    function mostrarCarregandoContainer(containerEl, texto = 'Carregando...') {
+        if (!containerEl) return;
+        containerEl.innerHTML = `
+            <div class="text-center text-muted py-5">
+                <i class="fas fa-spinner fa-spin mr-2"></i>${escapeHtml(texto)}
+            </div>
+        `;
+    }
+
+    function mostrarErroCarregamentoContainer(containerEl, texto, onTentarNovamente) {
+        if (!containerEl) return;
+        containerEl.innerHTML = `
+            <div class="text-center text-muted py-5">
+                <div class="mb-2 text-danger small">${escapeHtml(texto)}</div>
+                <button type="button" class="btn btn-sm btn-outline-secondary btn-tentar-novamente-aba">
+                    <i class="fas fa-sync-alt mr-1"></i> Tentar novamente
+                </button>
+            </div>
+        `;
+        const btnRetry = containerEl.querySelector('.btn-tentar-novamente-aba');
+        if (btnRetry && typeof onTentarNovamente === 'function') {
+            btnRetry.onclick = () => onTentarNovamente();
+        }
+    }
+
+    function reaplicarFiltroBusca(inputEl) {
+        if (inputEl && inputEl.value && inputEl.value.trim()) {
+            inputEl.dispatchEvent(new Event('input'));
+        }
+    }
+
+    function invalidarCachesAbasLazy() {
+        minhasListasCarregadas = false;
+        meusExerciciosCarregados = false;
+        bancoListasCarregado = false;
+        bancoExerciciosCarregado = false;
+    }
+
+    async function garantirMinhasListasCarregadas(force = false) {
+        if (minhasListasCarregadas && !force) {
+            return window.minhasListasCache || [];
+        }
+        if (promessaMinhasListas && !force) {
+            return promessaMinhasListas;
+        }
+
+        const seq = ++reqMinhasListasSeq;
+        mostrarCarregandoContainer(containerListas, 'Carregando listas...');
+
+        const activityId = obterActivityIdAtual();
+        promessaMinhasListas = (async () => {
+            try {
+                const res = await fetch(comLtik(`/judge/professor/minhas-listas?activityId=${encodeURIComponent(activityId)}`));
+                const data = await res.json();
+                if (seq !== reqMinhasListasSeq) return window.minhasListasCache || [];
+
+                if (!res.ok || !data.success) {
+                    mostrarErroCarregamentoContainer(
+                        containerListas,
+                        data.error || 'Erro ao carregar suas listas.',
+                        () => garantirMinhasListasCarregadas(true)
+                    );
+                    return window.minhasListasCache || [];
+                }
+
+                window.minhasListasCache = data.minhasListas || [];
+                minhasListasCarregadas = true;
+                renderizarMinhasListas(window.minhasListasCache);
+                reaplicarFiltroBusca(inputBuscaLista);
+                return window.minhasListasCache;
+            } catch (err) {
+                if (seq !== reqMinhasListasSeq) return window.minhasListasCache || [];
+                mostrarErroCarregamentoContainer(
+                    containerListas,
+                    'Erro de conexão ao carregar suas listas.',
+                    () => garantirMinhasListasCarregadas(true)
+                );
+                return window.minhasListasCache || [];
+            } finally {
+                if (seq === reqMinhasListasSeq) {
+                    promessaMinhasListas = null;
+                }
+            }
+        })();
+
+        return promessaMinhasListas;
+    }
+
+    async function garantirMeusExerciciosCarregados(force = false) {
+        if (meusExerciciosCarregados && !force) {
+            return window.todosMeusExerciciosCache || [];
+        }
+        if (promessaMeusExercicios && !force) {
+            return promessaMeusExercicios;
+        }
+
+        const seq = ++reqMeusExerciciosSeq;
+        if (barraNavegacaoPasta) {
+            barraNavegacaoPasta.style.setProperty('display', 'none', 'important');
+        }
+        mostrarCarregandoContainer(containerExercicios, 'Carregando exercícios...');
+
+        const activityId = obterActivityIdAtual();
+        promessaMeusExercicios = (async () => {
+            try {
+                const res = await fetch(comLtik(`/judge/professor/meus-exercicios?activityId=${encodeURIComponent(activityId)}`));
+                const data = await res.json();
+                if (seq !== reqMeusExerciciosSeq) return window.todosMeusExerciciosCache || [];
+
+                if (!res.ok || !data.success) {
+                    mostrarErroCarregamentoContainer(
+                        containerExercicios,
+                        data.error || 'Erro ao carregar seus exercícios.',
+                        () => garantirMeusExerciciosCarregados(true)
+                    );
+                    return window.todosMeusExerciciosCache || [];
+                }
+
+                window.todosMeusExerciciosCache = data.meusExercicios || [];
+                meusExerciciosCarregados = true;
+                renderizarMeusExercicios(window.todosMeusExerciciosCache);
+                return window.todosMeusExerciciosCache;
+            } catch (err) {
+                if (seq !== reqMeusExerciciosSeq) return window.todosMeusExerciciosCache || [];
+                mostrarErroCarregamentoContainer(
+                    containerExercicios,
+                    'Erro de conexão ao carregar seus exercícios.',
+                    () => garantirMeusExerciciosCarregados(true)
+                );
+                return window.todosMeusExerciciosCache || [];
+            } finally {
+                if (seq === reqMeusExerciciosSeq) {
+                    promessaMeusExercicios = null;
+                }
+            }
+        })();
+
+        return promessaMeusExercicios;
+    }
+
+    async function garantirBancoListasCarregado(force = false) {
+        if (bancoListasCarregado && !force) {
+            return window.listasComunidadeCache || [];
+        }
+        if (promessaBancoListas && !force) {
+            return promessaBancoListas;
+        }
+
+        const seq = ++reqBancoListasSeq;
+        mostrarCarregandoContainer(containerBancoUniversal, 'Carregando listas...');
+
+        const activityId = obterActivityIdAtual();
+        promessaBancoListas = (async () => {
+            try {
+                const res = await fetch(comLtik(`/judge/professor/banco-listas?activityId=${encodeURIComponent(activityId)}`));
+                const data = await res.json();
+                if (seq !== reqBancoListasSeq) return window.listasComunidadeCache || [];
+
+                if (!res.ok || !data.success) {
+                    mostrarErroCarregamentoContainer(
+                        containerBancoUniversal,
+                        data.error || 'Erro ao carregar o Banco Universal de Listas.',
+                        () => garantirBancoListasCarregado(true)
+                    );
+                    return window.listasComunidadeCache || [];
+                }
+
+                bancoListasCarregado = true;
+                renderizarBancoListas(data.bancoUniversalListas || []);
+                reaplicarFiltroBusca(inputBuscaBancoUniversal);
+                return window.listasComunidadeCache;
+            } catch (err) {
+                if (seq !== reqBancoListasSeq) return window.listasComunidadeCache || [];
+                mostrarErroCarregamentoContainer(
+                    containerBancoUniversal,
+                    'Erro de conexão ao carregar o Banco Universal de Listas.',
+                    () => garantirBancoListasCarregado(true)
+                );
+                return window.listasComunidadeCache || [];
+            } finally {
+                if (seq === reqBancoListasSeq) {
+                    promessaBancoListas = null;
+                }
+            }
+        })();
+
+        return promessaBancoListas;
+    }
+
+    async function garantirBancoExerciciosCarregado(force = false) {
+        if (bancoExerciciosCarregado && !force) {
+            return window.exerciciosComunidadeCache || [];
+        }
+        if (promessaBancoExercicios && !force) {
+            return promessaBancoExercicios;
+        }
+
+        const seq = ++reqBancoExerciciosSeq;
+        mostrarCarregandoContainer(containerBancoEx, 'Carregando exercícios...');
+
+        const activityId = obterActivityIdAtual();
+        promessaBancoExercicios = (async () => {
+            try {
+                const res = await fetch(comLtik(`/judge/professor/banco-exercicios?activityId=${encodeURIComponent(activityId)}`));
+                const data = await res.json();
+                if (seq !== reqBancoExerciciosSeq) return window.exerciciosComunidadeCache || [];
+
+                if (!res.ok || !data.success) {
+                    mostrarErroCarregamentoContainer(
+                        containerBancoEx,
+                        data.error || 'Erro ao carregar o Banco Universal de Exercícios.',
+                        () => garantirBancoExerciciosCarregado(true)
+                    );
+                    return window.exerciciosComunidadeCache || [];
+                }
+
+                bancoExerciciosCarregado = true;
+                renderizarBancoExercicios(data.bancoUniversalExercicios || []);
+                reaplicarFiltroBusca(inputBuscaBancoEx);
+                return window.exerciciosComunidadeCache;
+            } catch (err) {
+                if (seq !== reqBancoExerciciosSeq) return window.exerciciosComunidadeCache || [];
+                mostrarErroCarregamentoContainer(
+                    containerBancoEx,
+                    'Erro de conexão ao carregar o Banco Universal de Exercícios.',
+                    () => garantirBancoExerciciosCarregado(true)
+                );
+                return window.exerciciosComunidadeCache || [];
+            } finally {
+                if (seq === reqBancoExerciciosSeq) {
+                    promessaBancoExercicios = null;
+                }
+            }
+        })();
+
+        return promessaBancoExercicios;
+    }
+
+    async function sincronizarAbaArquivosVisivel(force = false) {
+        const tabArquivos = document.getElementById('tab-arquivos');
+        if (!tabArquivos || !tabArquivos.classList.contains('active')) return;
+
+        const paneMinhasListas = document.getElementById('pane-minhas-listas');
+        const tabBancoUniversal = document.getElementById('tab-banco-universal');
+        const paneMeusExercicios = document.getElementById('pane-meus-exercicios');
+        const tabMeusExercicios = document.getElementById('tab-meus-exercicios');
+        const tabBancoExercicios = document.getElementById('tab-banco-exercicios');
+
+        if (paneMinhasListas && paneMinhasListas.classList.contains('active')) {
+            const tabMinhasListas = document.getElementById('tab-minhas-listas');
+            if (tabMinhasListas && tabMinhasListas.classList.contains('active')) {
+                await garantirMinhasListasCarregadas(force);
+            } else if (tabBancoUniversal && tabBancoUniversal.classList.contains('active')) {
+                await garantirBancoListasCarregado(force);
+            }
+        }
+
+        if (paneMeusExercicios && paneMeusExercicios.classList.contains('active')) {
+            if (tabMeusExercicios && tabMeusExercicios.classList.contains('active')) {
+                await garantirMeusExerciciosCarregados(force);
+            } else if (tabBancoExercicios && tabBancoExercicios.classList.contains('active')) {
+                await garantirBancoExerciciosCarregado(force);
+            }
+        }
+    }
+
+    async function carregarEstadoInicial(isInitialLoad = false) {
+        const activityId = obterActivityIdAtual();
         try {
             const res = await fetch(comLtik(`/judge/professor/dados?activityId=${encodeURIComponent(activityId)}`));
             const data = await res.json();
@@ -1096,9 +1541,6 @@ int main() {
                 maxSubmissionHistory = data.maxSubmissionHistory;
             }
 
-            window.todosMeusExerciciosCache = data.meusExercicios || [];
-            window.minhasListasCache = data.minhasListas || [];
-
             window.atividadeAtivaConfig = {
                 isEvaluative: !!data.isEvaluative,
                 maxAttempts: data.maxAttempts || 3,
@@ -1107,13 +1549,12 @@ int main() {
                 aiSyntaxHints: !!data.aiSyntaxHints,
                 aiLogicHints: !!data.aiLogicHints,
                 aiLimitHintsEnabled: !!data.aiLimitHintsEnabled,
-                aiMaxHintsPerExercise: data.aiMaxHintsPerExercise || data.defaultAiMaxHints || 5
+                aiMaxHintsPerExercise: data.aiMaxHintsPerExercise || data.defaultAiMaxHints || 5,
+                aiMaxWarmthLevel: normalizarWarmthProf(data.aiMaxWarmthLevel),
+                enableSyntaxGuide: data.enableSyntaxGuide !== false
             };
 
-            renderizarMeusExercicios(data.meusExercicios || []);
-            renderizarBancoExercicios(data.bancoUniversalExercicios || []);
-            renderizarMinhasListas(data.minhasListas || []);
-            renderizarBancoListas(data.bancoUniversalListas || []);
+            invalidarCachesAbasLazy();
 
             if (chkLimiteTentativas) {
                 chkLimiteTentativas.checked = !!data.isEvaluative;
@@ -1131,6 +1572,10 @@ int main() {
                 inputTempoAtividade.value = data.timeLimitMinutes || 60;
             }
 
+            if (chkGuiaEstruturas) {
+                chkGuiaEstruturas.checked = data.enableSyntaxGuide !== false;
+            }
+
             const suporteIaAtivo = !!(data.aiSyntaxHints || data.aiLogicHints);
             if (chkSuporteIA) {
                 chkSuporteIA.checked = suporteIaAtivo;
@@ -1143,6 +1588,7 @@ int main() {
                 if (boxIaMaxHints) boxIaMaxHints.style.display = chkIaLimitHints.checked ? 'flex' : 'none';
             }
             if (inputIaMaxHints) inputIaMaxHints.value = data.aiMaxHintsPerExercise || data.defaultAiMaxHints || 5;
+            if (selectIaMaxWarmth) selectIaMaxWarmth.value = String(normalizarWarmthProf(data.aiMaxWarmthLevel));
 
             if (idListaAtivaVinculada && listaAtivaObjeto) {
                 if (tabGerenciarLink) {
@@ -1171,6 +1617,8 @@ int main() {
                     $(tabArquivosLink).tab('show');
                 }
             }
+
+            await sincronizarAbaArquivosVisivel(!isInitialLoad);
         } catch (err) {
             console.error("Erro ao carregar listas do banco:", err);
         }
@@ -1232,7 +1680,7 @@ int main() {
             btn.onclick = () => abrirVisualizadorAluno(`exerciseId=${btn.dataset.exid}`);
         });
         containerExercicios.querySelectorAll('.btn-editar-ex').forEach(btn => {
-            btn.onclick = () => abrirModalEditarExercicio(btn.dataset.exid);
+            btn.onclick = () => abrirModalEditarExercicio(btn.dataset.exid, btn);
         });
         containerExercicios.querySelectorAll('.btn-excluir-ex').forEach(btn => {
             btn.onclick = () => solicitarExclusaoExercicio(btn.dataset.exid);
@@ -1685,54 +2133,35 @@ int main() {
         });
     }
 
-    function abrirModalVerListaComunidade(listId) {
-        const lista = (window.listasComunidadeCache || []).find(l => String(l._id) === String(listId));
-        if (!lista) return;
+    async function abrirModalVerListaComunidade(listId) {
+        if (!listId) return;
+        const seq = ++reqInspecaoListaSeq;
+        const listaResumo = (window.listasComunidadeCache || []).find(l => String(l._id) === String(listId)) || null;
 
-        document.getElementById('modalVerListaTitulo').innerHTML = `<i class="fas fa-list-alt text-primary mr-2"></i> ${escapeHtml(lista.title)}`;
-        document.getElementById('modalVerListaAutor').innerText = lista.authorName || 'Professor';
-        document.getElementById('modalVerListaQtd').innerText = `${lista.exercises ? lista.exercises.length : 0} exercícios`;
-
+        const tituloModalEl = document.getElementById('modalVerListaTitulo');
+        const autorModalEl = document.getElementById('modalVerListaAutor');
+        const qtdModalEl = document.getElementById('modalVerListaQtd');
         const containerConteudo = document.getElementById('modalVerListaConteudo');
-        containerConteudo.innerHTML = '';
 
-        if (!lista.exercises || lista.exercises.length === 0) {
-            containerConteudo.innerHTML = '<p class="text-muted text-center py-3">Esta lista não possui exercícios cadastrados.</p>';
-        } else {
-            lista.exercises.forEach((ex, idx) => {
-                const exIdSafe = escapeHtml(ex._id);
-                const card = document.createElement('div');
-                card.className = 'card mb-2 border shadow-sm';
-                card.innerHTML = `
-                    <div class="card-header bg-white py-2 font-weight-bold text-dark d-flex justify-content-between align-items-center">
-                        <span><strong>#${idx + 1}</strong> - ${escapeHtml(ex.title)}</span>
-                        <div class="d-flex align-items-center">
-                            <span class="badge badge-light border mr-2">${escapeHtml(ex.timeLimit || 5000)} ms</span>
-                            <button type="button" class="btn btn-xs btn-outline-success font-weight-bold btn-testar-ex-modal shadow-sm" data-exid="${exIdSafe}" title="Testar este exercício">
-                                <i class="fas fa-play mr-1"></i> Testar
-                            </button>
-                        </div>
-                    </div>
-                    <div class="card-body p-2 bg-light">
-                        <p class="mb-0 text-secondary small" style="white-space: pre-line;">${escapeHtml(ex.description || 'Sem enunciado cadastrado.')}</p>
-                    </div>
-                `;
-                containerConteudo.appendChild(card);
-            });
-
-            containerConteudo.querySelectorAll('.btn-testar-ex-modal').forEach(btn => {
-                btn.onclick = () => {
-                    $('#modalVerExerciciosLista').modal('hide');
-                    abrirVisualizadorAluno(`exerciseId=${btn.dataset.exid}`);
-                };
-            });
+        if (tituloModalEl) {
+            tituloModalEl.innerHTML = `<i class="fas fa-list-alt text-primary mr-2"></i> ${escapeHtml(listaResumo ? listaResumo.title : 'Carregando...')}`;
+        }
+        if (autorModalEl) {
+            autorModalEl.innerText = listaResumo ? (listaResumo.authorName || 'Professor') : '...';
+        }
+        if (qtdModalEl) {
+            const qtdPreview = listaResumo && Array.isArray(listaResumo.exercises) ? listaResumo.exercises.length : 0;
+            qtdModalEl.innerText = `${qtdPreview} exercícios`;
+        }
+        if (containerConteudo) {
+            containerConteudo.innerHTML = '<div class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin mr-2"></i>Carregando exercícios da lista...</div>';
         }
 
         const btnTestarModal = document.getElementById('modalBtnTestarListaAberta');
         if (btnTestarModal) {
             btnTestarModal.onclick = () => {
                 $('#modalVerExerciciosLista').modal('hide');
-                abrirVisualizadorAluno(`listId=${lista._id}`);
+                abrirVisualizadorAluno(`listId=${listId}`);
             };
         }
 
@@ -1740,15 +2169,85 @@ int main() {
         if (btnImportarModal) {
             btnImportarModal.onclick = () => {
                 $('#modalVerExerciciosLista').modal('hide');
-                const btnOriginal = containerBancoUniversal.querySelector(`.btn-importar-lista[data-listid="${lista._id}"]`);
+                const btnOriginal = containerBancoUniversal.querySelector(`.btn-importar-lista[data-listid="${listId}"]`);
                 if (btnOriginal) btnOriginal.click();
             };
         }
 
         $('#modalVerExerciciosLista').modal('show');
+
+        try {
+            const res = await fetch(comLtik(`/judge/professor/lista/${encodeURIComponent(listId)}/detalhes`));
+            let data = {};
+            try {
+                data = await res.json();
+            } catch (_) {
+                data = {};
+            }
+            if (seq !== reqInspecaoListaSeq) return;
+
+            if (!res.ok || !data.success || !data.lista) {
+                if (containerConteudo) {
+                    containerConteudo.innerHTML = `<p class="text-danger text-center py-3">${escapeHtml(data.error || 'Erro ao carregar exercícios da lista.')}</p>`;
+                }
+                return;
+            }
+
+            const lista = data.lista;
+            if (tituloModalEl) {
+                tituloModalEl.innerHTML = `<i class="fas fa-list-alt text-primary mr-2"></i> ${escapeHtml(lista.title)}`;
+            }
+            if (autorModalEl) {
+                autorModalEl.innerText = lista.authorName || 'Professor';
+            }
+            if (qtdModalEl) {
+                qtdModalEl.innerText = `${lista.exercises ? lista.exercises.length : 0} exercícios`;
+            }
+
+            if (!containerConteudo) return;
+            containerConteudo.innerHTML = '';
+
+            if (!lista.exercises || lista.exercises.length === 0) {
+                containerConteudo.innerHTML = '<p class="text-muted text-center py-3">Esta lista não possui exercícios cadastrados.</p>';
+            } else {
+                lista.exercises.forEach((ex, idx) => {
+                    const exIdSafe = escapeHtml(ex._id);
+                    const card = document.createElement('div');
+                    card.className = 'card mb-2 border shadow-sm';
+                    card.innerHTML = `
+                        <div class="card-header bg-white py-2 font-weight-bold text-dark d-flex justify-content-between align-items-center">
+                            <span><strong>#${idx + 1}</strong> - ${escapeHtml(ex.title)}</span>
+                            <div class="d-flex align-items-center">
+                                <span class="badge badge-light border mr-2">${escapeHtml(ex.timeLimit || 5000)} ms</span>
+                                <button type="button" class="btn btn-xs btn-outline-success font-weight-bold btn-testar-ex-modal shadow-sm" data-exid="${exIdSafe}" title="Testar este exercício">
+                                    <i class="fas fa-play mr-1"></i> Testar
+                                </button>
+                            </div>
+                        </div>
+                        <div class="card-body p-2 bg-light">
+                            <p class="mb-0 text-secondary small" style="white-space: pre-line;">${escapeHtml(ex.description || 'Sem enunciado cadastrado.')}</p>
+                        </div>
+                    `;
+                    containerConteudo.appendChild(card);
+                });
+
+                containerConteudo.querySelectorAll('.btn-testar-ex-modal').forEach(btn => {
+                    btn.onclick = () => {
+                        $('#modalVerExerciciosLista').modal('hide');
+                        abrirVisualizadorAluno(`exerciseId=${btn.dataset.exid}`);
+                    };
+                });
+            }
+        } catch (err) {
+            if (seq !== reqInspecaoListaSeq) return;
+            if (containerConteudo) {
+                containerConteudo.innerHTML = '<p class="text-danger text-center py-3">Erro de conexão ao carregar exercícios da lista.</p>';
+            }
+        }
     }
 
-    function abrirModalEditarLista(listId) {
+    async function abrirModalEditarLista(listId) {
+        await garantirMinhasListasCarregadas(false);
         const lista = (window.minhasListasCache || []).find(l => String(l._id) === String(listId));
         if (!lista) return;
 
@@ -1757,14 +2256,19 @@ int main() {
         document.getElementById('modal-edit-lista-privada').checked = (lista.isPublic === false);
 
         const containerExs = document.getElementById('modal-edit-lista-exercicios');
-        containerExs.innerHTML = '';
-
         const inputBusca = document.getElementById('modal-edit-lista-busca');
         const contadorEl = document.getElementById('modal-edit-lista-contador');
         if (inputBusca) inputBusca.value = '';
 
         // Preserva e reflete a ordem sequencial dos exercícios salvos na lista
         exerciciosEdicaoOrdem = (lista.exercises || []).map(e => String(e._id || e));
+
+        $('#modalEditarLista').modal('show');
+        if (!meusExerciciosCarregados) {
+            containerExs.innerHTML = '<div class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin mr-2"></i>Carregando exercícios...</div>';
+            await garantirMeusExerciciosCarregados(false);
+        }
+        containerExs.innerHTML = '';
 
         const todosExs = [...(window.todosMeusExerciciosCache || [])].sort((a, b) =>
             (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' })
@@ -1959,21 +2463,50 @@ int main() {
         }
     }
 
-    function abrirModalEditarExercicio(exerciseId) {
-        const ex = (window.todosMeusExerciciosCache || []).find(e => String(e._id) === String(exerciseId));
-        if (!ex) return;
+    async function abrirModalEditarExercicio(exerciseId, btnTrigger = null) {
+        if (!exerciseId) return;
+        if (!(await verificarConcorrenciaBackgroundAntesDeAbrirModal())) return;
+        const iconeOriginal = btnTrigger ? btnTrigger.innerHTML : null;
+        if (btnTrigger) {
+            btnTrigger.disabled = true;
+            btnTrigger.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+        }
+
+        let ex = null;
+        try {
+            const res = await fetch(comLtik(`/judge/professor/exercicios/${encodeURIComponent(exerciseId)}?mode=edit`));
+            let data = {};
+            try {
+                data = await res.json();
+            } catch (_) {
+                data = {};
+            }
+            if (!res.ok || !data.success || !data.exercicio) {
+                mostrarToast(data.error || 'Não foi possível carregar o exercício para edição.', 'danger');
+                return;
+            }
+            ex = data.exercicio;
+        } catch (err) {
+            mostrarToast('Erro de conexão ao carregar exercício do banco de dados.', 'danger');
+            return;
+        } finally {
+            if (btnTrigger) {
+                btnTrigger.disabled = false;
+                btnTrigger.innerHTML = iconeOriginal || '<i class="fas fa-pencil-alt"></i>';
+            }
+        }
 
         limparModalNovoExercicio();
 
         document.getElementById('modalExercicioTituloCabecalho').textContent = 'Editar Exercício';
         document.getElementById('modal-exercicio-id').value = ex._id;
-        document.getElementById('modal-titulo').value = ex.title;
+        document.getElementById('modal-titulo').value = ex.title || '';
         if (inputModalPasta) {
             inputModalPasta.value = normalizarNomePastaCliente(ex.folder);
             atualizarDropdownPastasModal();
             validarVisualPastaModal();
         }
-        document.getElementById('modal-desc').value = ex.description;
+        document.getElementById('modal-desc').value = ex.description || '';
         document.getElementById('modal-exercicio-privado').checked = (ex.isPublic === false);
 
         if (ex.timeLimit && Number(ex.timeLimit) !== 5000) {
@@ -2029,6 +2562,7 @@ int main() {
     }
 
     async function solicitarExclusaoExercicio(exerciseId) {
+        await garantirMinhasListasCarregadas(false);
         const ex = (window.todosMeusExerciciosCache || []).find(e => String(e._id) === String(exerciseId));
         const tituloEx = ex ? ex.title : 'este exercício';
 
@@ -2094,6 +2628,12 @@ int main() {
                 modalAtivInputTempo.value = cfg.timeLimitMinutes || 60;
             }
 
+            if (modalAtivChkGuiaEstruturas) {
+                modalAtivChkGuiaEstruturas.checked = cfg.enableSyntaxGuide !== false;
+            }
+
+            recolherExplicacoesRegras(document.getElementById('modalEditarAtividade'));
+
             const suporteAtivoModal = !!(cfg.aiSyntaxHints || cfg.aiLogicHints);
             if (modalAtivChkSuporteIA) {
                 modalAtivChkSuporteIA.checked = suporteAtivoModal;
@@ -2106,6 +2646,7 @@ int main() {
                 if (modalAtivBoxIaMaxHints) modalAtivBoxIaMaxHints.style.display = modalAtivChkIaLimitHints.checked ? 'flex' : 'none';
             }
             if (modalAtivInputIaMaxHints) modalAtivInputIaMaxHints.value = cfg.aiMaxHintsPerExercise || 5;
+            if (modalAtivSelectIaMaxWarmth) modalAtivSelectIaMaxWarmth.value = String(normalizarWarmthProf(cfg.aiMaxWarmthLevel));
 
             $('#modalEditarAtividade').modal('show');
         };
@@ -2124,6 +2665,7 @@ int main() {
             const aiLogicModal = suporteAtivo && !!(modalAtivChkIaLogic && modalAtivChkIaLogic.checked);
             const aiLimitHintsModal = (aiSyntaxModal || aiLogicModal) && !!(modalAtivChkIaLimitHints && modalAtivChkIaLimitHints.checked);
             const aiMaxHintsModal = parseInt(modalAtivInputIaMaxHints?.value, 10) || 5;
+            const aiMaxWarmthModal = normalizarWarmthProf(modalAtivSelectIaMaxWarmth?.value);
 
             if ((isEvaluativeModal && maxAttemptsModal > 200) || (aiLimitHintsModal && aiMaxHintsModal > 200)) {
                 mostrarToast("O teto máximo quando o limite de tentativas está ativo é 200.", "danger");
@@ -2146,7 +2688,9 @@ int main() {
                         aiSyntaxHints: aiSyntaxModal,
                         aiLogicHints: aiLogicModal,
                         aiLimitHintsEnabled: aiLimitHintsModal,
-                        aiMaxHintsPerExercise: Math.max(aiMaxHintsModal, 1)
+                        aiMaxHintsPerExercise: Math.max(aiMaxHintsModal, 1),
+                        aiMaxWarmthLevel: aiMaxWarmthModal,
+                        enableSyntaxGuide: !!(modalAtivChkGuiaEstruturas && modalAtivChkGuiaEstruturas.checked)
                     })
                 });
 
@@ -2511,9 +3055,7 @@ int main() {
         const div = document.createElement('div');
         div.className = 'teste-item border rounded p-3 mb-2 bg-light position-relative';
         const uniqueId = 'chk-visivel-' + Date.now() + '-' + Math.floor(Math.random() * 100000);
-        const badgeIaHTML = isAiGenerated
-            ? '<span class="badge badge-light border text-muted font-weight-normal">Gerado por IA</span>'
-            : '';
+        const badgeIaHTML = '';
         div.innerHTML = `
             <button type="button" class="close position-absolute btn-remover-teste" 
                     style="top: 4px; right: 10px; z-index: 10; width: 26px; height: 26px; line-height: 26px; text-align: center; outline: none; cursor: pointer;" 
@@ -2615,120 +3157,377 @@ int main() {
         };
     }
 
-    if (modalBtnSalvarEx) {
-        modalBtnSalvarEx.onclick = async () => {
-            const editId = document.getElementById('modal-exercicio-id')?.value;
-            const title = document.getElementById('modal-titulo')?.value.trim();
-            const folder = normalizarNomePastaCliente(inputModalPasta?.value);
-            const description = document.getElementById('modal-desc')?.value.trim();
-            const isPrivate = document.getElementById('modal-exercicio-privado')?.checked || false;
-            const chkDefinirTempoEl = document.getElementById('chk-definir-tempo-limite');
-            const exerciseMode = obterModoExercicioModalAtual();
+    function atualizarBannerBackground() {
+        if (!bannerGeracaoBackground || !textoBannerGeracaoBackground) return;
+        if (!backgroundJobState) {
+            bannerGeracaoBackground.style.display = 'none';
+            return;
+        }
+        const tit = backgroundJobState.title || 'Exercício';
+        const gerados = backgroundJobState.geradosNestaExecucao || 0;
+        const alvo = backgroundJobState.totalAlvo || 0;
+        textoBannerGeracaoBackground.textContent = `Gerando casos em segundo plano: "${tit}" (${gerados}/${alvo})...`;
+        bannerGeracaoBackground.style.display = 'flex';
+    }
 
-            let timeLimit = 5000;
-            if (chkDefinirTempoEl && chkDefinirTempoEl.checked) {
-                const val = parseInt(document.getElementById('modal-tempo-limite')?.value, 10);
-                if (isNaN(val) || val < 100) {
-                    mostrarToast("Informe um tempo limite válido (mínimo de 100 ms).", "warning");
-                    return;
-                }
-                if (val > maxExecutionTimeLimitMs) {
-                    mostrarToast(formatarTextoTempoMaximo(maxExecutionTimeLimitMs), "danger");
-                    return;
-                }
-                timeLimit = val;
+    function interromperGeracaoBackgroundSemSalvar() {
+        if (!backgroundJobState) return;
+        const ctl = backgroundJobState.controller;
+        backgroundJobState = null;
+        atualizarBannerBackground();
+        if (ctl) {
+            try {
+                ctl.abort('CANCELLED');
+            } catch { }
+        }
+        cancelarGeracaoTestesIA(true);
+        mostrarToast("Geração em segundo plano interrompida. Os dados pendentes foram descartados.", "info");
+    }
+
+    if (btnCancelarGeracaoBackground) {
+        btnCancelarGeracaoBackground.onclick = () => {
+            interromperGeracaoBackgroundSemSalvar();
+        };
+    }
+
+    async function verificarConcorrenciaBackgroundAntesDeAbrirModal() {
+        if (!backgroundJobState) return true;
+        const confirmou = await confirmarAcao({
+            titulo: 'Geração em Segundo Plano Ativa',
+            mensagem: `Já existe um exercício ("${backgroundJobState.title}") gerando casos de teste em segundo plano. Deseja interromper esse processo?`,
+            textoConfirmar: 'Sim, Interromper',
+            corConfirmar: 'btn-warning text-dark',
+            icone: 'fa-exclamation-triangle text-warning'
+        });
+        if (!confirmou) return false;
+        interromperGeracaoBackgroundSemSalvar();
+        return true;
+    }
+
+    function formularioExercicioTemAlteracoes() {
+        if (gerandoTestesIaEmAndamento && !execucaoAtualEmBackground) return true;
+        const titulo = document.getElementById('modal-titulo')?.value.trim() || '';
+        const desc = document.getElementById('modal-desc')?.value.trim() || '';
+        if (titulo || desc) return true;
+
+        const modoAtual = obterModoExercicioModalAtual();
+        if (modoAtual === 'main_custom' && (document.getElementById('modal-template-code')?.value || '').trim()) {
+            return true;
+        }
+        if (modoAtual === 'function' && (document.getElementById('modal-function-template')?.value || '').trim()) {
+            return true;
+        }
+
+        const itens = document.querySelectorAll('#modal-container-testes .teste-item');
+        for (const item of itens) {
+            const inp = item.querySelector('.input-val')?.value.trim() || '';
+            const out = item.querySelector('.output-val')?.value.trim() || '';
+            if (inp || out) return true;
+        }
+        return false;
+    }
+
+    function coletarEValidarFormularioExercicio({ exigirTestes = true } = {}) {
+        const editId = document.getElementById('modal-exercicio-id')?.value || '';
+        const title = document.getElementById('modal-titulo')?.value.trim() || '';
+        const folder = normalizarNomePastaCliente(inputModalPasta?.value);
+        const description = document.getElementById('modal-desc')?.value.trim() || '';
+        const isPrivate = document.getElementById('modal-exercicio-privado')?.checked || false;
+        const chkDefinirTempoEl = document.getElementById('chk-definir-tempo-limite');
+        const exerciseMode = obterModoExercicioModalAtual();
+
+        let timeLimit = 5000;
+        if (chkDefinirTempoEl && chkDefinirTempoEl.checked) {
+            const val = parseInt(document.getElementById('modal-tempo-limite')?.value, 10);
+            if (isNaN(val) || val < 100) {
+                mostrarToast("Informe um tempo limite válido (mínimo de 100 ms).", "warning");
+                return null;
             }
-
-            if (!title || !description) {
-                mostrarToast("Preencha o título e a descrição do exercício.", "warning");
-                return;
+            if (val > maxExecutionTimeLimitMs) {
+                mostrarToast(formatarTextoTempoMaximo(maxExecutionTimeLimitMs), "danger");
+                return null;
             }
+            timeLimit = val;
+        }
 
-            let templateCode = null;
-            let functionSignature = null;
-            let floatPrecision = 2;
+        if (!title || !description) {
+            mostrarToast("Preencha o título e a descrição do exercício.", "warning");
+            return null;
+        }
 
-            if (exerciseMode === 'main_custom') {
-                const rawTemplate = document.getElementById('modal-template-code')?.value || '';
-                if (!rawTemplate.trim()) {
-                    mostrarToast("Preencha o código-base (template) para o modo Main Personalizada.", "warning");
-                    document.getElementById('modal-template-code')?.focus();
-                    return;
+        let templateCode = null;
+        let functionSignature = null;
+        let floatPrecision = 2;
+
+        if (exerciseMode === 'main_custom') {
+            const rawTemplate = document.getElementById('modal-template-code')?.value || '';
+            if (!rawTemplate.trim()) {
+                mostrarToast("Preencha o código-base (template) para o modo Main Personalizada.", "warning");
+                document.getElementById('modal-template-code')?.focus();
+                return null;
+            }
+            const linhasTemplate = rawTemplate.replace(/\r\n/g, '\n').split('\n');
+            const linhasComHash = linhasTemplate.filter(l => /^\s*###/.test(l));
+            const temPrintOficial = linhasComHash.some(l => /\bprintf\s*\(/.test(l));
+            if (!temPrintOficial) {
+                mostrarToast("No modo Main Personalizada, é obrigatório incluir pelo menos uma linha iniciada com ### contendo printf.", "warning");
+                document.getElementById('modal-template-code')?.focus();
+                return null;
+            }
+            const hashSemPrintf = linhasComHash.find(l => !/\bprintf\s*\(/.test(l));
+            if (hashSemPrintf) {
+                mostrarToast(`O marcador ### é exclusivo para comandos printf de avaliação. A linha "${hashSemPrintf.trim()}" não possui printf. Use *** para travar outras linhas.`, "warning");
+                document.getElementById('modal-template-code')?.focus();
+                return null;
+            }
+            templateCode = rawTemplate;
+        } else if (exerciseMode === 'function') {
+            const rawFuncTpl = document.getElementById('modal-function-template')?.value || '';
+            const parsedSig = obterAssinaturaExtraidaModoFuncao();
+            if (!parsedSig || !parsedSig.valido) {
+                if (parsedSig && parsedSig.isVoid) {
+                    mostrarToast("No Modo Função, a função deve possuir um tipo de retorno (ex: int, float, double, char). Para funções void, utilize o Modo Main Personalizada.", "warning");
+                } else {
+                    mostrarToast("Não foi possível identificar o cabeçalho da função no código-base (ex: int somar(int a, int b)).", "warning");
                 }
-                const linhasTemplate = rawTemplate.replace(/\r\n/g, '\n').split('\n');
-                const linhasComHash = linhasTemplate.filter(l => /^\s*###/.test(l));
-                const temPrintOficial = linhasComHash.some(l => /\bprintf\s*\(/.test(l));
-                if (!temPrintOficial) {
-                    mostrarToast("No modo Main Personalizada, é obrigatório incluir pelo menos uma linha iniciada com ### contendo printf.", "warning");
-                    document.getElementById('modal-template-code')?.focus();
-                    return;
-                }
-                const hashSemPrintf = linhasComHash.find(l => !/\bprintf\s*\(/.test(l));
-                if (hashSemPrintf) {
-                    mostrarToast(`O marcador ### é exclusivo para comandos printf de avaliação. A linha "${hashSemPrintf.trim()}" não possui printf. Use *** para travar outras linhas.`, "warning");
-                    document.getElementById('modal-template-code')?.focus();
-                    return;
-                }
-                templateCode = rawTemplate;
-            } else if (exerciseMode === 'function') {
-                const rawFuncTpl = document.getElementById('modal-function-template')?.value || '';
-                const parsedSig = obterAssinaturaExtraidaModoFuncao();
-                if (!parsedSig || !parsedSig.valido) {
-                    if (parsedSig && parsedSig.isVoid) {
-                        mostrarToast("No Modo Função, a função deve possuir um tipo de retorno (ex: int, float, double, char). Para funções void, utilize o Modo Main Personalizada.", "warning");
-                    } else {
-                        mostrarToast("Não foi possível identificar o cabeçalho da função no código-base (ex: int somar(int a, int b)).", "warning");
-                    }
-                    document.getElementById('modal-function-template')?.focus();
-                    return;
-                }
-                if (parsedSig.params.length === 0) {
-                    mostrarToast("No Modo Função, declare pelo menos um parâmetro entre os parênteses da função (ex: int calcular(int n)).", "warning");
-                    document.getElementById('modal-function-template')?.focus();
-                    return;
-                }
-                templateCode = rawFuncTpl.trim()
-                    ? rawFuncTpl
-                    : `***${parsedSig.cleanSignature} {\n    int resultado = 0;\n    // Espaco livre para o aluno programar\n    \n***    return resultado;\n***}`;
-                functionSignature = parsedSig.cleanSignature;
-                const precVal = parseInt(document.getElementById('modal-float-precision')?.value, 10);
-                if (!isNaN(precVal) && precVal >= 0 && precVal <= 10) {
-                    floatPrecision = precVal;
+                document.getElementById('modal-function-template')?.focus();
+                return null;
+            }
+            if (parsedSig.params.length === 0) {
+                mostrarToast("No Modo Função, declare pelo menos um parâmetro entre os parênteses da função (ex: int calcular(int n)).", "warning");
+                document.getElementById('modal-function-template')?.focus();
+                return null;
+            }
+            templateCode = rawFuncTpl.trim()
+                ? rawFuncTpl
+                : `***${parsedSig.cleanSignature} {\n    int resultado = 0;\n    // Espaco livre para o aluno programar\n    \n***    return resultado;\n***}`;
+            functionSignature = parsedSig.cleanSignature;
+            const precVal = parseInt(document.getElementById('modal-float-precision')?.value, 10);
+            if (!isNaN(precVal) && precVal >= 0 && precVal <= 10) {
+                floatPrecision = precVal;
+            }
+        }
+
+        const tests = [];
+        let countVisiveis = 0;
+        document.querySelectorAll('#modal-container-testes .teste-item').forEach(item => {
+            let input = item.querySelector('.input-val')?.value || '';
+            if (exerciseMode === 'function') {
+                const paramInputs = item.querySelectorAll('.input-param-var');
+                if (paramInputs.length > 0) {
+                    input = Array.from(paramInputs).map(inp => inp.value.trim()).join('\n');
+                    const txtIn = item.querySelector('.input-val');
+                    if (txtIn) txtIn.value = input;
                 }
             }
+            const output = item.querySelector('.output-val')?.value || '';
+            const isVisible = item.querySelector('.chk-teste-visivel')?.checked || false;
+            if (isVisible) countVisiveis++;
+            tests.push({ input, output, isVisible });
+        });
 
-            const tests = [];
-            let countVisiveis = 0;
-            document.querySelectorAll('#modal-container-testes .teste-item').forEach(item => {
-                let input = item.querySelector('.input-val')?.value || '';
-                if (exerciseMode === 'function') {
-                    const paramInputs = item.querySelectorAll('.input-param-var');
-                    if (paramInputs.length > 0) {
-                        input = Array.from(paramInputs).map(inp => inp.value.trim()).join('\n');
-                        const txtIn = item.querySelector('.input-val');
-                        if (txtIn) txtIn.value = input;
-                    }
-                }
-                const output = item.querySelector('.output-val')?.value || '';
-                const isVisible = item.querySelector('.chk-teste-visivel')?.checked || false;
-                if (isVisible) countVisiveis++;
-                tests.push({ input, output, isVisible });
-            });
-
+        if (exigirTestes) {
             if (tests.length === 0) {
                 mostrarToast("Adicione pelo menos um caso de teste para o exercício.", "warning");
-                return;
+                return null;
             }
-
             if (countVisiveis === 0) {
                 mostrarToast("Pelo menos 1 caso de teste deve ser marcado como visível para o aluno.", "warning");
-                return;
+                return null;
             }
-
             if (countVisiveis > 3) {
                 mostrarToast("No máximo 3 casos de teste podem ser marcados como visíveis.", "warning");
-                return;
+                return null;
             }
+        }
+
+        return {
+            editId,
+            title,
+            folder,
+            description,
+            isPrivate,
+            timeLimit,
+            exerciseMode,
+            templateCode,
+            functionSignature,
+            floatPrecision,
+            tests
+        };
+    }
+
+    function reabrirModalComEstadoBackground(snapshot) {
+        if (!snapshot) return;
+        limparModalNovoExercicio();
+
+        document.getElementById('modalExercicioTituloCabecalho').textContent = snapshot.editId
+            ? 'Editar Exercício'
+            : 'Cadastrar Novo Exercício';
+        document.getElementById('modal-exercicio-id').value = snapshot.editId || '';
+        document.getElementById('modal-titulo').value = snapshot.title || '';
+        if (inputModalPasta) {
+            inputModalPasta.value = normalizarNomePastaCliente(snapshot.folder);
+            atualizarDropdownPastasModal();
+            validarVisualPastaModal();
+        }
+        document.getElementById('modal-desc').value = snapshot.description || '';
+        document.getElementById('modal-exercicio-privado').checked = !!snapshot.isPrivate;
+
+        if (snapshot.timeLimit && Number(snapshot.timeLimit) !== 5000) {
+            document.getElementById('chk-definir-tempo-limite').checked = true;
+            document.getElementById('box-campo-tempo-limite').style.display = 'block';
+            document.getElementById('modal-tempo-limite').value = snapshot.timeLimit;
+        } else {
+            document.getElementById('chk-definir-tempo-limite').checked = false;
+            document.getElementById('box-campo-tempo-limite').style.display = 'none';
+            document.getElementById('modal-tempo-limite').value = '5000';
+        }
+
+        const modoEx = normalizarModoExercicio(snapshot.exerciseMode);
+        if (modoEx === 'function') {
+            definirValorTemplateMain('');
+            definirValorTemplateFuncao(snapshot.templateCode || '');
+        } else {
+            definirValorTemplateMain(snapshot.templateCode || '');
+            definirValorTemplateFuncao('');
+        }
+        const inputFuncSig = document.getElementById('modal-function-signature');
+        const inputFloatPrec = document.getElementById('modal-float-precision');
+        if (inputFuncSig) inputFuncSig.value = snapshot.functionSignature || '';
+        if (inputFloatPrec) inputFloatPrec.value = (typeof snapshot.floatPrecision === 'number') ? snapshot.floatPrecision : 2;
+        alternarModoExercicioModal(modoEx);
+
+        const containerTestes = document.getElementById('modal-container-testes');
+        containerTestes.innerHTML = '';
+        if (Array.isArray(snapshot.tests) && snapshot.tests.length > 0) {
+            const hasAnyVisible = snapshot.tests.some(t => t.isVisible === true);
+            snapshot.tests.forEach((t, i) => {
+                const isVisivel = hasAnyVisible ? (t.isVisible === true) : (i === 0);
+                containerTestes.appendChild(criarItemTesteHTML(i + 1, t.input || '', t.output || '', isVisivel));
+            });
+        } else {
+            containerTestes.appendChild(criarItemTesteHTML(1, '', '', true));
+        }
+        atualizarContadorTestesVisiveis();
+        atualizarTodosItensTesteModo();
+        $('#modalNovoExercicio').modal('show');
+    }
+
+    async function salvarExercicioEmSegundoPlano(estadoBg) {
+        if (!estadoBg || isSavingBackground) return;
+        isSavingBackground = true;
+        try {
+            const testesFinais = (Array.isArray(estadoBg.tests) ? estadoBg.tests : []).map(t => ({
+                input: String(t.input ?? ''),
+                output: String(t.output ?? ''),
+                isVisible: !!t.isVisible
+            }));
+            if (testesFinais.length === 0) {
+                throw new Error('Nenhum caso de teste foi gerado para salvar.');
+            }
+            let visCount = 0;
+            testesFinais.forEach((t, idx) => {
+                if (t.isVisible) {
+                    visCount++;
+                    if (visCount > 3) t.isVisible = false;
+                }
+                if (idx === testesFinais.length - 1 && visCount === 0) {
+                    testesFinais[0].isVisible = true;
+                }
+            });
+
+            const url = estadoBg.editId ? `/judge/exercicio/${estadoBg.editId}` : '/judge/exercicio';
+            const method = estadoBg.editId ? 'PUT' : 'POST';
+
+            const res = await fetch(comLtik(url), {
+                method,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    title: estadoBg.title,
+                    folder: estadoBg.folder,
+                    description: estadoBg.description,
+                    tests: testesFinais,
+                    isPrivate: estadoBg.isPrivate,
+                    timeLimit: estadoBg.timeLimit,
+                    exerciseMode: estadoBg.exerciseMode,
+                    templateCode: estadoBg.templateCode,
+                    functionSignature: estadoBg.functionSignature,
+                    floatPrecision: estadoBg.floatPrecision
+                })
+            });
+            let data = {};
+            try {
+                data = await res.json();
+            } catch (_) {
+                data = { error: await res.text() };
+            }
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'Erro ao salvar exercício gerado em segundo plano.');
+            }
+
+            backgroundJobState = null;
+            atualizarBannerBackground();
+            await carregarEstadoInicial(false);
+            mostrarToast(`Exercício "${data.exercicio?.title || estadoBg.title}" salvo com sucesso (${testesFinais.length} casos de teste).`, "success");
+        } catch (err) {
+            const snapshotFalha = { ...estadoBg };
+            backgroundJobState = null;
+            atualizarBannerBackground();
+            reabrirModalComEstadoBackground(snapshotFalha);
+            mostrarToast(err?.message || "Erro ao salvar exercício em segundo plano. Revise os dados no formulário.", "danger");
+        } finally {
+            isSavingBackground = false;
+        }
+    }
+
+    if (modalBtnSalvarAoTerminar) {
+        modalBtnSalvarAoTerminar.onclick = () => {
+            if (!gerandoTestesIaEmAndamento || execucaoAtualEmBackground) return;
+            const dadosForm = coletarEValidarFormularioExercicio({ exigirTestes: false });
+            if (!dadosForm) return;
+
+            backgroundJobState = {
+                ...dadosForm,
+                tests: (dadosForm.tests || []).filter(t => t.input.trim() !== '' || t.output.trim() !== ''),
+                totalAlvo: totalAlvoExecucaoAtual,
+                geradosNestaExecucao: geradosExecucaoAtual,
+                autoSaveOnFinish: true,
+                controller: controllerGeracaoTestesIA
+            };
+            execucaoAtualEmBackground = true;
+            minimizandoParaBackground = true;
+            atualizarBannerBackground();
+            $('#modalNovoExercicio').modal('hide');
+            mostrarToast(`Geração de "${dadosForm.title}" movida para segundo plano. O exercício será salvo automaticamente ao concluir.`, "info");
+        };
+    }
+
+    if (modalBtnCancelarEx) {
+        modalBtnCancelarEx.onclick = async () => {
+            if (formularioExercicioTemAlteracoes()) {
+                const confirmou = await confirmarAcao({
+                    titulo: 'Descartar Alterações',
+                    mensagem: 'Deseja cancelar e descartar as alterações preenchidas neste formulário?',
+                    textoConfirmar: 'Descartar',
+                    corConfirmar: 'btn-secondary',
+                    icone: 'fa-exclamation-triangle text-warning'
+                });
+                if (!confirmou) return;
+            }
+            if (gerandoTestesIaEmAndamento && !execucaoAtualEmBackground) {
+                avisoCancelamentoTestesExibido = true;
+                cancelarGeracaoTestesIA(true);
+            }
+            $('#modalNovoExercicio').modal('hide');
+            limparModalNovoExercicio();
+        };
+    }
+
+    if (modalBtnSalvarEx) {
+        modalBtnSalvarEx.onclick = async () => {
+            const dadosForm = coletarEValidarFormularioExercicio({ exigirTestes: true });
+            if (!dadosForm) return;
+            const { editId, title, folder, description, tests, isPrivate, timeLimit, exerciseMode, templateCode, functionSignature, floatPrecision } = dadosForm;
 
             modalBtnSalvarEx.disabled = true;
             modalBtnSalvarEx.innerText = "Salvando...";
@@ -2798,6 +3597,16 @@ int main() {
     });
 
     $('#modalNovoExercicio').on('hidden.bs.modal', () => {
+        if (minimizandoParaBackground) {
+            minimizandoParaBackground = false;
+            limparModalNovoExercicio();
+            return;
+        }
+        if (gerandoTestesIaEmAndamento && !execucaoAtualEmBackground) {
+            avisoCancelamentoTestesExibido = true;
+            cancelarGeracaoTestesIA(true);
+            restaurarBotaoGerarTestesIA();
+        }
         limparModalNovoExercicio();
     });
 
@@ -2895,6 +3704,16 @@ int main() {
         }
     }
 
+    function obterQuantidadeCasosTesteConfigurada() {
+        const qtd = parseInt(inputQtdTestesIA?.value, 10);
+        if (isNaN(qtd) || qtd < 1 || qtd > 500) {
+            mostrarToast("Informe uma quantidade válida de casos de teste (entre 1 e 500).", "warning");
+            inputQtdTestesIA?.focus();
+            return null;
+        }
+        return qtd;
+    }
+
     function gerarPromptTestesIA() {
         const titulo = document.getElementById('modal-titulo')?.value.trim();
         const desc = document.getElementById('modal-desc')?.value.trim();
@@ -2911,6 +3730,9 @@ int main() {
             document.getElementById('modal-desc')?.focus();
             return null;
         }
+
+        const qtdSolicitada = obterQuantidadeCasosTesteConfigurada();
+        if (!qtdSolicitada) return null;
 
         let contextoModoPrompt = '';
         if (modoAtual === 'main_custom') {
@@ -3016,7 +3838,7 @@ Modo do Exercício: MAIN PADRÃO (Livre / Tradicional)
         }
 
         const texto = `Você é um assistente especialista em criação de casos de teste para programação competitiva e juízes online (CodeCheck).
-Gere exatamente 50 casos de teste rigorosos (cobrindo entradas normais, casos extremos/edge cases, limites e valores inesperados) exclusivamente para o seguinte exercício de programação em linguagem C:
+Gere exatamente ${qtdSolicitada} ${qtdSolicitada === 1 ? 'caso de teste rigoroso' : 'casos de teste rigorosos'} (cobrindo entradas normais, casos extremos/edge cases, limites e valores inesperados) exclusivamente para o seguinte exercício de programação em linguagem C:
 
 Título do Exercício:
 ${titulo}
@@ -3039,7 +3861,8 @@ IMPORTANTE:
 
         return {
             texto,
-            qtdTestesBase: testesBase.length
+            qtdTestesBase: testesBase.length,
+            qtdSolicitada
         };
     }
 
@@ -3289,8 +4112,8 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
             const resultadoPrompt = gerarPromptTestesIA();
             if (resultadoPrompt) {
                 const msg = resultadoPrompt.qtdTestesBase > 0
-                    ? `Prompt copiado com título, descrição e ${resultadoPrompt.qtdTestesBase} ${resultadoPrompt.qtdTestesBase === 1 ? 'caso de teste' : 'casos de teste'} como base!`
-                    : "Prompt copiado com o título e a descrição do exercício!";
+                    ? `Prompt para ${resultadoPrompt.qtdSolicitada} casos de teste copiado com ${resultadoPrompt.qtdTestesBase} ${resultadoPrompt.qtdTestesBase === 1 ? 'caso base' : 'casos base'}!`
+                    : `Prompt para ${resultadoPrompt.qtdSolicitada} casos de teste copiado com o título e a descrição!`;
                 copiarParaAreaTransferencia(resultadoPrompt.texto, msg);
             }
         };
@@ -3302,13 +4125,35 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
         };
     }
 
+    let gerandoTestesIaEmAndamento = false;
+    let controllerGeracaoTestesIA = null;
     let jobGerarTestesIaAtivo = null;
-    let timerPollingTestesIA = null;
+    let avisoCancelamentoTestesExibido = false;
 
-    function encerrarMonitoramentoTestesIA(notificarServidor = false) {
-        if (timerPollingTestesIA) {
-            clearInterval(timerPollingTestesIA);
-            timerPollingTestesIA = null;
+    function restaurarBotaoGerarTestesIA() {
+        if (btnCancelarGerarTestesIA) {
+            btnCancelarGerarTestesIA.style.display = 'none';
+            btnCancelarGerarTestesIA.disabled = false;
+        }
+        if (modalBtnSalvarAoTerminar) {
+            modalBtnSalvarAoTerminar.style.display = 'none';
+            modalBtnSalvarAoTerminar.disabled = false;
+        }
+        if (btnGerarTestesIA) {
+            btnGerarTestesIA.style.display = 'inline-block';
+            btnGerarTestesIA.disabled = false;
+            btnGerarTestesIA.textContent = 'Gerar Casos de Teste com IA';
+        }
+        if (inputQtdTestesIA) {
+            inputQtdTestesIA.disabled = false;
+        }
+    }
+
+    function cancelarGeracaoTestesIA(notificarServidor = true) {
+        if (controllerGeracaoTestesIA) {
+            try {
+                controllerGeracaoTestesIA.abort('CANCELLED');
+            } catch { }
         }
         const jobParaCancelar = jobGerarTestesIaAtivo;
         jobGerarTestesIaAtivo = null;
@@ -3318,33 +4163,181 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                 method: 'POST'
             }).catch(() => { });
         }
-
-        if (btnCancelarGerarTestesIA) {
-            btnCancelarGerarTestesIA.style.display = 'none';
-            btnCancelarGerarTestesIA.disabled = false;
-        }
-        if (btnGerarTestesIA) {
-            btnGerarTestesIA.disabled = false;
-            btnGerarTestesIA.textContent = 'Gerar Casos de Teste com IA';
-        }
     }
 
     if (btnCancelarGerarTestesIA) {
         btnCancelarGerarTestesIA.onclick = () => {
-            encerrarMonitoramentoTestesIA(true);
-            mostrarToast("Geração de casos de teste cancelada.", "info");
-            atualizarStatusCotaIA();
+            btnCancelarGerarTestesIA.disabled = true;
+            avisoCancelamentoTestesExibido = true;
+            cancelarGeracaoTestesIA(true);
+            mostrarToast("Geração de casos de teste cancelada. Os casos já gerados foram mantidos.", "info");
         };
     }
 
-    $('#modalExercicio').on('hidden.bs.modal', () => {
-        if (jobGerarTestesIaAtivo) {
-            encerrarMonitoramentoTestesIA(true);
+    function aguardarComAbort(ms, signal) {
+        return new Promise((resolve, reject) => {
+            if (signal && signal.aborted) {
+                const err = new Error('Operação cancelada.');
+                err.cancelled = true;
+                reject(err);
+                return;
+            }
+            const timer = setTimeout(() => {
+                if (signal) signal.removeEventListener('abort', onAbort);
+                resolve();
+            }, ms);
+            const onAbort = () => {
+                clearTimeout(timer);
+                const err = new Error('Operação cancelada.');
+                err.cancelled = true;
+                reject(err);
+            };
+            if (signal) {
+                signal.addEventListener('abort', onAbort, { once: true });
+            }
+        });
+    }
+
+    async function executarRequisicaoLoteIA(payloadLote, signal, atualizarRotuloFila) {
+        const res = await fetch(comLtik('/judge/professor/gerar-testes-ia'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payloadLote),
+            signal
+        });
+
+        let data = {};
+        try {
+            data = await res.json();
+        } catch (_) {
+            data = { error: await res.text().catch(() => '') };
         }
-    });
+
+        if (data.quota) {
+            aplicarBadgeStatusIA(data.quota);
+        }
+
+        if (!res.ok || !data.success) {
+            throw new Error(data.error || "Não foi possível gerar casos de teste com IA.");
+        }
+
+        if (Array.isArray(data.testes)) {
+            return data.testes;
+        }
+
+        if (!data.jobId) {
+            throw new Error("Resposta inesperada da fila de IA.");
+        }
+
+        const jobAtual = data.jobId;
+        jobGerarTestesIaAtivo = jobAtual;
+        if (typeof atualizarRotuloFila === 'function') {
+            atualizarRotuloFila(data.status, data.position);
+        }
+
+        const inicioLoteMs = Date.now();
+        const MAX_ESPERA_LOTE_MS = 310000;
+        let errosRedeSeguidos = 0;
+
+        while (!signal.aborted) {
+            await aguardarComAbort(1200, signal);
+
+            if (Date.now() - inicioLoteMs > MAX_ESPERA_LOTE_MS) {
+                throw new Error("Tempo limite excedido aguardando a IA local (Ollama).");
+            }
+
+            let stRes;
+            let stData = {};
+            try {
+                const statusController = new AbortController();
+                const statusTimeout = setTimeout(() => statusController.abort(), 15000);
+                const onOuterAbort = () => statusController.abort();
+                signal.addEventListener('abort', onOuterAbort, { once: true });
+                try {
+                    stRes = await fetch(comLtik(`/api/ai-job/status/${encodeURIComponent(jobAtual)}`), {
+                        signal: statusController.signal
+                    });
+                    stData = await stRes.json();
+                } finally {
+                    clearTimeout(statusTimeout);
+                    signal.removeEventListener('abort', onOuterAbort);
+                }
+                errosRedeSeguidos = 0;
+            } catch (netErr) {
+                if (signal.aborted) {
+                    const cancelErr = new Error('Operação cancelada.');
+                    cancelErr.cancelled = true;
+                    throw cancelErr;
+                }
+                errosRedeSeguidos++;
+                if (errosRedeSeguidos >= 5) {
+                    throw new Error("Falha de conexão ao consultar o progresso da IA.");
+                }
+                continue;
+            }
+
+            if (stData.quota) {
+                aplicarBadgeStatusIA(stData.quota);
+            }
+
+            if (stRes.ok && stData.status === 'completed') {
+                jobGerarTestesIaAtivo = null;
+                return Array.isArray(stData.testes)
+                    ? stData.testes
+                    : (Array.isArray(stData.result?.testes) ? stData.result.testes : []);
+            }
+
+            if (!stRes.ok || stData.status === 'failed' || stData.status === 'cancelled' || stData.status === 'not_found') {
+                jobGerarTestesIaAtivo = null;
+                if (stData.status === 'cancelled') {
+                    const cancelErr = new Error('Operação cancelada.');
+                    cancelErr.cancelled = true;
+                    throw cancelErr;
+                }
+                throw new Error(stData.error || "Não foi possível concluir o lote de casos de teste com IA.");
+            }
+
+            if (typeof atualizarRotuloFila === 'function') {
+                atualizarRotuloFila(stData.status, stData.position);
+            }
+        }
+
+        const cancelErr = new Error('Operação cancelada.');
+        cancelErr.cancelled = true;
+        throw cancelErr;
+    }
+
+    function adicionarCasosGeradosNaTabela(novosCasos) {
+        if (!modalContainerTestes || !Array.isArray(novosCasos) || novosCasos.length === 0) return;
+
+        const itensAgora = Array.from(modalContainerTestes.querySelectorAll('.teste-item'));
+        if (itensAgora.length === 1) {
+            const unicoItem = itensAgora[0];
+            const inpVal = unicoItem.querySelector('.input-val')?.value?.trim() || '';
+            const outVal = unicoItem.querySelector('.output-val')?.value?.trim() || '';
+            const paramsVazios = Array.from(unicoItem.querySelectorAll('.input-param-var')).every(el => !el.value.trim());
+            if (!inpVal && !outVal && paramsVazios) {
+                unicoItem.remove();
+            }
+        }
+
+        let temVisivel = modalContainerTestes.querySelectorAll('.chk-teste-visivel:checked').length > 0;
+        novosCasos.forEach((t) => {
+            const atualCount = modalContainerTestes.querySelectorAll('.teste-item').length + 1;
+            const deveSerVisivel = !temVisivel;
+            if (deveSerVisivel) temVisivel = true;
+            const div = criarItemTesteHTML(atualCount, t.input || '', t.output || '', deveSerVisivel, true);
+            modalContainerTestes.appendChild(div);
+        });
+
+        renumerarTestes();
+        atualizarContadorTestesVisiveis();
+    }
 
     if (btnGerarTestesIA) {
         btnGerarTestesIA.onclick = async () => {
+            if (gerandoTestesIaEmAndamento) return;
+
             const titulo = document.getElementById('modal-titulo')?.value.trim() || '';
             const desc = document.getElementById('modal-desc')?.value.trim() || '';
             const modoAtual = obterModoExercicioModalAtual();
@@ -3359,6 +4352,9 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                 document.getElementById('modal-desc')?.focus();
                 return;
             }
+
+            const totalAlvo = obterQuantidadeCasosTesteConfigurada();
+            if (!totalAlvo) return;
 
             let templateCode = '';
             let assinatura = '';
@@ -3382,7 +4378,10 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                 assinatura = parsed.cleanSignature;
             }
 
-            const casosExistentes = [];
+            const casosAcumulados = [];
+            const inputsVistos = new Set();
+            const normalizarChaveInput = (v) => String(v ?? '').replace(/\r\n/g, '\n').trim();
+
             const itensAtuais = Array.from(document.querySelectorAll('#modal-container-testes .teste-item'));
             itensAtuais.forEach((item) => {
                 if (modoAtual === 'function') {
@@ -3395,156 +4394,171 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                 const inp = item.querySelector('.input-val')?.value || '';
                 const out = item.querySelector('.output-val')?.value || '';
                 if (inp.trim() !== '' || out.trim() !== '') {
-                    casosExistentes.push({ input: inp, output: out });
+                    casosAcumulados.push({ input: inp, output: out });
+                    const chave = normalizarChaveInput(inp);
+                    if (chave) inputsVistos.add(chave);
                 }
             });
 
-            const progressoAlvo = casosExistentes.length + 10;
-            const metaTotal = Math.max(50, progressoAlvo);
-            const aplicarRotuloEstado = (status, pos) => {
-                if (!btnGerarTestesIA) return;
-                if (status === 'queued' && typeof pos === 'number' && pos >= 1) {
-                    btnGerarTestesIA.textContent = `Na fila — Posição: ${pos}`;
-                } else {
-                    btnGerarTestesIA.textContent = `Gerando... (${progressoAlvo}/${metaTotal})`;
-                }
-            };
+            gerandoTestesIaEmAndamento = true;
+            execucaoAtualEmBackground = false;
+            totalAlvoExecucaoAtual = totalAlvo;
+            geradosExecucaoAtual = 0;
+            avisoCancelamentoTestesExibido = false;
+            controllerGeracaoTestesIA = new AbortController();
+            const signal = controllerGeracaoTestesIA.signal;
+            let geradosNestaExecucao = 0;
 
-            const aplicarCasosGeradosNaTela = (testesGerados) => {
-                if (!Array.isArray(testesGerados) || testesGerados.length === 0) {
-                    mostrarToast("A IA não retornou novos casos inéditos neste lote. Tente gerar outro lote.", "warning");
-                    loteTestesIaAtual++;
-                    return;
-                }
-
-                loteTestesIaAtual++;
-
-                if (modalContainerTestes) {
-                    const itensAgora = Array.from(modalContainerTestes.querySelectorAll('.teste-item'));
-                    if (itensAgora.length === 1) {
-                        const unicoItem = itensAgora[0];
-                        const inpVal = unicoItem.querySelector('.input-val')?.value?.trim() || '';
-                        const outVal = unicoItem.querySelector('.output-val')?.value?.trim() || '';
-                        const paramsVazios = Array.from(unicoItem.querySelectorAll('.input-param-var')).every(el => !el.value.trim());
-                        if (!inpVal && !outVal && paramsVazios) {
-                            unicoItem.remove();
-                        }
-                    }
-
-                    let temVisivel = modalContainerTestes.querySelectorAll('.chk-teste-visivel:checked').length > 0;
-                    testesGerados.forEach((t) => {
-                        const atualCount = modalContainerTestes.querySelectorAll('.teste-item').length + 1;
-                        const deveSerVisivel = !temVisivel;
-                        if (deveSerVisivel) temVisivel = true;
-                        const div = criarItemTesteHTML(atualCount, t.input || '', t.output || '', deveSerVisivel, true);
-                        modalContainerTestes.appendChild(div);
-                    });
-
-                    renumerarTestes();
-                    atualizarContadorTestesVisiveis();
-                }
-
-                mostrarToast(`Lote #${loteTestesIaAtual}: ${testesGerados.length} casos de teste gerados pela IA e adicionados para revisão.`, "success");
-            };
-
-            encerrarMonitoramentoTestesIA(true);
+            btnGerarTestesIA.style.display = 'inline-block';
             btnGerarTestesIA.disabled = true;
-            btnGerarTestesIA.textContent = `Gerando... (${progressoAlvo}/${metaTotal})`;
+            btnGerarTestesIA.textContent = `Gerando casos... (0/${totalAlvo})`;
+            if (btnCancelarGerarTestesIA) {
+                btnCancelarGerarTestesIA.style.display = 'inline-block';
+                btnCancelarGerarTestesIA.disabled = false;
+            }
+            if (modalBtnSalvarAoTerminar) {
+                modalBtnSalvarAoTerminar.style.display = 'inline-block';
+                modalBtnSalvarAoTerminar.disabled = false;
+            }
+            if (inputQtdTestesIA) {
+                inputQtdTestesIA.disabled = true;
+            }
 
             try {
-                const res = await fetchComTimeout(comLtik('/judge/professor/gerar-testes-ia'), {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        titulo,
-                        descricao: desc,
-                        exerciseMode: modoAtual,
-                        templateCode,
-                        assinatura,
-                        quantidade: 10,
-                        loteIndex: loteTestesIaAtual,
-                        casosExistentes,
-                        floatPrecision: !isNaN(floatPrecision) ? floatPrecision : 2
-                    })
-                }, AI_FETCH_TIMEOUT_MS);
+                let lotesVaziosSeguidos = 0;
+                let errosSeguidosLote = 0;
 
-                let data = {};
-                try {
-                    data = await res.json();
-                } catch (_) {
-                    data = { error: await res.text() };
-                }
+                while (geradosNestaExecucao < totalAlvo && !signal.aborted) {
+                    const restantes = totalAlvo - geradosNestaExecucao;
+                    const batchSize = Math.min(5, restantes);
 
-                if (data.quota) {
-                    aplicarBadgeStatusIA(data.quota);
-                }
-
-                if (!res.ok || !data.success) {
-                    encerrarMonitoramentoTestesIA(false);
-                    mostrarToast(data.error || "Não foi possível gerar casos de teste com IA.", "danger");
-                    return;
-                }
-
-                if (Array.isArray(data.testes)) {
-                    encerrarMonitoramentoTestesIA(false);
-                    aplicarCasosGeradosNaTela(data.testes);
-                    return;
-                }
-
-                if (!data.jobId) {
-                    encerrarMonitoramentoTestesIA(false);
-                    mostrarToast("Resposta inesperada da fila de IA.", "danger");
-                    return;
-                }
-
-                jobGerarTestesIaAtivo = data.jobId;
-                if (btnCancelarGerarTestesIA) {
-                    btnCancelarGerarTestesIA.style.display = 'inline-block';
-                }
-                aplicarRotuloEstado(data.status, data.position);
-
-                const jobAtual = data.jobId;
-                timerPollingTestesIA = setInterval(async () => {
-                    if (jobGerarTestesIaAtivo !== jobAtual) return;
-                    try {
-                        const stRes = await fetch(comLtik(`/api/ai-job/status/${encodeURIComponent(jobAtual)}`));
-                        const stData = await stRes.json();
-                        if (jobGerarTestesIaAtivo !== jobAtual) return;
-
-                        if (stData.quota) {
-                            aplicarBadgeStatusIA(stData.quota);
-                        }
-
-                        if (stRes.ok && stData.status === 'completed') {
-                            encerrarMonitoramentoTestesIA(false);
-                            const testes = Array.isArray(stData.testes)
-                                ? stData.testes
-                                : (Array.isArray(stData.result?.testes) ? stData.result.testes : []);
-                            aplicarCasosGeradosNaTela(testes);
-                            atualizarStatusCotaIA();
-                            return;
-                        }
-
-                        if (!stRes.ok || stData.status === 'failed' || stData.status === 'cancelled' || stData.status === 'not_found') {
-                            encerrarMonitoramentoTestesIA(false);
-                            if (stData.status !== 'cancelled') {
-                                mostrarToast(stData.error || "Não foi possível concluir a geração de casos de teste com IA.", "danger");
-                            }
-                            atualizarStatusCotaIA();
-                            return;
-                        }
-
-                        aplicarRotuloEstado(stData.status, stData.position);
-                    } catch {
-                        // Aguarda próximo ciclo de polling
+                    if (!execucaoAtualEmBackground) {
+                        btnGerarTestesIA.textContent = `Gerando casos... (${geradosNestaExecucao}/${totalAlvo})`;
                     }
-                }, 1500);
+
+                    const primeirosDois = casosAcumulados.slice(0, 2).map(c => ({ input: c.input, output: c.output }));
+                    const restantesRecentes = casosAcumulados.slice(2).slice(-198).map(c => ({ input: c.input, output: '' }));
+                    const casosParaEnvio = [...primeirosDois, ...restantesRecentes];
+
+                    let testesBrutos;
+                    try {
+                        testesBrutos = await executarRequisicaoLoteIA(
+                            {
+                                titulo,
+                                descricao: desc,
+                                exerciseMode: modoAtual,
+                                templateCode,
+                                assinatura,
+                                quantidade: batchSize,
+                                loteIndex: loteTestesIaAtual,
+                                casosExistentes: casosParaEnvio,
+                                floatPrecision: !isNaN(floatPrecision) ? floatPrecision : 2
+                            },
+                            signal,
+                            (status, pos) => {
+                                if (!btnGerarTestesIA || signal.aborted || execucaoAtualEmBackground) return;
+                                if (status === 'queued' && typeof pos === 'number' && pos >= 1) {
+                                    btnGerarTestesIA.textContent = `Gerando casos... (${geradosNestaExecucao}/${totalAlvo}) - Fila: ${pos}`;
+                                } else {
+                                    btnGerarTestesIA.textContent = `Gerando casos... (${geradosNestaExecucao}/${totalAlvo})`;
+                                }
+                            }
+                        );
+                        errosSeguidosLote = 0;
+                    } catch (errLote) {
+                        const ehCancelado = Boolean(signal.aborted || errLote?.cancelled || errLote?.name === 'AbortError');
+                        const ehOffline = /offline|indisponível|conectar/i.test(String(errLote?.message || ''));
+                        if (ehCancelado || ehOffline || errosSeguidosLote >= 1) {
+                            throw errLote;
+                        }
+                        errosSeguidosLote++;
+                        loteTestesIaAtual++;
+                        continue;
+                    }
+
+                    loteTestesIaAtual++;
+
+                    const novosUnicos = [];
+                    for (const t of (Array.isArray(testesBrutos) ? testesBrutos : [])) {
+                        if (!t || typeof t !== 'object') continue;
+                        const inp = String(t.input ?? t.entrada ?? '');
+                        const out = String(t.output ?? t.saida ?? '');
+                        const chave = normalizarChaveInput(inp);
+                        if (chave && inputsVistos.has(chave)) continue;
+                        if (chave) inputsVistos.add(chave);
+                        novosUnicos.push({ input: inp, output: out });
+                        if (novosUnicos.length >= restantes) break;
+                    }
+
+                    if (novosUnicos.length === 0) {
+                        lotesVaziosSeguidos++;
+                        if (lotesVaziosSeguidos >= 2) {
+                            mostrarToast(`A IA não encontrou novos casos inéditos. ${geradosNestaExecucao}/${totalAlvo} casos mantidos.`, "warning");
+                            break;
+                        }
+                        continue;
+                    }
+
+                    lotesVaziosSeguidos = 0;
+                    casosAcumulados.push(...novosUnicos);
+                    geradosNestaExecucao += novosUnicos.length;
+                    geradosExecucaoAtual = geradosNestaExecucao;
+
+                    if (execucaoAtualEmBackground && backgroundJobState) {
+                        const jaTemVisivel = backgroundJobState.tests.some(t => t.isVisible === true);
+                        novosUnicos.forEach((t, idxNovos) => {
+                            backgroundJobState.tests.push({
+                                input: t.input,
+                                output: t.output,
+                                isVisible: !jaTemVisivel && idxNovos === 0
+                            });
+                        });
+                        backgroundJobState.geradosNestaExecucao = geradosNestaExecucao;
+                        atualizarBannerBackground();
+                    } else {
+                        adicionarCasosGeradosNaTabela(novosUnicos);
+                        btnGerarTestesIA.textContent = `Gerando casos... (${geradosNestaExecucao}/${totalAlvo})`;
+                    }
+                }
+
+                if (!signal.aborted && execucaoAtualEmBackground && backgroundJobState && backgroundJobState.autoSaveOnFinish) {
+                    const snapshotFinalBg = backgroundJobState;
+                    await salvarExercicioEmSegundoPlano(snapshotFinalBg);
+                } else if (!signal.aborted && geradosNestaExecucao >= totalAlvo) {
+                    mostrarToast(`${geradosNestaExecucao} de ${totalAlvo} casos de teste gerados pela IA e adicionados para revisão.`, "success");
+                } else if (!signal.aborted && geradosNestaExecucao > 0) {
+                    mostrarToast(`${geradosNestaExecucao} de ${totalAlvo} casos de teste gerados e adicionados para revisão.`, "info");
+                }
             } catch (err) {
-                encerrarMonitoramentoTestesIA(false);
-                const msg = err && err.name === 'AbortError'
-                    ? "Tempo limite excedido aguardando a IA local (Ollama)."
-                    : "Erro de conexão ao gerar casos de teste com IA.";
-                mostrarToast(msg, "danger");
+                const foiCancelado = Boolean(signal.aborted || err?.cancelled || err?.name === 'AbortError');
+                if (foiCancelado) {
+                    if (execucaoAtualEmBackground && backgroundJobState) {
+                        backgroundJobState = null;
+                        atualizarBannerBackground();
+                    } else if (!avisoCancelamentoTestesExibido) {
+                        mostrarToast(`Geração cancelada (${geradosNestaExecucao}/${totalAlvo} casos mantidos).`, "info");
+                    }
+                } else {
+                    const msgBase = err?.message || "Erro ao gerar casos de teste com IA.";
+                    const msgFinal = geradosNestaExecucao > 0
+                        ? `Erro após gerar ${geradosNestaExecucao}/${totalAlvo} casos (mantidos): ${msgBase}`
+                        : msgBase;
+                    if (execucaoAtualEmBackground && backgroundJobState) {
+                        const snapshotErroBg = { ...backgroundJobState };
+                        backgroundJobState = null;
+                        atualizarBannerBackground();
+                        reabrirModalComEstadoBackground(snapshotErroBg);
+                    }
+                    mostrarToast(msgFinal, "danger");
+                }
+            } finally {
+                gerandoTestesIaEmAndamento = false;
+                execucaoAtualEmBackground = false;
+                totalAlvoExecucaoAtual = 0;
+                geradosExecucaoAtual = 0;
+                controllerGeracaoTestesIA = null;
+                jobGerarTestesIaAtivo = null;
+                restaurarBotaoGerarTestesIA();
                 atualizarStatusCotaIA();
             }
         };
@@ -3689,6 +4703,8 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
             const aiLogicHints = suporteIaAtivo && !!(chkIaLogic && chkIaLogic.checked);
             const aiLimitHintsEnabled = (aiSyntaxHints || aiLogicHints) && !!(chkIaLimitHints && chkIaLimitHints.checked);
             const aiMaxHintsPerExercise = Math.max(parseInt(inputIaMaxHints?.value, 10) || 5, 1);
+            const aiMaxWarmthLevel = normalizarWarmthProf(selectIaMaxWarmth?.value);
+            const enableSyntaxGuide = chkGuiaEstruturas ? chkGuiaEstruturas.checked : true;
 
             if ((isEvaluative && maxAttempts > 200) || (aiLimitHintsEnabled && aiMaxHintsPerExercise > 200)) {
                 mostrarToast("O teto máximo quando o limite de tentativas está ativo é 200.", "danger");
@@ -3713,6 +4729,8 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                             aiLogicHints,
                             aiLimitHintsEnabled,
                             aiMaxHintsPerExercise,
+                            aiMaxWarmthLevel,
+                            enableSyntaxGuide,
                             force: forcar
                         })
                     });
@@ -4836,6 +5854,11 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
 
         if (boxImportarTestesIA) boxImportarTestesIA.style.display = 'none';
         if (txtImportarTestesJSON) txtImportarTestesJSON.value = '';
+        if (inputQtdTestesIA) {
+            inputQtdTestesIA.value = '50';
+            inputQtdTestesIA.disabled = false;
+        }
+        restaurarBotaoGerarTestesIA();
 
         if (containerTestes) {
             containerTestes.innerHTML = '';
@@ -4894,9 +5917,21 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
     }
 
     if (window.$) {
-        $('a[data-toggle="tab"]').on('shown.bs.tab', function (e) {
-            if (e.target.id === 'tab-gerenciar-link' && idListaAtivaVinculada) {
+        const abasLazyIds = new Set([
+            'tab-arquivos-link',
+            'subtab-minhas-listas-link',
+            'subtab-meus-exercicios-link',
+            'pill-minhas-listas',
+            'pill-banco-universal',
+            'pill-meus-ex',
+            'pill-comunidade-ex'
+        ]);
+        $('a[data-toggle="tab"], a[data-toggle="pill"]').on('shown.bs.tab', function (e) {
+            const targetId = e && e.target ? e.target.id : '';
+            if (targetId === 'tab-gerenciar-link' && idListaAtivaVinculada) {
                 carregarMetricasTurma();
+            } else if (abasLazyIds.has(targetId)) {
+                sincronizarAbaArquivosVisivel(false);
             }
         });
     }

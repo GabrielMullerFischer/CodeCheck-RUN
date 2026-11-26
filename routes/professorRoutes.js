@@ -48,6 +48,16 @@ function normalizarModoExercicio(mode) {
     return 'main_default';
 }
 
+function normalizarWarmthLevel(val) {
+    const n = parseInt(val, 10);
+    return (n === 1 || n === 2 || n === 3) ? n : 2;
+}
+
+function normalizarEnableSyntaxGuide(val) {
+    if (val === undefined || val === null) return true;
+    return val === true || val === 'true';
+}
+
 function normalizarPastaExercicio(folder) {
     if (typeof folder !== 'string') return 'Outros';
     const limpo = folder.trim().slice(0, 80);
@@ -245,6 +255,8 @@ router.get('/atividade/exercicios', async (req, res) => {
                     aiLogicHints: true,
                     aiLimitHintsEnabled: false,
                     aiMaxHintsPerExercise: null,
+                    enableSyntaxGuide: true,
+                    language: 'c',
                     lista: {
                         _id: 'individual_preview',
                         title: `Teste: ${exObj.title}`,
@@ -256,9 +268,9 @@ router.get('/atividade/exercicios', async (req, res) => {
 
         let targetListId = isProfessor ? listId : null;
         let config = null;
-        if (!targetListId && effectiveActivityId && effectiveActivityId !== 'preview') {
-            config = await ActivityConfig.findOne({ activityId: effectiveActivityId });
-            if (config) {
+        if (effectiveActivityId && effectiveActivityId !== 'preview') {
+            config = await ActivityConfig.findOne({ activityId: effectiveActivityId }).lean();
+            if (!targetListId && config) {
                 targetListId = config.listId;
             }
         }
@@ -284,6 +296,8 @@ router.get('/atividade/exercicios', async (req, res) => {
                     aiLogicHints: !!config.aiLogicHints,
                     aiLimitHintsEnabled: !!config.aiLimitHintsEnabled,
                     aiMaxHintsPerExercise: config.aiLimitHintsEnabled ? aiQueueService.normalizarMaxHints(config.aiMaxHintsPerExercise) : null,
+                    enableSyntaxGuide: config.enableSyntaxGuide !== false,
+                    language: 'c',
                     lista: {
                         _id: targetListId,
                         title: "Atividade Cronometrada",
@@ -357,6 +371,7 @@ router.get('/atividade/exercicios', async (req, res) => {
         }
 
         const aiLimitEnabledAluno = !isProfessor && !!(config && config.aiLimitHintsEnabled);
+        const enableSyntaxGuideEfetivo = config ? (config.enableSyntaxGuide !== false) : true;
         res.json({
             success: true,
             aiSyntaxHints: isProfessor ? true : (config ? !!config.aiSyntaxHints : true),
@@ -364,6 +379,8 @@ router.get('/atividade/exercicios', async (req, res) => {
             aiLimitHintsEnabled: aiLimitEnabledAluno,
             aiMaxHintsPerExercise: aiLimitEnabledAluno ? aiQueueService.normalizarMaxHints(config?.aiMaxHintsPerExercise) : null,
             aiHintsUsedByExercise,
+            enableSyntaxGuide: enableSyntaxGuideEfetivo,
+            language: listaObj.language || 'c',
             lista: listaObj
         });
     } catch (e) {
@@ -1011,7 +1028,7 @@ router.delete('/lista/:id', verificarProfessor, async (req, res) => {
 
 router.post('/atividade/vincular', verificarProfessor, async (req, res) => {
     try {
-        const { activityId: bodyActivityId, listId, isEvaluative, maxAttempts, hasTimeLimit, timeLimitMinutes, aiSyntaxHints, aiLogicHints, aiLimitHintsEnabled, aiMaxHintsPerExercise, force } = req.body;
+        const { activityId: bodyActivityId, listId, isEvaluative, maxAttempts, hasTimeLimit, timeLimitMinutes, aiSyntaxHints, aiLogicHints, aiLimitHintsEnabled, aiMaxHintsPerExercise, aiMaxWarmthLevel, enableSyntaxGuide, force } = req.body;
         const resolvido = resolverActivityIdProfessor(req, bodyActivityId);
         if (resolvido.error) {
             return res.status(resolvido.status).json({ success: false, error: resolvido.error });
@@ -1066,6 +1083,8 @@ router.post('/atividade/vincular', verificarProfessor, async (req, res) => {
 
         const maxAttInt = Number.isFinite(rawMaxAtt) && rawMaxAtt >= 1 ? Math.min(rawMaxAtt, 200) : 3;
         const aiMaxHintsInt = aiQueueService.normalizarMaxHints(aiMaxHintsPerExercise);
+        const aiMaxWarmthInt = normalizarWarmthLevel(aiMaxWarmthLevel);
+        const enableSyntaxGuideBool = normalizarEnableSyntaxGuide(enableSyntaxGuide);
 
         await ActivityConfig.findOneAndUpdate(
             { activityId },
@@ -1081,6 +1100,8 @@ router.post('/atividade/vincular', verificarProfessor, async (req, res) => {
                 aiLogicHints: aiLogicHintsBool,
                 aiLimitHintsEnabled: aiLimitHintsBool,
                 aiMaxHintsPerExercise: aiMaxHintsInt,
+                aiMaxWarmthLevel: aiMaxWarmthInt,
+                enableSyntaxGuide: enableSyntaxGuideBool,
                 updatedAt: new Date()
             },
             { upsert: true }
@@ -1090,6 +1111,7 @@ router.post('/atividade/vincular', verificarProfessor, async (req, res) => {
             await ActivityAttempt.deleteMany({ activityId });
             await Submission.deleteMany({ activityId });
             await AiHintUsage.deleteMany({ activityId });
+            aiQueueService.clearActivityAiState(activityId);
             await minioService.limparArquivosAtividade(activityId);
         }
 
@@ -1102,7 +1124,7 @@ router.post('/atividade/vincular', verificarProfessor, async (req, res) => {
 
 router.post('/atividade/config', verificarProfessor, async (req, res) => {
     try {
-        const { activityId: bodyActivityId, isEvaluative, maxAttempts, hasTimeLimit, timeLimitMinutes, aiSyntaxHints, aiLogicHints, aiLimitHintsEnabled, aiMaxHintsPerExercise } = req.body;
+        const { activityId: bodyActivityId, isEvaluative, maxAttempts, hasTimeLimit, timeLimitMinutes, aiSyntaxHints, aiLogicHints, aiLimitHintsEnabled, aiMaxHintsPerExercise, aiMaxWarmthLevel, enableSyntaxGuide } = req.body;
         const resolvido = resolverActivityIdProfessor(req, bodyActivityId);
         if (resolvido.error) {
             return res.status(resolvido.status).json({ success: false, error: resolvido.error });
@@ -1132,6 +1154,8 @@ router.post('/atividade/config', verificarProfessor, async (req, res) => {
 
         const maxAttInt = Number.isFinite(rawMaxAtt) && rawMaxAtt >= 1 ? Math.min(rawMaxAtt, 200) : 3;
         const aiMaxHintsInt = aiQueueService.normalizarMaxHints(aiMaxHintsPerExercise);
+        const aiMaxWarmthInt = normalizarWarmthLevel(aiMaxWarmthLevel);
+        const enableSyntaxGuideBool = normalizarEnableSyntaxGuide(enableSyntaxGuide);
 
         const config = await ActivityConfig.findOneAndUpdate(
             { activityId },
@@ -1146,6 +1170,8 @@ router.post('/atividade/config', verificarProfessor, async (req, res) => {
                 aiLogicHints: aiLogicHintsBool,
                 aiLimitHintsEnabled: aiLimitHintsBool,
                 aiMaxHintsPerExercise: aiMaxHintsInt,
+                aiMaxWarmthLevel: aiMaxWarmthInt,
+                enableSyntaxGuide: enableSyntaxGuideBool,
                 updatedAt: new Date()
             },
             { upsert: true, returnDocument: 'after' }
@@ -1168,6 +1194,73 @@ router.post('/atividade/config', verificarProfessor, async (req, res) => {
     }
 });
 
+async function obterIdsContextoProfessor(req, candidateActivityId) {
+    const resolvido = resolverActivityIdProfessor(req, candidateActivityId);
+    if (resolvido.error) {
+        return { error: resolvido.error, status: resolvido.status };
+    }
+    const activityId = resolvido.activityId;
+    const ctx = obterContextoAuth(req);
+    const meuId = String(ctx.userId || 'preview_user');
+    const crsAtual = ctx.courseId ? String(ctx.courseId) : '';
+
+    const vinculo = activityId
+        ? await ActivityConfig.findOne({ activityId }).populate({ path: 'listId', select: '_id title' }).lean()
+        : null;
+    const idListaVinculadaStr = vinculo && vinculo.listId ? String(vinculo.listId._id || vinculo.listId) : null;
+
+    const todasMinhasListas = await ExerciseList.find({ authorId: meuId })
+        .select('_id title authorId authorName courseId isPublic exercises')
+        .sort({ _id: -1 })
+        .lean();
+
+    const minhasListas = todasMinhasListas.filter(l => {
+        if (!crsAtual) return true;
+        if (String(l.courseId) === crsAtual) return true;
+        if (idListaVinculadaStr && String(l._id) === idListaVinculadaStr) return true;
+        return false;
+    });
+
+    const idsMinhasListas = new Set(minhasListas.map(l => String(l._id)));
+    const idsExerciciosEmMinhasListas = new Set();
+    minhasListas.forEach(l => {
+        if (Array.isArray(l.exercises)) {
+            l.exercises.forEach(exId => {
+                if (exId) idsExerciciosEmMinhasListas.add(String(exId._id || exId));
+            });
+        }
+    });
+
+    return {
+        activityId,
+        ctx,
+        meuId,
+        crsAtual,
+        vinculo,
+        idListaVinculadaStr,
+        minhasListas,
+        idsMinhasListas,
+        idsExerciciosEmMinhasListas
+    };
+}
+
+function formatarExercicioResumo(ex, incluirPasta = true) {
+    const resumo = {
+        _id: ex._id,
+        title: ex.title,
+        authorId: ex.authorId,
+        authorName: ex.authorName,
+        isPublic: ex.isPublic,
+        timeLimit: ex.timeLimit || DEFAULT_TIME_LIMIT_MS,
+        exerciseMode: normalizarModoExercicio(ex.exerciseMode)
+    };
+    if (incluirPasta) {
+        resumo.folder = normalizarPastaExercicio(ex.folder);
+        resumo.courseId = ex.courseId || null;
+    }
+    return resumo;
+}
+
 router.get('/professor/dados', verificarProfessor, async (req, res) => {
     try {
         const resolvido = resolverActivityIdProfessor(req, req.query.activityId);
@@ -1175,104 +1268,16 @@ router.get('/professor/dados', verificarProfessor, async (req, res) => {
             return res.status(resolvido.status).json({ success: false, error: resolvido.error });
         }
         const activityId = resolvido.activityId;
-        const ctx = obterContextoAuth(req);
-        const meuId = String(ctx.userId || 'preview_user');
-        const crsAtual = ctx.courseId ? String(ctx.courseId) : '';
-
-        const vinculo = activityId ? await ActivityConfig.findOne({ activityId }).populate({
-            path: 'listId',
-            populate: { path: 'exercises' }
-        }) : null;
-        const idListaVinculadaStr = vinculo && vinculo.listId ? String(vinculo.listId._id || vinculo.listId) : null;
-
-        const todasListas = await ExerciseList.find().populate({
-            path: 'exercises',
-            select: '_id title authorId isPublic timeLimit exerciseMode tags'
-        }).sort({ _id: -1 }).lean();
-        todasListas.forEach(l => {
-            if (Array.isArray(l.exercises)) {
-                l.exercises.forEach(ex => {
-                    if (ex) {
-                        if (!ex.timeLimit) ex.timeLimit = DEFAULT_TIME_LIMIT_MS;
-                        ex.exerciseMode = normalizarModoExercicio(ex.exerciseMode);
-                        ex.templateCode = ex.templateCode || null;
-                        ex.functionSignature = ex.functionSignature || null;
-                        ex.floatPrecision = typeof ex.floatPrecision === 'number' ? ex.floatPrecision : 2;
-                    }
-                });
-            }
-        });
-
-        // Minhas Listas (isoladas estritamente pela disciplina atual)
-        const minhasListas = todasListas.filter(l => {
-            if (String(l.authorId) !== meuId) return false;
-            if (!crsAtual) return true;
-            if (String(l.courseId) === crsAtual) return true;
-            if (idListaVinculadaStr && String(l._id) === idListaVinculadaStr) return true;
-            return false;
-        });
-        const idsMinhasListas = new Set(minhasListas.map(l => String(l._id)));
-
-        // Banco Universal de Listas (inclui listas públicas de outros docentes e listas do próprio docente em outras disciplinas para importação)
-        let bancoUniversalListas = todasListas.filter(l => {
-            if (idsMinhasListas.has(String(l._id))) return false;
-            return l.isPublic !== false || String(l.authorId) === meuId;
-        });
-        bancoUniversalListas.sort((a, b) => (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' }));
-
-        const idsExerciciosEmMinhasListas = new Set();
-        minhasListas.forEach(l => {
-            if (Array.isArray(l.exercises)) {
-                l.exercises.forEach(ex => {
-                    if (ex) idsExerciciosEmMinhasListas.add(String(ex._id || ex));
-                });
-            }
-        });
-
-        const todosExercicios = await Exercise.find({ isArchived: { $ne: true } }).sort({ _id: -1 }).lean();
-        todosExercicios.forEach(ex => {
-            if (!ex.timeLimit) ex.timeLimit = DEFAULT_TIME_LIMIT_MS;
-            ex.folder = normalizarPastaExercicio(ex.folder);
-            ex.exerciseMode = normalizarModoExercicio(ex.exerciseMode);
-            ex.templateCode = ex.templateCode || null;
-            ex.functionSignature = ex.functionSignature || null;
-            ex.floatPrecision = typeof ex.floatPrecision === 'number' ? ex.floatPrecision : 2;
-        });
-
-        // Meus Exercícios (isolados estritamente pela disciplina atual)
-        const meusExercicios = todosExercicios.filter(e => {
-            if (String(e.authorId) !== meuId) return false;
-            if (!crsAtual) return true;
-            if (String(e.courseId) === crsAtual) return true;
-            if (idsExerciciosEmMinhasListas.has(String(e._id))) return true;
-            return false;
-        });
-        const idsMeusExercicios = new Set(meusExercicios.map(e => String(e._id)));
-
-        let bancoUniversalExercicios = todosExercicios.filter(e => {
-            if (idsMeusExercicios.has(String(e._id))) return false;
-            return e.isPublic !== false || String(e.authorId) === meuId;
-        });
-
-        // Otimização de performance: para os exercícios do Banco Universal (comunitários/oficiais),
-        // mantemos apenas o 1º caso de teste para o preview do modal de visualização.
-        // Os testes completos de "Meus Exercícios" continuam intactos para edição imediata.
-        bancoUniversalExercicios = bancoUniversalExercicios.map(e => {
-            if (Array.isArray(e.tests) && e.tests.length > 1) {
-                return { ...e, tests: [e.tests[0]] };
-            }
-            return e;
-        });
-        bancoUniversalExercicios.sort((a, b) => (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' }));
+        const vinculo = activityId
+            ? await ActivityConfig.findOne({ activityId }).populate({ path: 'listId', select: '_id title' }).lean()
+            : null;
 
         res.json({
             success: true,
-            minhasListas,
-            bancoUniversalListas,
-            meusExercicios,
-            bancoUniversalExercicios,
             listaVinculadaId: vinculo && vinculo.listId ? vinculo.listId._id : null,
-            listaVinculada: vinculo ? vinculo.listId : null,
+            listaVinculada: vinculo && vinculo.listId
+                ? { _id: vinculo.listId._id, title: vinculo.listId.title }
+                : null,
             isEvaluative: vinculo ? !!vinculo.isEvaluative : false,
             maxAttempts: vinculo && vinculo.maxAttempts ? vinculo.maxAttempts : 3,
             hasTimeLimit: vinculo ? !!vinculo.hasTimeLimit : false,
@@ -1281,14 +1286,257 @@ router.get('/professor/dados', verificarProfessor, async (req, res) => {
             aiLogicHints: vinculo ? !!vinculo.aiLogicHints : true,
             aiLimitHintsEnabled: vinculo ? !!vinculo.aiLimitHintsEnabled : false,
             aiMaxHintsPerExercise: aiQueueService.normalizarMaxHints(vinculo?.aiMaxHintsPerExercise),
+            aiMaxWarmthLevel: normalizarWarmthLevel(vinculo?.aiMaxWarmthLevel),
+            enableSyntaxGuide: vinculo ? vinculo.enableSyntaxGuide !== false : true,
             defaultAiMaxHints: aiQueueService.getDefaultMaxHints(),
             maxExecutionTimeLimitMs: MAX_TIME_LIMIT_MS,
             defaultExecutionTimeLimitMs: DEFAULT_TIME_LIMIT_MS,
             maxSubmissionHistory: minioService.MAX_SUBMISSION_HISTORY
         });
     } catch (e) {
-        console.error("❌ [Erro /atividade/exercicios]:", e?.message || e);
-        res.status(500).json({ success: false, error: "Ocorreu um erro interno no servidor ao carregar os exercícios." });
+        console.error("❌ [Erro /professor/dados]:", e?.message || e);
+        res.status(500).json({ success: false, error: "Ocorreu um erro interno no servidor ao carregar os dados do professor." });
+    }
+});
+
+router.get('/professor/minhas-listas', verificarProfessor, async (req, res) => {
+    try {
+        const contexto = await obterIdsContextoProfessor(req, req.query.activityId);
+        if (contexto.error) {
+            return res.status(contexto.status).json({ success: false, error: contexto.error });
+        }
+        res.json({ success: true, minhasListas: contexto.minhasListas });
+    } catch (e) {
+        console.error("❌ [Erro /professor/minhas-listas]:", e?.message || e);
+        res.status(500).json({ success: false, error: "Ocorreu um erro interno ao carregar suas listas." });
+    }
+});
+
+router.get('/professor/meus-exercicios', verificarProfessor, async (req, res) => {
+    try {
+        const contexto = await obterIdsContextoProfessor(req, req.query.activityId);
+        if (contexto.error) {
+            return res.status(contexto.status).json({ success: false, error: contexto.error });
+        }
+        const { meuId, crsAtual, idsExerciciosEmMinhasListas } = contexto;
+
+        const docs = await Exercise.find({ authorId: meuId, isArchived: { $ne: true } })
+            .select('-tests -description -templateCode -functionSignature')
+            .sort({ _id: -1 })
+            .lean();
+
+        const meusExercicios = docs
+            .filter(e => {
+                if (!crsAtual) return true;
+                if (String(e.courseId) === crsAtual) return true;
+                if (idsExerciciosEmMinhasListas.has(String(e._id))) return true;
+                return false;
+            })
+            .map(e => formatarExercicioResumo(e, true));
+
+        res.json({ success: true, meusExercicios });
+    } catch (e) {
+        console.error("❌ [Erro /professor/meus-exercicios]:", e?.message || e);
+        res.status(500).json({ success: false, error: "Ocorreu um erro interno ao carregar seus exercícios." });
+    }
+});
+
+router.get('/professor/banco-exercicios', verificarProfessor, async (req, res) => {
+    try {
+        const contexto = await obterIdsContextoProfessor(req, req.query.activityId);
+        if (contexto.error) {
+            return res.status(contexto.status).json({ success: false, error: contexto.error });
+        }
+        const { meuId, crsAtual, idsExerciciosEmMinhasListas } = contexto;
+
+        const docs = await Exercise.find({
+            isArchived: { $ne: true },
+            $or: [{ isPublic: { $ne: false } }, { authorId: meuId }]
+        })
+            .select('-tests -description -templateCode -functionSignature')
+            .lean();
+
+        const idsMeusExercicios = new Set();
+        docs.forEach(e => {
+            if (String(e.authorId) !== meuId) return;
+            if (!crsAtual || String(e.courseId) === crsAtual || idsExerciciosEmMinhasListas.has(String(e._id))) {
+                idsMeusExercicios.add(String(e._id));
+            }
+        });
+
+        const bancoUniversalExercicios = docs
+            .filter(e => !idsMeusExercicios.has(String(e._id)))
+            .map(e => formatarExercicioResumo(e, false))
+            .sort((a, b) => (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' }));
+
+        res.json({ success: true, bancoUniversalExercicios });
+    } catch (e) {
+        console.error("❌ [Erro /professor/banco-exercicios]:", e?.message || e);
+        res.status(500).json({ success: false, error: "Ocorreu um erro interno ao carregar o banco de exercícios." });
+    }
+});
+
+router.get('/professor/banco-listas', verificarProfessor, async (req, res) => {
+    try {
+        const contexto = await obterIdsContextoProfessor(req, req.query.activityId);
+        if (contexto.error) {
+            return res.status(contexto.status).json({ success: false, error: contexto.error });
+        }
+        const { meuId, idsMinhasListas } = contexto;
+
+        const docs = await ExerciseList.find({
+            $or: [{ isPublic: { $ne: false } }, { authorId: meuId }]
+        })
+            .select('_id title authorId authorName courseId isPublic exercises')
+            .lean();
+
+        const bancoUniversalListas = docs
+            .filter(l => !idsMinhasListas.has(String(l._id)))
+            .sort((a, b) => (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' }));
+
+        res.json({ success: true, bancoUniversalListas });
+    } catch (e) {
+        console.error("❌ [Erro /professor/banco-listas]:", e?.message || e);
+        res.status(500).json({ success: false, error: "Ocorreu um erro interno ao carregar o banco de listas." });
+    }
+});
+
+async function obterDetalhesExercicioProfessor(req, res) {
+    try {
+        const { id } = req.params;
+        if (!ehObjectIdValido(String(id))) {
+            return res.status(400).json({ success: false, error: "ID de exercício inválido." });
+        }
+
+        const ex = await Exercise.findById(id).lean();
+        if (!ex) {
+            return res.status(404).json({ success: false, error: "Exercício não encontrado." });
+        }
+
+        const ctx = obterContextoAuth(req);
+        const meuId = String(ctx.userId || 'preview_user');
+        const mode = req.query.mode === 'edit' ? 'edit' : 'inspect';
+
+        if (mode === 'edit') {
+            if (meuId !== 'preview_user' && String(ex.authorId) !== meuId) {
+                return res.status(403).json({
+                    success: false,
+                    error: "Sem permissão para editar este exercício."
+                });
+            }
+            return res.json({
+                success: true,
+                exercicio: {
+                    ...ex,
+                    folder: normalizarPastaExercicio(ex.folder),
+                    timeLimit: ex.timeLimit || DEFAULT_TIME_LIMIT_MS,
+                    exerciseMode: normalizarModoExercicio(ex.exerciseMode),
+                    templateCode: ex.templateCode || null,
+                    functionSignature: ex.functionSignature || null,
+                    floatPrecision: typeof ex.floatPrecision === 'number' ? ex.floatPrecision : 2,
+                    tests: Array.isArray(ex.tests) ? ex.tests : []
+                }
+            });
+        }
+
+        let permitido = ex.isPublic !== false || meuId === 'preview_user' || String(ex.authorId) === meuId;
+        if (!permitido) {
+            const emListaAcessivel = await ExerciseList.exists({
+                exercises: ex._id,
+                $or: [{ isPublic: { $ne: false } }, { authorId: meuId }]
+            });
+            if (emListaAcessivel) permitido = true;
+        }
+        if (!permitido && ctx.activityId) {
+            const cfgAtual = await ActivityConfig.findOne({ activityId: ctx.activityId }).populate({ path: 'listId', select: 'exercises' }).lean();
+            const idsVinculados = (cfgAtual?.listId?.exercises || []).map(itemId => String(itemId._id || itemId));
+            if (idsVinculados.includes(String(ex._id))) permitido = true;
+        }
+        if (!permitido) {
+            return res.status(403).json({
+                success: false,
+                error: "Sem permissão para visualizar este exercício privado."
+            });
+        }
+
+        const testePreview = Array.isArray(ex.tests) && ex.tests.length > 0
+            ? [ex.tests.find(t => t && t.isVisible === true) || ex.tests[0]]
+            : [];
+
+        res.json({
+            success: true,
+            exercicio: {
+                _id: ex._id,
+                title: ex.title,
+                description: ex.description || '',
+                folder: normalizarPastaExercicio(ex.folder),
+                authorId: ex.authorId,
+                authorName: ex.authorName,
+                isPublic: ex.isPublic,
+                timeLimit: ex.timeLimit || DEFAULT_TIME_LIMIT_MS,
+                exerciseMode: normalizarModoExercicio(ex.exerciseMode),
+                templateCode: ex.templateCode || null,
+                functionSignature: ex.functionSignature || null,
+                floatPrecision: typeof ex.floatPrecision === 'number' ? ex.floatPrecision : 2,
+                tests: testePreview
+            }
+        });
+    } catch (e) {
+        console.error("❌ [Erro /professor/exercicios/:id]:", e?.message || e);
+        res.status(500).json({ success: false, error: "Ocorreu um erro interno ao buscar os detalhes do exercício." });
+    }
+}
+
+router.get('/professor/exercicios/:id', verificarProfessor, obterDetalhesExercicioProfessor);
+router.get('/professor/exercicio/:id', verificarProfessor, obterDetalhesExercicioProfessor);
+
+router.get('/professor/lista/:id/detalhes', verificarProfessor, async (req, res) => {
+    try {
+        const { id } = req.params;
+        if (!ehObjectIdValido(String(id))) {
+            return res.status(400).json({ success: false, error: "ID de lista inválido." });
+        }
+
+        const lista = await ExerciseList.findById(id)
+            .populate({ path: 'exercises', select: '_id title description timeLimit exerciseMode' })
+            .lean();
+        if (!lista) {
+            return res.status(404).json({ success: false, error: "Lista não encontrada." });
+        }
+
+        const ctx = obterContextoAuth(req);
+        const meuId = String(ctx.userId || 'preview_user');
+        if (lista.isPublic === false && meuId !== 'preview_user' && String(lista.authorId) !== meuId) {
+            return res.status(403).json({
+                success: false,
+                error: "Sem permissão para visualizar esta lista privada."
+            });
+        }
+
+        const exercises = Array.isArray(lista.exercises)
+            ? lista.exercises.filter(Boolean).map(ex => ({
+                _id: ex._id,
+                title: ex.title,
+                description: ex.description || '',
+                timeLimit: ex.timeLimit || DEFAULT_TIME_LIMIT_MS,
+                exerciseMode: normalizarModoExercicio(ex.exerciseMode)
+            }))
+            : [];
+
+        res.json({
+            success: true,
+            lista: {
+                _id: lista._id,
+                title: lista.title,
+                authorId: lista.authorId,
+                authorName: lista.authorName,
+                isPublic: lista.isPublic,
+                exercises
+            }
+        });
+    } catch (e) {
+        console.error("❌ [Erro /professor/lista/:id/detalhes]:", e?.message || e);
+        res.status(500).json({ success: false, error: "Ocorreu um erro interno ao carregar os exercícios da lista." });
     }
 });
 
@@ -1796,7 +2044,7 @@ router.post('/professor/gerar-testes-ia', verificarProfessor, async (req, res) =
         });
     }
 
-    const qtd = Math.min(Math.max(parseInt(quantidade, 10) || 10, 1), 20);
+    const qtd = Math.min(Math.max(parseInt(quantidade, 10) || 5, 1), 5);
     const casosNormalizados = Array.isArray(casosExistentes)
         ? casosExistentes
             .filter(c => c && typeof c === 'object')

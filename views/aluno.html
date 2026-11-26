@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <title>CodeCheck-C</title>
+    <meta name="is-professor" content="{{IS_PROFESSOR_VAL}}">
     <meta name="activity-id" content="{{ACTIVITY_ID}}">
     <meta name="ltik" content="{{LTIK_TOKEN}}">
 
@@ -463,6 +464,42 @@
             border-width: 1.5px;
         }
         @media (min-width: 992px) {
+            #conteudo-principal-aluno:not(.modo-foco-ativo) #row-layout-aluno {
+                display: flex;
+                flex-wrap: nowrap;
+                align-items: flex-start;
+                margin-left: 0;
+                margin-right: 0;
+            }
+            #conteudo-principal-aluno:not(.modo-foco-ativo) #col-esquerda-aluno {
+                flex: 0 0 var(--normal-left-width, 25%);
+                max-width: var(--normal-left-width, 25%);
+                min-width: 210px;
+                padding-left: 0;
+                padding-right: 4px;
+            }
+            #conteudo-principal-aluno #splitter-modo-foco {
+                display: flex;
+                align-self: stretch;
+            }
+            #conteudo-principal-aluno:not(.modo-foco-ativo) #col-central-aluno {
+                flex: 1 1 0%;
+                max-width: none;
+                min-width: 0;
+                padding-left: 4px;
+                padding-right: 4px;
+            }
+            #conteudo-principal-aluno:not(.modo-foco-ativo) #splitter-direita-aluno {
+                display: flex;
+                align-self: stretch;
+            }
+            #conteudo-principal-aluno:not(.modo-foco-ativo) #col-direita-aluno {
+                flex: 0 0 var(--normal-right-width, 25%);
+                max-width: var(--normal-right-width, 25%);
+                min-width: 200px;
+                padding-left: 4px;
+                padding-right: 0;
+            }
             #conteudo-principal-aluno.modo-foco-ativo #row-layout-aluno {
                 display: flex;
                 flex-wrap: nowrap;
@@ -477,10 +514,6 @@
                 padding-left: 0;
                 padding-right: 4px;
             }
-            #conteudo-principal-aluno.modo-foco-ativo #splitter-modo-foco {
-                display: flex;
-                align-self: stretch;
-            }
             #conteudo-principal-aluno.modo-foco-ativo #col-central-aluno {
                 flex: 1 1 0%;
                 max-width: none;
@@ -488,6 +521,7 @@
                 padding-left: 4px;
                 padding-right: 4px;
             }
+            #conteudo-principal-aluno.modo-foco-ativo #splitter-direita-aluno,
             #conteudo-principal-aluno.modo-foco-ativo #col-direita-aluno {
                 display: none !important;
             }
@@ -497,6 +531,35 @@
             #conteudo-principal-aluno.modo-foco-ativo #col-central-aluno > .card > .card-body {
                 padding: 1.15rem !important;
             }
+        }
+        .painel-guia-estruturas {
+            max-height: calc(100vh - 32px);
+            display: flex;
+            flex-direction: column;
+            position: sticky;
+            top: 12px;
+        }
+        .guia-estruturas-scroll {
+            overflow-y: auto;
+            flex: 1 1 auto;
+        }
+        .guia-cat-btn {
+            font-size: 0.76rem;
+            font-weight: 600;
+            border-radius: 6px;
+        }
+        .guia-cat-btn.active {
+            background-color: #00539b !important;
+            border-color: #00539b !important;
+            color: #ffffff !important;
+        }
+        .guia-code-pre {
+            font-family: 'Consolas', 'Courier New', monospace;
+            font-size: 0.82rem;
+            line-height: 1.45;
+            white-space: pre-wrap;
+            word-break: break-word;
+            background-color: #f8f9fa;
         }
         .nav-segmented {
             background-color: #f4f7fa;
@@ -570,8 +633,8 @@
             inset: -2px;
             border-radius: 50%;
             border: 2.5px solid transparent;
-            border-top-color: #00539b;
-            border-right-color: #00539b;
+            border-top-color: #b45309;
+            border-right-color: #b45309;
             animation: ia-stop-spin 0.85s linear infinite;
             pointer-events: none;
         }
@@ -579,7 +642,7 @@
             width: 8px;
             height: 8px;
             border-radius: 50%;
-            background-color: #00539b;
+            background-color: #b45309;
             transition: width 0.15s ease, height 0.15s ease, border-radius 0.15s ease, background-color 0.15s ease;
             pointer-events: none;
         }
@@ -605,6 +668,27 @@
             from { transform: rotate(0deg); }
             to { transform: rotate(360deg); }
         }
+        .btn-dica-padrao {
+            background-color: #fff3cd;
+            border: 1px solid #ffc107;
+            color: #212529;
+            transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .btn-dica-padrao:hover:not(:disabled),
+        .btn-dica-padrao:focus:not(:disabled) {
+            background-color: #ffe69c;
+            border-color: #e0a800;
+            color: #212529;
+        }
+        .btn-dica-padrao:disabled {
+            background-color: #f8f9fa;
+            border-color: #ced4da;
+            color: #6c757d;
+            cursor: not-allowed;
+        }
+        .btn-dica-padrao .fa-lightbulb {
+            color: #d39e00;
+        }
     </style>
 </head>
 <body>
@@ -612,6 +696,13 @@
     <div class="container-fluid px-4 py-3" id="conteudo-principal-aluno">
         <div class="row" id="row-layout-aluno">
             <div class="col-xl-3 col-lg-3 col-md-12 mb-3" id="col-esquerda-aluno">
+                <div id="container-btn-guia-estruturas" class="mb-3" style="display: none;">
+                    <button type="button" id="btnAbrirGuiaEstruturas" class="btn btn-sm btn-outline-primary btn-block font-weight-bold py-2 shadow-sm">
+                        <i class="fas fa-book mr-1"></i> Guia de Estruturas
+                    </button>
+                </div>
+
+                <div id="painel-conteudo-padrao-esquerda">
                 <div class="card shadow-sm border-0 mb-3" id="card-enunciado-foco" style="display: none;">
                     <div class="card-header bg-white font-weight-bold text-secondary py-2 border-bottom d-flex justify-content-between align-items-center" id="header-enunciado-foco" style="cursor: pointer;" title="Clique para recolher ou expandir o enunciado">
                         <span><i class="fas fa-book-open text-primary mr-1"></i> Enunciado da Questão</span>
@@ -663,6 +754,29 @@
                             A depuração com entradas livres está desativada nesta atividade porque há um <strong>limite de tentativas</strong> configurado.
                         </p>
                     </div>
+                </div>
+                </div>
+
+                <div class="card shadow-sm border-0 mb-3 painel-guia-estruturas" id="painel-guia-estruturas" style="display: none;">
+                    <div class="card-header bg-white py-2 border-bottom d-flex justify-content-between align-items-center flex-wrap" style="gap: 8px;">
+                        <div class="d-flex align-items-center flex-wrap" style="gap: 6px;">
+                            <span class="font-weight-bold text-secondary">Guia de Estruturas Básicas</span>
+                            <span id="badge-linguagem-guia" class="badge badge-light border text-dark font-weight-bold">Linguagem C</span>
+                        </div>
+                        <button type="button" id="btnFecharGuiaEstruturas" class="btn btn-sm btn-outline-secondary font-weight-bold py-1 px-2">
+                            Voltar ao Enunciado
+                        </button>
+                    </div>
+                    <div class="p-3 border-bottom bg-light">
+                        <div class="input-group input-group-sm mb-2">
+                            <div class="input-group-prepend">
+                                <span class="input-group-text bg-white"><i class="fas fa-search text-muted"></i></span>
+                            </div>
+                            <input type="search" id="input-busca-guia-estruturas" class="form-control" placeholder="Buscar estrutura...">
+                        </div>
+                        <div id="container-categorias-guia" class="d-flex flex-wrap" style="gap: 6px;"></div>
+                    </div>
+                    <div class="card-body p-3 guia-estruturas-scroll" id="container-itens-guia"></div>
                 </div>
 
             </div>
@@ -734,7 +848,7 @@
                             </div>
                         </div>
 
-                        <div class="d-flex justify-content-between align-items-center barra-compilar-fixa" id="barra-acoes-compilar">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap barra-compilar-fixa" id="barra-acoes-compilar" style="gap: 8px;">
                             <div>
                                 <button type="button" id="btn-exercicio-anterior" class="btn btn-outline-secondary btn-sm" disabled>
                                     <i class="fas fa-arrow-left mr-1"></i> Anterior
@@ -744,12 +858,12 @@
                                 </button>
                             </div>
 
-                            <div class="d-flex align-items-center">
-                                <span id="badge-cronometro-atividade" class="badge badge-warning text-dark border p-2 mr-3 font-weight-bold" style="display: none; font-size: 0.88rem;">
+                            <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                                <span id="badge-cronometro-atividade" class="badge badge-warning text-dark border p-2 mr-1 font-weight-bold" style="display: none; font-size: 0.88rem;">
                                     <i class="fas fa-stopwatch mr-1"></i> Tempo: <span id="val-cronometro-atividade">--:--</span>
                                 </span>
 
-                                <span id="badge-tentativas" class="badge badge-light border text-muted p-2 mr-3 font-weight-bold" style="display: none; font-size: 0.88rem;">
+                                <span id="badge-tentativas" class="badge badge-light border text-muted p-2 mr-1 font-weight-bold" style="display: none; font-size: 0.88rem;">
                                     <i class="fas fa-history mr-1"></i> Tentativas: <span id="contador-tentativas">0 / 0</span>
                                 </span>
 
@@ -764,6 +878,10 @@
                         <div id="result" class="mt-3"></div>
                     </div>
                 </div>
+            </div>
+
+            <div id="splitter-direita-aluno" class="foco-splitter" title="Arraste para ajustar a largura do painel direito (duplo clique para restaurar)">
+                <div class="foco-splitter-grip"></div>
             </div>
 
             <div class="col-xl-3 col-lg-3 col-md-12 mb-3" id="col-direita-aluno">
@@ -985,6 +1103,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/anyword-hint.min.js"></script>
 
+    <script src="/syntaxGuideData.js?v=20261126_1"></script>
     <script src="/js/funcaoC.js?v=20261114_2"></script>
     <script src="/js/aluno.js?v=20261116_2"></script>
 </body>

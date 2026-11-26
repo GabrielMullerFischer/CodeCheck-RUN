@@ -13,6 +13,16 @@ const ActivityConfigSchema = new mongoose.Schema({
     aiLogicHints: { type: Boolean, default: true },
     aiLimitHintsEnabled: { type: Boolean, default: false },
     aiMaxHintsPerExercise: { type: Number, default: 5, min: 1, max: 200 },
+    aiMaxWarmthLevel: {
+        type: Number,
+        enum: [1, 2, 3],
+        default: 2,
+        set: (v) => {
+            const n = parseInt(v, 10);
+            return (n === 1 || n === 2 || n === 3) ? n : 2;
+        }
+    },
+    enableSyntaxGuide: { type: Boolean, default: true },
     updatedAt: { type: Date, default: Date.now }
 });
 
