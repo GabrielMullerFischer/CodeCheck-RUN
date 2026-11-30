@@ -90,6 +90,104 @@ int main(int argc, char *argv[]) {
 
 const B64_RUNNER = Buffer.from(RUNNER_C, 'utf-8').toString('base64');
 
+const LEAK_WRAP_C = `
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <unistd.h>
+
+void *__real_malloc(size_t size);
+void *__real_calloc(size_t nmemb, size_t size);
+void *__real_realloc(void *ptr, size_t size);
+void __real_free(void *ptr);
+
+typedef struct __cc_alloc_node {
+    void *ptr;
+    size_t size;
+    struct __cc_alloc_node *next;
+} __cc_alloc_node;
+
+#define __CC_HASH_BUCKETS 1024
+static __cc_alloc_node *__cc_buckets[__CC_HASH_BUCKETS];
+static size_t __cc_active_blocks = 0;
+static size_t __cc_active_bytes = 0;
+static int __cc_in_exit = 0;
+
+static unsigned int __cc_hash(void *p) {
+    return (unsigned int)(((uintptr_t)p >> 4) & (__CC_HASH_BUCKETS - 1));
+}
+
+static void __cc_track_add(void *p, size_t sz) {
+    if (!p || __cc_in_exit) return;
+    __cc_alloc_node *n = (__cc_alloc_node *)__real_malloc(sizeof(__cc_alloc_node));
+    if (!n) return;
+    unsigned int h = __cc_hash(p);
+    n->ptr = p;
+    n->size = sz;
+    n->next = __cc_buckets[h];
+    __cc_buckets[h] = n;
+    __cc_active_blocks++;
+    __cc_active_bytes += sz;
+}
+
+static void __cc_track_remove(void *p) {
+    if (!p || __cc_in_exit) return;
+    unsigned int h = __cc_hash(p);
+    __cc_alloc_node **curr = &__cc_buckets[h];
+    while (*curr) {
+        if ((*curr)->ptr == p) {
+            __cc_alloc_node *tmp = *curr;
+            *curr = tmp->next;
+            __cc_active_blocks--;
+            __cc_active_bytes -= tmp->size;
+            __real_free(tmp);
+            return;
+        }
+        curr = &(*curr)->next;
+    }
+}
+
+__attribute__((destructor))
+static void __cc_check_leaks(void) {
+    __cc_in_exit = 1;
+    if (__cc_active_blocks > 0) {
+        fprintf(stderr, "[MEMORY_LEAK] blocks=%zu bytes=%zu\\n", __cc_active_blocks, __cc_active_bytes);
+        fflush(stderr);
+        _exit(42);
+    }
+}
+
+void *__wrap_malloc(size_t size) {
+    void *p = __real_malloc(size);
+    __cc_track_add(p, size);
+    return p;
+}
+
+void *__wrap_calloc(size_t nmemb, size_t size) {
+    void *p = __real_calloc(nmemb, size);
+    __cc_track_add(p, nmemb * size);
+    return p;
+}
+
+void *__wrap_realloc(void *ptr, size_t size) {
+    void *p = __real_realloc(ptr, size);
+    if (p != NULL) {
+        if (ptr) __cc_track_remove(ptr);
+        if (size > 0) __cc_track_add(p, size);
+    } else if (size == 0 && ptr != NULL) {
+        __cc_track_remove(ptr);
+    }
+    return p;
+}
+
+void __wrap_free(void *ptr) {
+    __cc_track_remove(ptr);
+    __real_free(ptr);
+}
+`;
+
+const B64_LEAK_WRAP = Buffer.from(LEAK_WRAP_C, 'utf-8').toString('base64');
+
 // Estado interno do pool em memória:
 // podMap: podName -> { name, status: 'starting' | 'idle' | 'busy', lastUsedAt, idleTimer, isExtra }
 const podMap = new Map();
@@ -490,7 +588,7 @@ function executarComandoNoPod(podName, scriptBash, timeoutMs) {
     });
 }
 
-function montarScriptJob(code, tests, timeoutAlunoMs, jobId, useOfficialOut = false) {
+function montarScriptJob(code, tests, timeoutAlunoMs, jobId, useOfficialOut = false, options = {}) {
     const b64Code = Buffer.from(code, 'utf-8').toString('base64');
     const limitSec = timeoutAlunoMs / 1000;
     const totalTests = Array.isArray(tests) && tests.length > 0 ? tests.length : 1;
@@ -502,6 +600,21 @@ function montarScriptJob(code, tests, timeoutAlunoMs, jobId, useOfficialOut = fa
     const compileTimeoutSec = Math.max(1, Math.ceil(compileTimeoutMs / 1000));
     const safeJobId = String(jobId || Date.now()).replace(/[^a-zA-Z0-9_-]/g, '_');
     const flagOfficialOut = useOfficialOut ? '1' : '0';
+    const isLeakCheck = Boolean(options && options.leakCheck);
+    const gccCmd = isLeakCheck
+        ? 'gcc -Wall main.c /usr/local/lib/cc_leak_wrap.o -o prog -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free -lm'
+        : 'gcc -Wall main.c -o prog -lm';
+    const setupLeakWrap = isLeakCheck
+        ? `
+if [ ! -f /usr/local/lib/cc_leak_wrap.o ] || [ ! -f /var/run/codecheck/leak_wrap_v1_ready ]; then
+    mkdir -p /usr/local/lib
+    echo "${B64_LEAK_WRAP}" | base64 -d > "$CTRL_DIR/leak_wrap.c"
+    gcc -O2 -c "$CTRL_DIR/leak_wrap.c" -o /usr/local/lib/cc_leak_wrap.o
+    chmod 644 /usr/local/lib/cc_leak_wrap.o
+    rm -f "$CTRL_DIR/leak_wrap.c"
+    touch /var/run/codecheck/leak_wrap_v1_ready
+fi`
+        : '';
 
     let scriptTestes = `
 START_TIME_MS=$(date +%s%3N)
@@ -662,6 +775,7 @@ if [ ! -f /usr/local/bin/runner ] || [ ! -f /var/run/codecheck/runner_v6_ready ]
     rm -f "$CTRL_DIR/runner.c"
     touch /var/run/codecheck/runner_v6_ready
 fi
+${setupLeakWrap}
 
 cd "$WORK_DIR"
 echo "${b64Code}" | base64 -d > main.c
@@ -670,7 +784,7 @@ chmod 600 main.c
 
 set +e
 COMPILE_START_MS=$(date +%s%3N)
-COMPILE_ERR=$(timeout -k 1s ${compileTimeoutSec}s setpriv --reuid=65534 --regid=65534 --clear-groups bash -c 'export TMPDIR="'"$WORK_DIR"'"; ulimit -u 50; ulimit -f 50000; exec gcc -Wall main.c -o prog -lm' 2>&1)
+COMPILE_ERR=$(timeout -k 1s ${compileTimeoutSec}s setpriv --reuid=65534 --regid=65534 --clear-groups bash -c 'export TMPDIR="'"$WORK_DIR"'"; ulimit -u 50; ulimit -f 50000; exec ${gccCmd}' 2>&1)
 COMPILE_STATUS=$?
 
 if [ $COMPILE_STATUS -ne 0 ]; then
@@ -701,13 +815,13 @@ echo "STATUS:ALL_PASSED"
 `;
 }
 
-async function executarJobNoPool(code, tests, timeoutAlunoMs, jobId = Date.now(), tentativa = 1, useOfficialOut = false) {
+async function executarJobNoPool(code, tests, timeoutAlunoMs, jobId = Date.now(), tentativa = 1, useOfficialOut = false, options = {}) {
     const podName = await adquirirPod();
     let teveErroGrave = false;
     const inicioJobMs = Date.now();
 
     try {
-        const scriptJob = montarScriptJob(code, tests, timeoutAlunoMs, jobId, useOfficialOut);
+        const scriptJob = montarScriptJob(code, tests, timeoutAlunoMs, jobId, useOfficialOut, options);
         const b64GzScript = zlib.gzipSync(Buffer.from(scriptJob, 'utf-8')).toString('base64');
         const comando = `echo "${b64GzScript}" | base64 -d | gzip -d | /bin/bash`;
 
@@ -718,41 +832,26 @@ async function executarJobNoPool(code, tests, timeoutAlunoMs, jobId = Date.now()
         const resultado = await executarComandoNoPod(podName, comando, timeoutExecMs);
         let outputStr = (resultado.stdout || resultado.stderr || '').toString();
 
-        // Se o output foi interrompido sem emitir STATUS:, o contêiner ou processo sofreu morte abrupta (ex: OOM-Killer do kernel/K8s)
-        if (!outputStr.includes('STATUS:')) {
+        // Se o output foi interrompido antes de concluir (nem COMPILATION_ERROR nem ALL_PASSED), o contêiner/processo sofreu morte abrupta (ex: OOM-Killer do kernel/K8s)
+        if (!outputStr.includes('STATUS:COMPILATION_ERROR') && !outputStr.includes('STATUS:ALL_PASSED')) {
             teveErroGrave = true;
-            try {
-                const podStatus = await apiGetPod(podName);
-                const isOom = podStatus?.status?.containerStatuses?.some(cs => 
-                    cs.state?.terminated?.reason === 'OOMKilled' || 
-                    cs.lastState?.terminated?.reason === 'OOMKilled'
-                );
-                const compilarOk = outputStr.includes('STATUS:COMPILED_OK');
-                const tempoTotalDecorrido = Date.now() - inicioJobMs;
+            const podStatus = await apiReadPodStatus(podName);
+            const isOom = podStatus?.status?.containerStatuses?.some(cs =>
+                cs.state?.terminated?.reason === 'OOMKilled' ||
+                cs.lastState?.terminated?.reason === 'OOMKilled'
+            );
+            const compilarOk = outputStr.includes('STATUS:COMPILED_OK');
+            const tempoTotalDecorrido = Date.now() - inicioJobMs;
 
-                if (!compilarOk) {
-                    const msgComp = (isOom || tempoTotalDecorrido < compileTimeoutMs)
-                        ? "main.c:1:1: error: Falha na compilação: limite de memória excedido (512 MiB) durante o processamento do código-fonte (verifique diretivas #include ou macros infinitas como #include </dev/zero>)."
-                        : `main.c:1:1: error: Falha na compilação: tempo limite de compilação excedido (${Math.ceil(compileTimeoutMs / 1000)}s) ou esgotamento de recursos ao compilar.`;
-                    outputStr = `STATUS:COMPILATION_ERROR\nERR_B64:${Buffer.from(msgComp).toString('base64')}\n`;
-                } else if (tempoTotalDecorrido >= timeoutAlunoMs) {
-                    outputStr = `---STEP---\nINDEX:0\nSTATUS:HARD_TIME_LIMIT\nGOT_B64:\n`;
-                } else {
-                    outputStr = `---STEP---\nINDEX:0\nSTATUS:RUNTIME_ERROR\nERR_B64:${Buffer.from('O processo foi encerrado abruptamente pelo sistema (possível esgotamento do limite de memória de 512 MiB ou OOM-Killer). [SIGKILL]').toString('base64')}\n`;
-                }
-            } catch {
-                const compilarOk = outputStr.includes('STATUS:COMPILED_OK');
-                const tempoTotalDecorrido = Date.now() - inicioJobMs;
-                if (!compilarOk) {
-                    const msgComp = tempoTotalDecorrido < compileTimeoutMs
-                        ? "main.c:1:1: error: Falha na compilação: limite de memória excedido (512 MiB) durante o processamento do código-fonte (verifique diretivas #include ou macros infinitas como #include </dev/zero>)."
-                        : `main.c:1:1: error: Falha na compilação: tempo limite de compilação excedido (${Math.ceil(compileTimeoutMs / 1000)}s) ou esgotamento de recursos ao compilar.`;
-                    outputStr = `STATUS:COMPILATION_ERROR\nERR_B64:${Buffer.from(msgComp).toString('base64')}\n`;
-                } else if (tempoTotalDecorrido >= timeoutAlunoMs) {
-                    outputStr = `---STEP---\nINDEX:0\nSTATUS:HARD_TIME_LIMIT\nGOT_B64:\n`;
-                } else {
-                    outputStr = `---STEP---\nINDEX:0\nSTATUS:RUNTIME_ERROR\nERR_B64:${Buffer.from('O processo foi encerrado abruptamente pelo sistema (possível esgotamento do limite de memória de 512 MiB ou OOM-Killer). [SIGKILL]').toString('base64')}\n`;
-                }
+            if (!compilarOk) {
+                const msgComp = (isOom || tempoTotalDecorrido < compileTimeoutMs)
+                    ? "main.c:1:1: error: Falha na compilação: limite de memória excedido (512 MiB) durante o processamento do código-fonte (verifique diretivas #include ou macros infinitas como #include </dev/zero>)."
+                    : `main.c:1:1: error: Falha na compilação: tempo limite de compilação excedido (${Math.ceil(compileTimeoutMs / 1000)}s) ou esgotamento de recursos ao compilar.`;
+                outputStr = `STATUS:COMPILATION_ERROR\nERR_B64:${Buffer.from(msgComp).toString('base64')}\n`;
+            } else if (tempoTotalDecorrido >= timeoutAlunoMs) {
+                outputStr = `---STEP---\nINDEX:0\nSTATUS:HARD_TIME_LIMIT\nGOT_B64:\n`;
+            } else {
+                outputStr = `---STEP---\nINDEX:0\nSTATUS:RUNTIME_ERROR\nERR_B64:${Buffer.from('O processo foi encerrado abruptamente pelo sistema (possível esgotamento do limite de memória de 512 MiB ou OOM-Killer). [SIGKILL]').toString('base64')}\n`;
             }
         }
 
@@ -764,7 +863,7 @@ async function executarJobNoPool(code, tests, timeoutAlunoMs, jobId = Date.now()
         if (tentativa === 1) {
             console.warn(`[WarmPool] Pod ${podName} indisponível ou parado (${err.message}). Auto-recuperando e tentando novamente...`);
             liberarPod(podName, true);
-            return await executarJobNoPool(code, tests, timeoutAlunoMs, jobId, 2, useOfficialOut);
+            return await executarJobNoPool(code, tests, timeoutAlunoMs, jobId, 2, useOfficialOut, options);
         }
         throw err;
     } finally {
@@ -954,5 +1053,6 @@ module.exports = {
     executarJobNoPool,
     adquirirPod,
     liberarPod,
-    B64_RUNNER
+    B64_RUNNER,
+    B64_LEAK_WRAP
 };

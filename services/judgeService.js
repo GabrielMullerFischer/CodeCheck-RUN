@@ -44,11 +44,25 @@ async function isAlreadyRunning(containerName) {
     return !conseguiuTrava;
 }
 
+function getMaxSubmissionQueueSize() {
+    const parsed = parseInt(process.env.MAX_SUBMISSION_QUEUE_SIZE, 10);
+    if (!Number.isFinite(parsed) || parsed < 1) return 100;
+    return parsed;
+}
+
 function adquirirVagaNaFila(timeoutMs = QUEUE_WAIT_TIMEOUT_MS) {
     return new Promise((resolve, reject) => {
         if (activeExecutions < MAX_CONCURRENT) {
             activeExecutions++;
             return resolve();
+        }
+
+        const maxQueueSize = getMaxSubmissionQueueSize();
+        if (executionQueue.length >= maxQueueSize) {
+            const err = new Error("A fila de compilação está cheia no momento. Aguarde alguns segundos e clique em RUN novamente.");
+            err.code = 'SUBMISSION_QUEUE_FULL';
+            err.statusCode = 503;
+            return reject(err);
         }
 
         let timer = null;
@@ -313,6 +327,7 @@ function gerarMainOcultaFuncao(sig, floatPrecision, isCustomDebug) {
     const leituras = [];
     const autos = [];
     const args = [];
+    const liberacoes = [];
 
     sig.params.forEach((p, idx) => {
         const v = `__cc_p${idx}`;
@@ -339,6 +354,7 @@ function gerarMainOcultaFuncao(sig, floatPrecision, isCustomDebug) {
             leituras.push('    getchar();');
             leituras.push(`    char *${v} = (char *)calloc((size_t)${len} + ${(p.fixedLen || 0) + 1024}, 1);`);
             leituras.push(`    if (${len} > 0 && fread(${v}, 1, (size_t)${len}, stdin) != (size_t)${len}) {}`);
+            liberacoes.push(`    free(${v});`);
             return;
         }
 
@@ -350,6 +366,7 @@ function gerarMainOcultaFuncao(sig, floatPrecision, isCustomDebug) {
             leituras.push(`    if (scanf("%d", &${len}) != 1 || ${len} < 0) ${len} = 0;`);
             leituras.push(`    ${info.decl} *${v} = (${info.decl} *)calloc((size_t)${len} + ${(p.fixedLen || 0) + 64}, sizeof(${info.decl}));`);
             leituras.push(`    for (int __cc_k = 0; __cc_k < ${len}; __cc_k++) if (scanf("${info.fmt}", &${v}[__cc_k]) != 1) {}`);
+            liberacoes.push(`    free(${v});`);
             return;
         }
 
@@ -362,6 +379,7 @@ function gerarMainOcultaFuncao(sig, floatPrecision, isCustomDebug) {
             leituras.push(`    for (int __cc_a = 0; __cc_a < ${rows}; __cc_a++)`);
             leituras.push(`        for (int __cc_b = 0; __cc_b < ${cols}; __cc_b++)`);
             leituras.push(`            if (scanf("${info.fmt}", &${v}[__cc_a][__cc_b]) != 1) {}`);
+            liberacoes.push(`    free(${v});`);
         } else {
             leituras.push(`    ${info.decl} **${v} = (${info.decl} **)calloc((size_t)${rows} + 1, sizeof(${info.decl} *));`);
             leituras.push(`    for (int __cc_a = 0; __cc_a < ${rows}; __cc_a++) {`);
@@ -369,6 +387,8 @@ function gerarMainOcultaFuncao(sig, floatPrecision, isCustomDebug) {
             leituras.push(`        for (int __cc_b = 0; __cc_b < ${cols}; __cc_b++)`);
             leituras.push(`            if (scanf("${info.fmt}", &${v}[__cc_a][__cc_b]) != 1) {}`);
             leituras.push('    }');
+            liberacoes.push(`    for (int __cc_a = 0; __cc_a < ${rows}; __cc_a++) free(${v}[__cc_a]);`);
+            liberacoes.push(`    free(${v});`);
         }
     });
 
@@ -393,6 +413,7 @@ function gerarMainOcultaFuncao(sig, floatPrecision, isCustomDebug) {
         impressaoRetorno,
         '        if (__cc_out != stdout) fclose(__cc_out);',
         '    }',
+        ...liberacoes,
         '    return 0;',
         '}'
     ].join('\n');
@@ -556,6 +577,84 @@ function prepararTestesOrdenados(array, chaveOrdem = null) {
     return [...visiveis, ...ocultosOrdenados];
 }
 
+function shouldCheckMemoryLeaks(opcoesExercicio = null) {
+    if (opcoesExercicio && typeof opcoesExercicio.checkMemoryLeaks === 'boolean') {
+        return opcoesExercicio.checkMemoryLeaks;
+    }
+    const raw = String(process.env.CHECK_MEMORY_LEAKS || 'true').trim().toLowerCase();
+    return raw !== 'false' && raw !== '0' && raw !== 'no';
+}
+
+function codigoUsaAlocacaoDinamica(code) {
+    if (!code || typeof code !== 'string') return false;
+    const semComentarios = code
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\/\/.*$/gm, '');
+    return /\b(malloc|calloc|realloc)\s*\(/.test(semComentarios);
+}
+
+function analisarResultadoLeakCheck(rawOutput, testCase, timeoutAlunoMs) {
+    const res = processarResultadoSandbox(rawOutput, [testCase], timeoutAlunoMs);
+    const errText = res && res.details ? String(res.details) : '';
+    const match = errText.match(/\[MEMORY_LEAK\]\s*blocks=(\d+)\s+bytes=(\d+)/);
+    if (match) {
+        const blocks = parseInt(match[1], 10);
+        const bytes = parseInt(match[2], 10);
+        return {
+            leaked: true,
+            blocks,
+            bytes,
+            details: `[MEMORY_LEAK] Vazamento de memória detectado: ${blocks} bloco(s) (${bytes} byte(s)) alocado(s) com malloc/calloc/realloc não foram liberados com free() antes do término do programa.`
+        };
+    }
+    return { leaked: false };
+}
+
+async function verificarMemoryLeak(codeParaExecutar, testCase, timeoutAlunoMs, containerName, useOfficialOut = false) {
+    const leakJobId = `${containerName || Date.now()}_leak`;
+    try {
+        let outputBruto;
+        try {
+            outputBruto = await warmPoolService.executarJobNoPool(
+                codeParaExecutar,
+                [testCase],
+                timeoutAlunoMs,
+                leakJobId,
+                1,
+                useOfficialOut,
+                { leakCheck: true }
+            );
+            return analisarResultadoLeakCheck(outputBruto, testCase, timeoutAlunoMs);
+        } catch (poolErr) {
+            console.warn(`[Judge] Warm pool falhou no leak check (${poolErr.message}). Usando Pod efêmero...`);
+            const resEphem = await executarProcessoDeTesteK8sIndividual(
+                codeParaExecutar,
+                [testCase],
+                leakJobId,
+                timeoutAlunoMs,
+                useOfficialOut,
+                { leakCheck: true }
+            );
+            const errText = resEphem && resEphem.details ? String(resEphem.details) : '';
+            const match = errText.match(/\[MEMORY_LEAK\]\s*blocks=(\d+)\s+bytes=(\d+)/);
+            if (match) {
+                const blocks = parseInt(match[1], 10);
+                const bytes = parseInt(match[2], 10);
+                return {
+                    leaked: true,
+                    blocks,
+                    bytes,
+                    details: `[MEMORY_LEAK] Vazamento de memória detectado: ${blocks} bloco(s) (${bytes} byte(s)) alocado(s) com malloc/calloc/realloc não foram liberados com free() antes do término do programa.`
+                };
+            }
+            return { leaked: false };
+        }
+    } catch (err) {
+        console.warn(`[Judge] Verificação de memory leak indisponível (${err.message}).`);
+        return { leaked: false };
+    }
+}
+
 async function runTests(code, tests, containerName, timeLimitMs, chaveOrdem = null, opcoesExercicio = null) {
     const uid = extrairUserId(containerName);
     if (uid) activeUsers.set(uid, Date.now());
@@ -564,6 +663,7 @@ async function runTests(code, tests, containerName, timeLimitMs, chaveOrdem = nu
 
     const preparo = prepararCodigoPorModo(code, opcoesExercicio || {});
     if (!preparo.valido) {
+        liberarTravaUsuario(containerName);
         return {
             status: 'Compilation Error',
             details: preparo.error || 'Violação de linha protegida pelo professor.',
@@ -583,6 +683,7 @@ async function runTests(code, tests, containerName, timeLimitMs, chaveOrdem = nu
             const t = (tests[i] && typeof tests[i].toObject === 'function') ? tests[i].toObject() : { ...tests[i] };
             const conv = FuncaoC.converterParaStdin(t.input || '', preparo.sig);
             if (!conv.ok) {
+                liberarTravaUsuario(containerName);
                 return {
                     status: 'Runtime Error',
                     details: `Entrada inválida para a função${tests.length > 1 ? ` (caso de teste #${i + 1})` : ''}: ${conv.erro}.`,
@@ -611,7 +712,12 @@ async function runTests(code, tests, containerName, timeLimitMs, chaveOrdem = nu
         });
     }
 
-    await adquirirVagaNaFila();
+    try {
+        await adquirirVagaNaFila();
+    } catch (queueErr) {
+        liberarTravaUsuario(containerName);
+        throw queueErr;
+    }
     try {
         const testesOrdenados = prepararTestesOrdenados(tests, chaveEfetiva);
         const padraoTempoLimiteMs = Number(process.env.DEFAULT_TIME_LIMIT_MS || process.env.DEFAULT_EXECUTION_TIME_LIMIT_MS) || 5000;
@@ -632,6 +738,32 @@ async function runTests(code, tests, containerName, timeLimitMs, chaveOrdem = nu
         } catch (poolErr) {
             console.warn(`[Judge] Warm pool falhou ou indisponível (${poolErr.message}). Utilizando fallback para Pod efêmero...`);
             resultadoFinal = await executarProcessoDeTesteK8sIndividual(codeParaExecutar, testesOrdenados, containerName, timeoutAlunoMs, useOfficialOut);
+        }
+
+        if (
+            resultadoFinal &&
+            resultadoFinal.status === 'Accepted' &&
+            !opcoesExercicio?.isCustomDebug &&
+            shouldCheckMemoryLeaks(opcoesExercicio) &&
+            codigoUsaAlocacaoDinamica(code) &&
+            testesOrdenados.length > 0
+        ) {
+            const leakRes = await verificarMemoryLeak(
+                codeParaExecutar,
+                testesOrdenados[0],
+                timeoutAlunoMs,
+                containerName,
+                useOfficialOut
+            );
+            if (leakRes && leakRes.leaked) {
+                resultadoFinal = {
+                    ...resultadoFinal,
+                    status: 'Runtime Error',
+                    details: leakRes.details,
+                    percentage: 0,
+                    passedCount: 0
+                };
+            }
         }
 
         // Quando o aluno acerta todos os testes (Accepted), reembaralha os ocultos para o próximo envio;
@@ -656,7 +788,7 @@ async function runTests(code, tests, containerName, timeLimitMs, chaveOrdem = nu
     }
 }
 
-async function executarProcessoDeTesteK8sIndividual(code, tests, containerName, timeoutAlunoMs, useOfficialOut = false) {
+async function executarProcessoDeTesteK8sIndividual(code, tests, containerName, timeoutAlunoMs, useOfficialOut = false, options = {}) {
     const podName = (containerName || `judge-${Date.now()}`).toLowerCase().replace(/[^a-z0-9-]/g, '-');
     const targetNs = process.env.K8S_NAMESPACE || namespace || 'default';
 
@@ -666,7 +798,7 @@ async function executarProcessoDeTesteK8sIndividual(code, tests, containerName, 
     const memLim = process.env.K8S_MEMORY_LIMIT || '512Mi';
     const image = process.env.K8S_IMAGE || 'gcc:latest';
 
-    const runnerScript = gerarScriptSandbox(code, tests, timeoutAlunoMs, useOfficialOut);
+    const runnerScript = gerarScriptSandbox(code, tests, timeoutAlunoMs, useOfficialOut, options);
     const b64GzRunner = zlib.gzipSync(Buffer.from(runnerScript, 'utf-8')).toString('base64');
 
     const podManifest = {
@@ -763,7 +895,7 @@ async function executarProcessoDeTesteK8sIndividual(code, tests, containerName, 
     }
 }
 
-function gerarScriptSandbox(code, tests, timeLimitMs, useOfficialOut = false) {
+function gerarScriptSandbox(code, tests, timeLimitMs, useOfficialOut = false, options = {}) {
     const b64Code = Buffer.from(code, 'utf-8').toString('base64');
     const limitSec = timeLimitMs / 1000;
     const totalTests = Array.isArray(tests) && tests.length > 0 ? tests.length : 1;
@@ -774,6 +906,19 @@ function gerarScriptSandbox(code, tests, timeLimitMs, useOfficialOut = false) {
     const compileTimeoutMs = Number(process.env.COMPILE_TIMEOUT) || 30000;
     const compileTimeoutSec = Math.max(1, Math.ceil(compileTimeoutMs / 1000));
     const flagOfficialOut = useOfficialOut ? '1' : '0';
+    const isLeakCheck = Boolean(options && options.leakCheck);
+    const gccCmd = isLeakCheck
+        ? 'gcc -Wall main.c /usr/local/lib/cc_leak_wrap.o -o prog -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free -lm'
+        : 'gcc -Wall main.c -o prog -lm';
+    const b64LeakWrap = warmPoolService.B64_LEAK_WRAP;
+    const setupLeakWrap = isLeakCheck
+        ? `
+mkdir -p /usr/local/lib
+echo "${b64LeakWrap}" | base64 -d > "$CTRL_DIR/leak_wrap.c"
+gcc -O2 -c "$CTRL_DIR/leak_wrap.c" -o /usr/local/lib/cc_leak_wrap.o
+chmod 644 /usr/local/lib/cc_leak_wrap.o
+rm -f "$CTRL_DIR/leak_wrap.c"`
+        : '';
 
     const b64Runner = warmPoolService.B64_RUNNER;
 
@@ -924,13 +1069,14 @@ mkdir -p "$BIN_DIR" && chmod 755 "$BIN_DIR"
 mkdir -p "$WORK_DIR" && chown 65534:65534 "$WORK_DIR" && chmod 700 "$WORK_DIR"
 
 cd "$WORK_DIR"
+${setupLeakWrap}
 echo "${b64Code}" | base64 -d > main.c
 chown 65534:65534 main.c
 chmod 600 main.c
 
 set +e
 COMPILE_START_MS=$(date +%s%3N)
-COMPILE_ERR=$(timeout -k 1s ${compileTimeoutSec}s setpriv --reuid=65534 --regid=65534 --clear-groups bash -c 'export TMPDIR="'"$WORK_DIR"'"; ulimit -u 50; ulimit -f 50000; exec gcc -Wall main.c -o prog -lm' 2>&1)
+COMPILE_ERR=$(timeout -k 1s ${compileTimeoutSec}s setpriv --reuid=65534 --regid=65534 --clear-groups bash -c 'export TMPDIR="'"$WORK_DIR"'"; ulimit -u 50; ulimit -f 50000; exec ${gccCmd}' 2>&1)
 COMPILE_STATUS=$?
 
 if [ $COMPILE_STATUS -ne 0 ]; then

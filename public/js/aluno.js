@@ -1459,6 +1459,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         } else {
             removerDestaqueErro();
             let detalheMsg = data.details || data.message || 'Erro durante a execução.';
+            const ehMemoryLeak = /\[MEMORY_LEAK\]/i.test(detalheMsg);
             const ehErroInfra = detalheMsg.includes('HTTP-Code') || detalheMsg.includes('apiVersion') || detalheMsg.includes('{"kind"') || detalheMsg.includes('Kubernetes') || detalheMsg.includes('indisponível');
             if (ehErroInfra) {
                 detalheMsg = 'O ambiente de compilação está temporariamente indisponível ou reiniciando no servidor. Tente novamente em instantes.';
@@ -1471,11 +1472,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             resultDiv.innerHTML = `
                 <div class="alert alert-danger py-2">
                     ${cardDica}
-                    <div class="d-flex justify-content-between align-items-center mb-2">
+                    <div class="d-flex justify-content-between align-items-center ${ehMemoryLeak && cardDica ? 'mb-0' : 'mb-2'}">
                         <strong>${escapeHtml(data.status === 'Runtime Error' ? 'Erro de Execução' : data.status)}</strong>
                         ${badgePorcentagem}
                     </div>
-                    ${!temCasoTeste ? `<div>${escapeHtml(detalheMsg)}</div>` : `
+                    ${!temCasoTeste ? (ehMemoryLeak && cardDica ? '' : `<div>${escapeHtml(detalheMsg)}</div>`) : `
                     <div class="small mt-2">
                         <div class="d-flex align-items-center mb-1" style="padding-left: 24px;">
                             <strong>Entrada:</strong>

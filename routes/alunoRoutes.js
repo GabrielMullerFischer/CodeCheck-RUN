@@ -77,6 +77,19 @@ const draftLimiter = rateLimit({
     }
 });
 
+function responderErroSubmissao(res, err) {
+    const statusCode = (err && Number.isInteger(err.statusCode) && err.statusCode >= 400 && err.statusCode < 600)
+        ? err.statusCode
+        : 500;
+    const mensagem = (err && err.code === 'SUBMISSION_QUEUE_FULL')
+        ? err.message
+        : sanitizarMensagemErroServidor(err && err.message);
+    return res.status(statusCode).json({
+        error: mensagem,
+        ...(err && err.code ? { code: err.code } : {})
+    });
+}
+
 function sanitizarMensagemErroServidor(msg) {
     if (!msg || typeof msg !== 'string') return "O ambiente de compilação está temporariamente indisponível. Tente novamente em instantes.";
     if (
@@ -111,6 +124,10 @@ function gerarDicaDidatica(status, details, got, warnings, exerciseMode = 'main_
 
     if (status === 'Time Limit') {
         return "Tempo limite excedido: Seu programa demorou mais que o permitido para responder aos testes. Verifique se não há laços de repetição infinitos (como 'while(true)') ou se a condição de parada dos laços está correta.";
+    }
+
+    if (/\[MEMORY_LEAK\]|vazamento de mem[oó]ria|memory leak/i.test(txt)) {
+        return "Vazamento de memória detectado (Memory Leak): Seu código passou nos testes funcionais, mas deixou memória alocada dinamicamente sem liberar. Toda memória alocada com malloc(), calloc() ou realloc() deve ser liberada com free() antes do término do programa.";
     }
 
     if (/\[SIGFPE\]|SIGFPE|floating point exception|divis[aã]o por zero/i.test(txt)) {
@@ -576,7 +593,7 @@ router.post('/submit', submitLimiter, async (req, res) => {
         res.json(respostaResultado);
     } catch (err) {
         console.error("Erro na submissão:", err);
-        res.status(500).json({ error: sanitizarMensagemErroServidor(err.message) });
+        responderErroSubmissao(res, err);
     } finally {
         judgeService.liberarTravaUsuario(containerName);
     }
@@ -697,7 +714,7 @@ router.post('/test-custom', submitLimiter, async (req, res) => {
         });
     } catch (err) {
         console.error("Erro no teste customizado:", err);
-        res.status(500).json({ error: sanitizarMensagemErroServidor(err.message) });
+        responderErroSubmissao(res, err);
     } finally {
         judgeService.liberarTravaUsuario(containerName);
     }
