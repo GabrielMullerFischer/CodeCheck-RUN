@@ -593,61 +593,50 @@ function codigoUsaAlocacaoDinamica(code) {
     return /\b(malloc|calloc|realloc)\s*\(/.test(semComentarios);
 }
 
-function analisarResultadoLeakCheck(rawOutput, testCase, timeoutAlunoMs) {
-    const res = processarResultadoSandbox(rawOutput, [testCase], timeoutAlunoMs);
+function extrairLeakDeDetalhes(res) {
     const errText = res && res.details ? String(res.details) : '';
     const match = errText.match(/\[MEMORY_LEAK\]\s*blocks=(\d+)\s+bytes=(\d+)/);
-    if (match) {
-        const blocks = parseInt(match[1], 10);
-        const bytes = parseInt(match[2], 10);
-        return {
-            leaked: true,
-            blocks,
-            bytes,
-            details: `[MEMORY_LEAK] Vazamento de memória detectado: ${blocks} bloco(s) (${bytes} byte(s)) alocado(s) com malloc/calloc/realloc não foram liberados com free() antes do término do programa.`
-        };
-    }
-    return { leaked: false };
+    if (!match) return { leaked: false };
+
+    const blocks = parseInt(match[1], 10);
+    const bytes = parseInt(match[2], 10);
+    return {
+        leaked: true,
+        blocks,
+        bytes,
+        details: `[MEMORY_LEAK] Vazamento de memória detectado: ${blocks} bloco(s) (${bytes} byte(s)) alocado(s) com malloc/calloc/realloc não foram liberados com free() antes do término do programa.`
+    };
 }
 
-async function verificarMemoryLeak(codeParaExecutar, testCase, timeoutAlunoMs, containerName, useOfficialOut = false) {
+async function verificarMemoryLeak(codeParaExecutar, testsList, timeoutAlunoMs, containerName, useOfficialOut = false) {
     const leakJobId = `${containerName || Date.now()}_leak`;
+    const listaTestes = Array.isArray(testsList) && testsList.length > 0 ? testsList : [];
+    if (listaTestes.length === 0) return { leaked: false };
+
     try {
-        let outputBruto;
         try {
-            outputBruto = await warmPoolService.executarJobNoPool(
+            const outputBruto = await warmPoolService.executarJobNoPool(
                 codeParaExecutar,
-                [testCase],
+                listaTestes,
                 timeoutAlunoMs,
                 leakJobId,
                 1,
                 useOfficialOut,
                 { leakCheck: true }
             );
-            return analisarResultadoLeakCheck(outputBruto, testCase, timeoutAlunoMs);
+            const res = processarResultadoSandbox(outputBruto, listaTestes, timeoutAlunoMs);
+            return extrairLeakDeDetalhes(res);
         } catch (poolErr) {
             console.warn(`[Judge] Warm pool falhou no leak check (${poolErr.message}). Usando Pod efêmero...`);
             const resEphem = await executarProcessoDeTesteK8sIndividual(
                 codeParaExecutar,
-                [testCase],
+                listaTestes,
                 leakJobId,
                 timeoutAlunoMs,
                 useOfficialOut,
                 { leakCheck: true }
             );
-            const errText = resEphem && resEphem.details ? String(resEphem.details) : '';
-            const match = errText.match(/\[MEMORY_LEAK\]\s*blocks=(\d+)\s+bytes=(\d+)/);
-            if (match) {
-                const blocks = parseInt(match[1], 10);
-                const bytes = parseInt(match[2], 10);
-                return {
-                    leaked: true,
-                    blocks,
-                    bytes,
-                    details: `[MEMORY_LEAK] Vazamento de memória detectado: ${blocks} bloco(s) (${bytes} byte(s)) alocado(s) com malloc/calloc/realloc não foram liberados com free() antes do término do programa.`
-                };
-            }
-            return { leaked: false };
+            return extrairLeakDeDetalhes(resEphem);
         }
     } catch (err) {
         console.warn(`[Judge] Verificação de memory leak indisponível (${err.message}).`);
@@ -750,7 +739,7 @@ async function runTests(code, tests, containerName, timeLimitMs, chaveOrdem = nu
         ) {
             const leakRes = await verificarMemoryLeak(
                 codeParaExecutar,
-                testesOrdenados[0],
+                testesOrdenados,
                 timeoutAlunoMs,
                 containerName,
                 useOfficialOut
