@@ -3134,7 +3134,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                 const compileTimeoutMs = 30000;
                 let timeLimitMs = 5000;
                 if (submissaoAtivaParaCompilar && submissaoAtivaParaCompilar.exerciseId) {
-                    const exEncontrado = listaExercicios?.find(e => String(e._id) === String(submissaoAtivaParaCompilar.exerciseId));
+                    const exEncontrado = listaExerciciosModal?.find(e => String(e._id) === String(submissaoAtivaParaCompilar.exerciseId));
                     if (exEncontrado && exEncontrado.timeLimit && Number(exEncontrado.timeLimit) > 0) {
                         timeLimitMs = Number(exEncontrado.timeLimit);
                     }
@@ -3154,11 +3154,16 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                             code,
                             activityId,
                             exerciseId: submissaoAtivaParaCompilar.exerciseId,
-                            userId: 'professor_test'
+                            userId: 'professor_test',
+                            isInspecao: true
                         })
                     });
                     const data = await res.json();
-                    renderizarFeedbackModalProfessor(data);
+                    if (!res.ok) {
+                        divResultado.innerHTML = `<div class="alert alert-danger py-1 small">${escapeHtml(data?.error || 'Erro ao compilar o código.')}</div>`;
+                    } else {
+                        renderizarFeedbackModalProfessor(data);
+                    }
                 } catch (e) {
                     const msgErro = e && e.name === 'AbortError'
                         ? 'O processamento da submissão demorou mais que o esperado para responder. Tente novamente.'

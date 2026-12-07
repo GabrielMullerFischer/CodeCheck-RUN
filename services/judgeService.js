@@ -595,6 +595,22 @@ function codigoUsaAlocacaoDinamica(code) {
 
 function extrairLeakDeDetalhes(res) {
     const errText = res && res.details ? String(res.details) : '';
+
+    const overflowMatch = errText.match(/\[HEAP_OVERFLOW\]\s*type=(overflow|underflow)\s+size=(\d+)/i);
+    if (overflowMatch) {
+        const tipo = overflowMatch[1].toLowerCase();
+        const size = parseInt(overflowMatch[2], 10);
+        const descTipo = tipo === 'underflow'
+            ? 'antes do início de um bloco alocado dinamicamente (ex.: índice negativo)'
+            : 'além do limite final de um bloco alocado dinamicamente';
+        return {
+            leaked: true,
+            type: tipo,
+            size,
+            details: `[HEAP_OVERFLOW] Invasão de memória dinâmica (${tipo === 'underflow' ? 'Heap Underflow' : 'Heap Overflow'}): o programa escreveu ${descTipo} (${size} byte(s) alocados).`
+        };
+    }
+
     const match = errText.match(/\[MEMORY_LEAK\]\s*blocks=(\d+)\s+bytes=(\d+)/);
     if (!match) return { leaked: false };
 

@@ -126,8 +126,12 @@ function gerarDicaDidatica(status, details, got, warnings, exerciseMode = 'main_
         return "Tempo limite excedido: Seu programa demorou mais que o permitido para responder aos testes. Verifique se não há laços de repetição infinitos (como 'while(true)') ou se a condição de parada dos laços está correta.";
     }
 
+    if (/\[HEAP_OVERFLOW\]|invas[aã]o de mem[oó]ria din[aâ]mica|heap overflow/i.test(txt)) {
+        return "Invasão de memória dinâmica detectada: Seu código passou nos testes funcionais, mas escreveu fora dos limites de um bloco alocado dinamicamente. Revise os limites dos laços (ex.: use '< n' em vez de '<= n', evite índices negativos) e confira se o tamanho passado para malloc(), calloc() ou realloc() é suficiente.";
+    }
+
     if (/\[MEMORY_LEAK\]|vazamento de mem[oó]ria|memory leak/i.test(txt)) {
-        return "Vazamento de memória detectado (Memory Leak): Seu código passou nos testes funcionais, mas deixou memória alocada dinamicamente sem liberar. Toda memória alocada com malloc(), calloc() ou realloc() deve ser liberada com free() antes do término do programa.";
+        return "Vazamento de memória detectado: Seu código passou nos testes funcionais, mas deixou memória alocada dinamicamente sem liberar. Toda memória alocada com malloc(), calloc() ou realloc() deve ser liberada com free() antes do término do programa.";
     }
 
     if (/\[SIGFPE\]|SIGFPE|floating point exception|divis[aã]o por zero/i.test(txt)) {
@@ -164,7 +168,7 @@ function gerarDicaDidatica(status, details, got, warnings, exerciseMode = 'main_
         return "Tempo limite de compilação excedido: O compilador demorou mais que o permitido para compilar seu código. Verifique diretivas #include ou macros.";
     }
     if (/expected ';' before/i.test(txt)) {
-        return "Ponto e vírgula (;) ausente: O compilador esperava um ';' antes deste trecho ou na linha imediatamente anterior.";
+        return "Ponto e vírgula (;) ausente: O compilador esperava um ';' antes deste trecho ou na linha anterior.";
     }
     if (/expected declaration or statement at end of input|expected '}' before/i.test(txt)) {
         return "Chave '}' não fechada: Algum bloco de código (como if, else, for, while ou main) foi aberto com '{' e não teve a chave '}' correspondente fechada. Como o compilador só percebe a falta ao chegar no fim do código, o erro aponta para a última linha, mas verifique acima qual bloco ficou sem fechar.";
@@ -517,10 +521,10 @@ router.post('/submit', submitLimiter, async (req, res) => {
         }
 
         if (isModoTeste) {
-            // Professor em teste/preview: salva a solução/código atual do professor no MinIO (apenas 1 arquivo único sobrescrito),
-            // mas NUNCA grava Submission no MongoDB nem gera histórico multi-arquivos de aluno ou altera ranking.
+            // Professor em teste/preview: salva apenas no modo aluno do próprio professor (nunca na inspeção de aluno),
+            // e NUNCA grava Submission no MongoDB nem altera histórico ou ranking do aluno.
             const profId = String(ctx.userId || 'preview_user');
-            if (idExercicioFinal && ehObjectIdValido(String(idExercicioFinal))) {
+            if (!req.body?.isInspecao && idExercicioFinal && ehObjectIdValido(String(idExercicioFinal))) {
                 minioService.salvarRascunhoProfessor(profId, idExercicioFinal, code || '').catch(err => {
                     console.warn("Erro ao salvar solução de professor no MinIO:", err.message);
                 });

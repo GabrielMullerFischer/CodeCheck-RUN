@@ -94,6 +94,7 @@ const LEAK_WRAP_C = `
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
+#include <string.h>
 #include <unistd.h>
 
 void *__real_malloc(size_t size);
@@ -101,8 +102,12 @@ void *__real_calloc(size_t nmemb, size_t size);
 void *__real_realloc(void *ptr, size_t size);
 void __real_free(void *ptr);
 
+#define __CC_GUARD_SIZE 16
+#define __CC_GUARD_BYTE 0xAB
+
 typedef struct __cc_alloc_node {
-    void *ptr;
+    void *user_ptr;
+    void *raw_ptr;
     size_t size;
     struct __cc_alloc_node *next;
 } __cc_alloc_node;
@@ -117,12 +122,50 @@ static unsigned int __cc_hash(void *p) {
     return (unsigned int)(((uintptr_t)p >> 4) & (__CC_HASH_BUCKETS - 1));
 }
 
-static void __cc_track_add(void *p, size_t sz) {
-    if (!p || __cc_in_exit) return;
+static void __cc_fill_guards(void *raw, size_t size) {
+    unsigned char *base = (unsigned char *)raw;
+    memset(base, __CC_GUARD_BYTE, __CC_GUARD_SIZE);
+    memset(base + __CC_GUARD_SIZE + size, __CC_GUARD_BYTE, __CC_GUARD_SIZE);
+}
+
+static void __cc_verify_guards(const __cc_alloc_node *n) {
+    if (!n || !n->raw_ptr) return;
+    const unsigned char *front = (const unsigned char *)n->raw_ptr;
+    for (size_t i = 0; i < __CC_GUARD_SIZE; i++) {
+        if (front[i] != __CC_GUARD_BYTE) {
+            fprintf(stderr, "[HEAP_OVERFLOW] type=underflow size=%zu\\n", n->size);
+            fflush(stderr);
+            _exit(43);
+        }
+    }
+    const unsigned char *back = (const unsigned char *)n->user_ptr + n->size;
+    for (size_t i = 0; i < __CC_GUARD_SIZE; i++) {
+        if (back[i] != __CC_GUARD_BYTE) {
+            fprintf(stderr, "[HEAP_OVERFLOW] type=overflow size=%zu\\n", n->size);
+            fflush(stderr);
+            _exit(43);
+        }
+    }
+}
+
+static __cc_alloc_node *__cc_track_find(void *user_p) {
+    if (!user_p) return NULL;
+    unsigned int h = __cc_hash(user_p);
+    __cc_alloc_node *curr = __cc_buckets[h];
+    while (curr) {
+        if (curr->user_ptr == user_p) return curr;
+        curr = curr->next;
+    }
+    return NULL;
+}
+
+static void __cc_track_add(void *user_p, void *raw_p, size_t sz) {
+    if (!user_p || __cc_in_exit) return;
     __cc_alloc_node *n = (__cc_alloc_node *)__real_malloc(sizeof(__cc_alloc_node));
     if (!n) return;
-    unsigned int h = __cc_hash(p);
-    n->ptr = p;
+    unsigned int h = __cc_hash(user_p);
+    n->user_ptr = user_p;
+    n->raw_ptr = raw_p;
     n->size = sz;
     n->next = __cc_buckets[h];
     __cc_buckets[h] = n;
@@ -130,26 +173,36 @@ static void __cc_track_add(void *p, size_t sz) {
     __cc_active_bytes += sz;
 }
 
-static void __cc_track_remove(void *p) {
-    if (!p || __cc_in_exit) return;
-    unsigned int h = __cc_hash(p);
+static void *__cc_track_remove(void *user_p) {
+    if (!user_p || __cc_in_exit) return NULL;
+    unsigned int h = __cc_hash(user_p);
     __cc_alloc_node **curr = &__cc_buckets[h];
     while (*curr) {
-        if ((*curr)->ptr == p) {
+        if ((*curr)->user_ptr == user_p) {
             __cc_alloc_node *tmp = *curr;
+            __cc_verify_guards(tmp);
+            void *raw_p = tmp->raw_ptr;
             *curr = tmp->next;
             __cc_active_blocks--;
             __cc_active_bytes -= tmp->size;
             __real_free(tmp);
-            return;
+            return raw_p;
         }
         curr = &(*curr)->next;
     }
+    return NULL;
 }
 
 __attribute__((destructor))
 static void __cc_check_leaks(void) {
     __cc_in_exit = 1;
+    for (size_t i = 0; i < __CC_HASH_BUCKETS; i++) {
+        __cc_alloc_node *curr = __cc_buckets[i];
+        while (curr) {
+            __cc_verify_guards(curr);
+            curr = curr->next;
+        }
+    }
     if (__cc_active_blocks > 0) {
         fprintf(stderr, "[MEMORY_LEAK] blocks=%zu bytes=%zu\\n", __cc_active_blocks, __cc_active_bytes);
         fflush(stderr);
@@ -158,31 +211,61 @@ static void __cc_check_leaks(void) {
 }
 
 void *__wrap_malloc(size_t size) {
-    void *p = __real_malloc(size);
-    __cc_track_add(p, size);
-    return p;
+    if (size > SIZE_MAX - (2 * __CC_GUARD_SIZE)) return NULL;
+    void *raw = __real_malloc(size + (2 * __CC_GUARD_SIZE));
+    if (!raw) return NULL;
+    __cc_fill_guards(raw, size);
+    void *user_p = (unsigned char *)raw + __CC_GUARD_SIZE;
+    __cc_track_add(user_p, raw, size);
+    return user_p;
 }
 
 void *__wrap_calloc(size_t nmemb, size_t size) {
-    void *p = __real_calloc(nmemb, size);
-    __cc_track_add(p, nmemb * size);
-    return p;
+    if (nmemb != 0 && size > SIZE_MAX / nmemb) return NULL;
+    size_t total = nmemb * size;
+    if (total > SIZE_MAX - (2 * __CC_GUARD_SIZE)) return NULL;
+    void *raw = __real_malloc(total + (2 * __CC_GUARD_SIZE));
+    if (!raw) return NULL;
+    __cc_fill_guards(raw, total);
+    void *user_p = (unsigned char *)raw + __CC_GUARD_SIZE;
+    if (total > 0) memset(user_p, 0, total);
+    __cc_track_add(user_p, raw, total);
+    return user_p;
 }
 
 void *__wrap_realloc(void *ptr, size_t size) {
-    void *p = __real_realloc(ptr, size);
-    if (p != NULL) {
-        if (ptr) __cc_track_remove(ptr);
-        if (size > 0) __cc_track_add(p, size);
-    } else if (size == 0 && ptr != NULL) {
-        __cc_track_remove(ptr);
+    if (!ptr) return __wrap_malloc(size);
+    if (size == 0) {
+        void *raw_old = __cc_track_remove(ptr);
+        __real_free(raw_old ? raw_old : ptr);
+        return NULL;
     }
-    return p;
+    if (size > SIZE_MAX - (2 * __CC_GUARD_SIZE)) return NULL;
+
+    __cc_alloc_node *old_node = __cc_track_find(ptr);
+    if (!old_node) {
+        return __real_realloc(ptr, size);
+    }
+    __cc_verify_guards(old_node);
+
+    void *new_raw = __real_malloc(size + (2 * __CC_GUARD_SIZE));
+    if (!new_raw) return NULL;
+    __cc_fill_guards(new_raw, size);
+    void *new_user = (unsigned char *)new_raw + __CC_GUARD_SIZE;
+
+    size_t copy_sz = old_node->size < size ? old_node->size : size;
+    if (copy_sz > 0) memcpy(new_user, ptr, copy_sz);
+
+    void *old_raw = __cc_track_remove(ptr);
+    __real_free(old_raw ? old_raw : ptr);
+    __cc_track_add(new_user, new_raw, size);
+    return new_user;
 }
 
 void __wrap_free(void *ptr) {
-    __cc_track_remove(ptr);
-    __real_free(ptr);
+    if (!ptr) return;
+    void *raw = __cc_track_remove(ptr);
+    __real_free(raw ? raw : ptr);
 }
 `;
 
@@ -606,13 +689,13 @@ function montarScriptJob(code, tests, timeoutAlunoMs, jobId, useOfficialOut = fa
         : 'gcc -Wall main.c -o prog -lm';
     const setupLeakWrap = isLeakCheck
         ? `
-if [ ! -f /usr/local/lib/cc_leak_wrap.o ] || [ ! -f /var/run/codecheck/leak_wrap_v1_ready ]; then
+if [ ! -f /usr/local/lib/cc_leak_wrap.o ] || [ ! -f /var/run/codecheck/leak_wrap_v2_ready ]; then
     mkdir -p /usr/local/lib
     echo "${B64_LEAK_WRAP}" | base64 -d > "$CTRL_DIR/leak_wrap.c"
     gcc -O2 -c "$CTRL_DIR/leak_wrap.c" -o /usr/local/lib/cc_leak_wrap.o
     chmod 644 /usr/local/lib/cc_leak_wrap.o
     rm -f "$CTRL_DIR/leak_wrap.c"
-    touch /var/run/codecheck/leak_wrap_v1_ready
+    touch /var/run/codecheck/leak_wrap_v2_ready
 fi`
         : '';
 
