@@ -7,6 +7,11 @@ const MAX_CONCURRENT = parseInt(process.env.MAX_CONCURRENT_COMPILATIONS, 10) || 
 let activeExecutions = 0;
 const executionQueue = [];
 
+function getMaxSubmissionQueueSize() {
+    const val = parseInt(process.env.MAX_SUBMISSION_QUEUE_SIZE, 10);
+    return Number.isFinite(val) && val >= 1 ? val : 100;
+}
+
 // Mapa de usuário -> timestamp do bloqueio (libera compilação automaticamente após 45s contra travamentos)
 const activeUsers = new Map();
 const USER_LOCK_TTL_MS = 45 * 1000; // Limite máximo de 45 segundos por usuário
@@ -49,6 +54,14 @@ function adquirirVagaNaFila(timeoutMs = QUEUE_WAIT_TIMEOUT_MS) {
         if (activeExecutions < MAX_CONCURRENT) {
             activeExecutions++;
             return resolve();
+        }
+
+        const maxQueueSize = getMaxSubmissionQueueSize();
+        if (executionQueue.length >= maxQueueSize) {
+            const err = new Error("A fila de compilação está cheia no momento. Aguarde alguns segundos e clique em RUN novamente.");
+            err.code = 'SUBMISSION_QUEUE_FULL';
+            err.statusCode = 503;
+            return reject(err);
         }
 
         let timer = null;
@@ -556,6 +569,88 @@ function prepararTestesOrdenados(array, chaveOrdem = null) {
     return [...visiveis, ...ocultosOrdenados];
 }
 
+function shouldCheckMemoryLeaks(opcoesExercicio = null) {
+    if (opcoesExercicio && typeof opcoesExercicio.checkMemoryLeaks === 'boolean') {
+        return opcoesExercicio.checkMemoryLeaks;
+    }
+    const raw = String(process.env.CHECK_MEMORY_LEAKS || 'true').trim().toLowerCase();
+    return raw !== 'false' && raw !== '0' && raw !== 'no';
+}
+
+function codigoUsaAlocacaoDinamica(code) {
+    if (!code || typeof code !== 'string') return false;
+    const semComentarios = code
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\/\/.*$/gm, '');
+    return /\b(malloc|calloc|realloc)\s*\(/.test(semComentarios);
+}
+
+function extrairFalhaAuditoriaMemoria(errText) {
+    const txt = String(errText || '');
+    const overflowMatch = txt.match(/\[HEAP_OVERFLOW\]\s*type=(overflow|underflow)\s+size=(\d+)/);
+    if (overflowMatch) {
+        const kind = overflowMatch[1];
+        const bytes = parseInt(overflowMatch[2], 10);
+        const direcao = kind === 'underflow'
+            ? 'antes do início (índice negativo)'
+            : 'além do limite final';
+        return {
+            failed: true,
+            kind: 'heap_overflow',
+            bytes,
+            details: `[HEAP_OVERFLOW] Invasão de memória dinâmica detectada: o programa escreveu ${direcao} de um bloco alocado com ${bytes} byte(s) via malloc/calloc/realloc.`
+        };
+    }
+
+    const leakMatch = txt.match(/\[MEMORY_LEAK\]\s*blocks=(\d+)\s+bytes=(\d+)/);
+    if (leakMatch) {
+        const blocks = parseInt(leakMatch[1], 10);
+        const bytes = parseInt(leakMatch[2], 10);
+        return {
+            failed: true,
+            kind: 'memory_leak',
+            blocks,
+            bytes,
+            details: `[MEMORY_LEAK] Vazamento de memória detectado: ${blocks} bloco(s) (${bytes} byte(s)) alocado(s) com malloc/calloc/realloc não foram liberados com free() antes do término do programa.`
+        };
+    }
+
+    return { failed: false };
+}
+
+async function verificarAuditoriaMemoria(codeParaExecutar, testCase, timeoutAlunoMs, containerName, useOfficialOut = false) {
+    const leakJobId = `${containerName || Date.now()}_memcheck`;
+    try {
+        try {
+            const outputBruto = await warmPoolService.executarJobNoPool(
+                codeParaExecutar,
+                [testCase],
+                timeoutAlunoMs,
+                leakJobId,
+                1,
+                useOfficialOut,
+                { leakCheck: true }
+            );
+            const res = processarResultadoSandbox(outputBruto, [testCase], timeoutAlunoMs);
+            return extrairFalhaAuditoriaMemoria(res && res.details);
+        } catch (poolErr) {
+            console.warn(`[Judge] Warm pool falhou na auditoria de memória (${poolErr.message}). Usando Pod efêmero...`);
+            const resEphem = await executarProcessoDeTesteK8sIndividual(
+                codeParaExecutar,
+                [testCase],
+                leakJobId,
+                timeoutAlunoMs,
+                useOfficialOut,
+                { leakCheck: true }
+            );
+            return extrairFalhaAuditoriaMemoria(resEphem && resEphem.details);
+        }
+    } catch (err) {
+        console.warn(`[Judge] Auditoria de memória dinâmica indisponível (${err.message}).`);
+        return { failed: false };
+    }
+}
+
 async function runTests(code, tests, containerName, timeLimitMs, chaveOrdem = null, opcoesExercicio = null) {
     const uid = extrairUserId(containerName);
     if (uid) activeUsers.set(uid, Date.now());
@@ -611,7 +706,12 @@ async function runTests(code, tests, containerName, timeLimitMs, chaveOrdem = nu
         });
     }
 
-    await adquirirVagaNaFila();
+    try {
+        await adquirirVagaNaFila();
+    } catch (queueErr) {
+        liberarTravaUsuario(containerName);
+        throw queueErr;
+    }
     try {
         const testesOrdenados = prepararTestesOrdenados(tests, chaveEfetiva);
         const padraoTempoLimiteMs = Number(process.env.DEFAULT_TIME_LIMIT_MS || process.env.DEFAULT_EXECUTION_TIME_LIMIT_MS) || 5000;
@@ -632,6 +732,32 @@ async function runTests(code, tests, containerName, timeLimitMs, chaveOrdem = nu
         } catch (poolErr) {
             console.warn(`[Judge] Warm pool falhou ou indisponível (${poolErr.message}). Utilizando fallback para Pod efêmero...`);
             resultadoFinal = await executarProcessoDeTesteK8sIndividual(codeParaExecutar, testesOrdenados, containerName, timeoutAlunoMs, useOfficialOut);
+        }
+
+        if (
+            resultadoFinal &&
+            resultadoFinal.status === 'Accepted' &&
+            !opcoesExercicio?.isCustomDebug &&
+            shouldCheckMemoryLeaks(opcoesExercicio) &&
+            codigoUsaAlocacaoDinamica(code) &&
+            testesOrdenados.length > 0
+        ) {
+            const memRes = await verificarAuditoriaMemoria(
+                codeParaExecutar,
+                testesOrdenados[0],
+                timeoutAlunoMs,
+                containerName,
+                useOfficialOut
+            );
+            if (memRes && memRes.failed) {
+                resultadoFinal = {
+                    ...resultadoFinal,
+                    status: 'Runtime Error',
+                    details: memRes.details,
+                    percentage: 0,
+                    passedCount: 0
+                };
+            }
         }
 
         // Quando o aluno acerta todos os testes (Accepted), reembaralha os ocultos para o próximo envio;
@@ -656,7 +782,7 @@ async function runTests(code, tests, containerName, timeLimitMs, chaveOrdem = nu
     }
 }
 
-async function executarProcessoDeTesteK8sIndividual(code, tests, containerName, timeoutAlunoMs, useOfficialOut = false) {
+async function executarProcessoDeTesteK8sIndividual(code, tests, containerName, timeoutAlunoMs, useOfficialOut = false, options = {}) {
     const podName = (containerName || `judge-${Date.now()}`).toLowerCase().replace(/[^a-z0-9-]/g, '-');
     const targetNs = process.env.K8S_NAMESPACE || namespace || 'default';
 
@@ -666,7 +792,7 @@ async function executarProcessoDeTesteK8sIndividual(code, tests, containerName, 
     const memLim = process.env.K8S_MEMORY_LIMIT || '512Mi';
     const image = process.env.K8S_IMAGE || 'gcc:latest';
 
-    const runnerScript = gerarScriptSandbox(code, tests, timeoutAlunoMs, useOfficialOut);
+    const runnerScript = gerarScriptSandbox(code, tests, timeoutAlunoMs, useOfficialOut, options);
     const b64GzRunner = zlib.gzipSync(Buffer.from(runnerScript, 'utf-8')).toString('base64');
 
     const podManifest = {
@@ -763,146 +889,38 @@ async function executarProcessoDeTesteK8sIndividual(code, tests, containerName, 
     }
 }
 
-function gerarScriptSandbox(code, tests, timeLimitMs, useOfficialOut = false) {
+function gerarScriptSandbox(code, tests, timeLimitMs, useOfficialOut = false, options = {}) {
     const b64Code = Buffer.from(code, 'utf-8').toString('base64');
-    const limitSec = timeLimitMs / 1000;
-    const totalTests = Array.isArray(tests) && tests.length > 0 ? tests.length : 1;
-    const firstTimeoutSec = totalTests === 1
-        ? Math.max(1, Number(limitSec.toFixed(2)))
-        : Math.max(1, Number((limitSec * 0.85).toFixed(2)));
-    const firstTimeoutMs = Math.max(100, Math.round(firstTimeoutSec * 1000));
     const compileTimeoutMs = Number(process.env.COMPILE_TIMEOUT) || 30000;
     const compileTimeoutSec = Math.max(1, Math.ceil(compileTimeoutMs / 1000));
-    const flagOfficialOut = useOfficialOut ? '1' : '0';
-
     const b64Runner = warmPoolService.B64_RUNNER;
+    const b64LeakWrap = warmPoolService.B64_LEAK_WRAP;
+    const maxOutBytes = warmPoolService.MAX_OUTPUT_BYTES || (256 * 1024);
+    const blocoTestes = warmPoolService.gerarBlocoTestesSandbox(tests, timeLimitMs, useOfficialOut);
+    const isLeakCheck = Boolean(options && options.leakCheck);
+    const gccCmd = isLeakCheck
+        ? 'gcc -Wall main.c /usr/local/lib/cc_leak_wrap.o -o prog -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free -lm'
+        : 'gcc -Wall main.c -o prog -lm';
+    const setupLeakWrap = isLeakCheck
+        ? `
+mkdir -p /usr/local/lib
+echo "${b64LeakWrap}" | base64 -d > "$CTRL_DIR/leak_wrap.c"
+gcc -O2 -c "$CTRL_DIR/leak_wrap.c" -o /usr/local/lib/cc_leak_wrap.o
+chmod 644 /usr/local/lib/cc_leak_wrap.o
+rm -f "$CTRL_DIR/leak_wrap.c"`
+        : '';
 
-    let scriptTestes = `
-START_TIME_MS=$(date +%s%3N)
-HAD_TIMEOUT=0
-TIMEOUT_COUNT=0
-USE_OFFICIAL_OUT=${flagOfficialOut}
-
-format_got() {
-    local f="$1"
-    if [ -f "$f" ]; then
-        local sz
-        sz=$(wc -c < "$f" 2>/dev/null || echo 0)
-        if [ "$sz" -gt 262144 ]; then
-            (head -c 262144 "$f"; printf "\n\n[Saída truncada ao atingir o limite de 256 KiB — verifique possíveis loops infinitos de impressão]\n") | base64 -w 0
-        else
-            base64 -w 0 < "$f"
-        fi
-    else
-        echo -n ""
-    fi
-}
-
-if [ ! -f /usr/local/bin/runner ] || [ ! -f /var/run/codecheck/runner_v6_ready ]; then
+    const scriptTestes = `
+if [ ! -f /usr/local/bin/runner ] || [ ! -f /var/run/codecheck/runner_v7_ready ]; then
     echo "${b64Runner}" | base64 -d > "$CTRL_DIR/runner.c"
     gcc -O2 "$CTRL_DIR/runner.c" -o /usr/local/bin/runner
     chmod 555 /usr/local/bin/runner
     rm -f "$CTRL_DIR/runner.c"
     mkdir -p /var/run/codecheck && chmod 700 /var/run/codecheck
-    touch /var/run/codecheck/runner_v6_ready
+    touch /var/run/codecheck/runner_v7_ready
 fi
-
-run_step() {
-    local i="$1"
-    local b64In="$2"
-    echo "---STEP---"
-    echo "INDEX:$i"
-
-    NOW_MS=$(date +%s%3N)
-    ELAPSED_TOTAL=$(( NOW_MS - START_TIME_MS ))
-    if [ $ELAPSED_TOTAL -ge ${timeLimitMs} ]; then
-        HAD_TIMEOUT=1
-    fi
-
-    if [ $TIMEOUT_COUNT -ge 3 ]; then
-        echo "TIME:0.000000"
-        echo "STATUS:HARD_TIME_LIMIT"
-        echo "GOT_B64:"
-    else
-        if [ $HAD_TIMEOUT -eq 1 ]; then
-            STEP_TIMEOUT="0.15s"
-            STEP_TIMEOUT_MS=150
-        else
-            STEP_TIMEOUT="${firstTimeoutSec}s"
-            STEP_TIMEOUT_MS=${firstTimeoutMs}
-        fi
-
-        find "$WORK_DIR" -mindepth 1 -delete 2>/dev/null || true
-        cd "$WORK_DIR"
-        echo "$b64In" | base64 -d > "$CTRL_DIR/in_$i.txt"
-
-        rm -f "$CTRL_DIR/time_$i.txt" "$CTRL_DIR/err_$i.txt" "$CTRL_DIR/got_$i.txt"
-        STEP_START_MS=$(date +%s%3N)
-        timeout -k 0.5s $STEP_TIMEOUT stdbuf -o0 -e0 /usr/local/bin/runner "$BIN_DIR/prog" "$CTRL_DIR/time_$i.txt" < "$CTRL_DIR/in_$i.txt" > "$CTRL_DIR/got_$i.txt" 2> "$CTRL_DIR/err_$i.txt"
-        EXIT_CODE=$?
-        STEP_END_MS=$(date +%s%3N)
-        STEP_ELAPSED_MS=$(( STEP_END_MS - STEP_START_MS ))
-        NOW_MS=$(date +%s%3N)
-        ELAPSED_TOTAL=$(( NOW_MS - START_TIME_MS ))
-        pkill -9 -u 65534 2>/dev/null || true
-        ipcrm -a 2>/dev/null || true
-
-        if [ "$USE_OFFICIAL_OUT" = "1" ]; then
-            if [ -f "$WORK_DIR/official_got.txt" ]; then
-                cp -f "$WORK_DIR/official_got.txt" "$CTRL_DIR/got_$i.txt"
-            else
-                : > "$CTRL_DIR/got_$i.txt"
-            fi
-        fi
-        find "$WORK_DIR" -mindepth 1 -delete 2>/dev/null || true
-
-        CPUTIME=$(cat "$CTRL_DIR/time_$i.txt" 2>/dev/null || echo "0.000000")
-        echo "TIME:$CPUTIME"
-
-        ERR_CONTENT=$(cat "$CTRL_DIR/err_$i.txt" 2>/dev/null || echo "")
-
-        IS_TIMEOUT=0
-        if [ $EXIT_CODE -eq 124 ]; then
-            IS_TIMEOUT=1
-        elif echo "$ERR_CONTENT" | grep -q "HARD_TIME_LIMIT"; then
-            IS_TIMEOUT=1
-        elif [ $ELAPSED_TOTAL -ge ${timeLimitMs} ]; then
-            IS_TIMEOUT=1
-        elif [ $STEP_ELAPSED_MS -ge $(( STEP_TIMEOUT_MS - 250 )) ] && [ $EXIT_CODE -eq 137 ]; then
-            IS_TIMEOUT=1
-        elif [ $HAD_TIMEOUT -eq 1 ] || [ $TIMEOUT_COUNT -gt 0 ]; then
-            IS_TIMEOUT=1
-        fi
-
-        if [ $IS_TIMEOUT -eq 1 ]; then
-            HAD_TIMEOUT=1
-            TIMEOUT_COUNT=$(( TIMEOUT_COUNT + 1 ))
-            echo "STATUS:HARD_TIME_LIMIT"
-            echo "GOT_B64:$(format_got "$CTRL_DIR/got_$i.txt")"
-        elif [ $EXIT_CODE -eq 137 ]; then
-            echo "STATUS:RUNTIME_ERROR"
-            echo "GOT_B64:$(format_got "$CTRL_DIR/got_$i.txt")"
-            if ! echo "$ERR_CONTENT" | grep -q "SIGKILL"; then
-                ERR_CONTENT="Killed (process memory limit exceeded or OOM-Killer) [SIGKILL]"$'\n'"$ERR_CONTENT"
-            fi
-            echo "ERR_B64:$(echo -n "$ERR_CONTENT" | head -c 262144 | base64 -w 0)"
-        elif [ $EXIT_CODE -ne 0 ]; then
-            echo "STATUS:RUNTIME_ERROR"
-            echo "GOT_B64:$(format_got "$CTRL_DIR/got_$i.txt")"
-            echo "ERR_B64:$(echo -n "$ERR_CONTENT" | head -c 262144 | base64 -w 0)"
-        else
-            echo "STATUS:OK"
-            echo "GOT_B64:$(format_got "$CTRL_DIR/got_$i.txt")"
-        fi
-        rm -f "$CTRL_DIR/in_$i.txt" "$CTRL_DIR/got_$i.txt" "$CTRL_DIR/err_$i.txt" "$CTRL_DIR/time_$i.txt"
-    fi
-}
+${blocoTestes}
 `;
-
-    tests.forEach((t, i) => {
-        const b64In = Buffer.from(t.input || '', 'utf-8').toString('base64');
-        scriptTestes += `run_step ${i} "${b64In}"\n`;
-    });
 
     return `#!/usr/bin/env bash
 export http_proxy="http://127.0.0.1:0"
@@ -924,13 +942,14 @@ mkdir -p "$BIN_DIR" && chmod 755 "$BIN_DIR"
 mkdir -p "$WORK_DIR" && chown 65534:65534 "$WORK_DIR" && chmod 700 "$WORK_DIR"
 
 cd "$WORK_DIR"
+${setupLeakWrap}
 echo "${b64Code}" | base64 -d > main.c
 chown 65534:65534 main.c
 chmod 600 main.c
 
 set +e
 COMPILE_START_MS=$(date +%s%3N)
-COMPILE_ERR=$(timeout -k 1s ${compileTimeoutSec}s setpriv --reuid=65534 --regid=65534 --clear-groups bash -c 'export TMPDIR="'"$WORK_DIR"'"; ulimit -u 50; ulimit -f 50000; exec gcc -Wall main.c -o prog -lm' 2>&1)
+COMPILE_ERR=$(timeout -k 1s ${compileTimeoutSec}s setpriv --reuid=65534 --regid=65534 --clear-groups bash -c 'export TMPDIR="'"$WORK_DIR"'"; ulimit -u 50; ulimit -f 50000; exec ${gccCmd}' 2>&1)
 COMPILE_STATUS=$?
 
 if [ $COMPILE_STATUS -ne 0 ]; then
@@ -938,11 +957,11 @@ if [ $COMPILE_STATUS -ne 0 ]; then
         COMPILE_ERR="main.c:1:1: error: Falha na compilação: tempo limite excedido (${compileTimeoutSec}s) ou esgotamento de memória ao processar o código-fonte (verifique diretivas #include ou macros infinitas como #include </dev/zero>)."
     fi
     echo "STATUS:COMPILATION_ERROR"
-    echo "ERR_B64:$(echo -n "$COMPILE_ERR" | base64 -w 0)"
+    echo "ERR_B64:$(echo -n "$COMPILE_ERR" | head -c ${maxOutBytes} | base64 -w 0)"
     exit 0
 fi
 if [ -n "$COMPILE_ERR" ]; then
-    echo "WARN_B64:$(echo -n "$COMPILE_ERR" | base64 -w 0)"
+    echo "WARN_B64:$(echo -n "$COMPILE_ERR" | head -c ${maxOutBytes} | base64 -w 0)"
 fi
 
 echo "STATUS:COMPILED_OK"
@@ -952,12 +971,22 @@ chown 0:0 "$BIN_DIR/prog"
 chmod 555 "$BIN_DIR/prog"
 rm -f "$WORK_DIR/main.c"
 
-ulimit -u 50
-ulimit -f 50000
-
 ${scriptTestes}
 echo "STATUS:ALL_PASSED"
 `;
+}
+
+const MAX_OUTPUT_BYTES = warmPoolService.MAX_OUTPUT_BYTES || (256 * 1024); // 262.144 bytes (256 KiB)
+const MAX_POD_LOG_BYTES = 5 * 1024 * 1024; // 5 MiB
+
+function calcularTamanhoDecodedBase64(b64Str) {
+    if (!b64Str || typeof b64Str !== 'string') return 0;
+    const len = b64Str.length;
+    if (len === 0) return 0;
+    let padding = 0;
+    if (b64Str[len - 1] === '=') padding++;
+    if (len > 1 && b64Str[len - 2] === '=') padding++;
+    return Math.max(0, Math.floor((len * 3) / 4) - padding);
 }
 
 async function aguardarPodFinalizar(podName, ns, timeoutMs) {
@@ -980,11 +1009,27 @@ async function aguardarPodFinalizar(podName, ns, timeoutMs) {
             if (phase === 'Succeeded' || phase === 'Failed') {
                 let logsRes;
                 try {
-                    logsRes = await k8sApi.readNamespacedPodLog({ name: podName, namespace: targetNs });
+                    logsRes = await k8sApi.readNamespacedPodLog({
+                        name: podName,
+                        namespace: targetNs,
+                        limitBytes: MAX_POD_LOG_BYTES
+                    });
                 } catch {
-                    logsRes = await k8sApi.readNamespacedPodLog(podName, targetNs);
+                    logsRes = await k8sApi.readNamespacedPodLog(
+                        podName,
+                        targetNs,
+                        undefined,
+                        undefined,
+                        undefined,
+                        MAX_POD_LOG_BYTES
+                    );
                 }
-                return (logsRes?.body || logsRes).toString();
+                const logStr = (logsRes?.body || logsRes || '').toString();
+                const logBytes = Buffer.byteLength(logStr, 'utf-8');
+                if (logBytes >= MAX_POD_LOG_BYTES - 1024 && !logStr.includes('STATUS:ALL_PASSED') && !logStr.includes('STATUS:COMPILATION_ERROR')) {
+                    return 'STATUS:COMPILED_OK\n---STEP---\nINDEX:0\nSTATUS:OUTPUT_LIMIT_EXCEEDED\nGOT_B64:\n';
+                }
+                return logStr;
             }
         } catch { }
         await new Promise(r => setTimeout(r, 200));
@@ -994,6 +1039,7 @@ async function aguardarPodFinalizar(podName, ns, timeoutMs) {
 
 function processarResultadoSandbox(rawOutput, testsOriginais, timeoutAlunoMs = (Number(process.env.COMPILE_TIMEOUT) || 10000)) {
     const totalCount = Array.isArray(testsOriginais) ? testsOriginais.length : 0;
+    const detalhesEstouroSaida = 'Saturação de saída (Output Limit Exceeded): O programa excedeu o limite máximo de 256 KiB (262.144 bytes) de escrita em saída padrão ou arquivo (verifique possíveis loops infinitos com printf/fprintf).';
 
     if (!rawOutput || rawOutput.trim().length === 0) {
         return { status: 'Compilation Error', details: 'main.c:1:1: error: Falha na compilação: tempo limite excedido (30s) ou esgotamento de memória (512 MiB) ao processar o código-fonte (verifique diretivas #include ou macros infinitas como #include </dev/zero>).', executionTime: 0, percentage: 0, passedCount: 0, totalCount };
@@ -1001,7 +1047,13 @@ function processarResultadoSandbox(rawOutput, testsOriginais, timeoutAlunoMs = (
 
     if (rawOutput.includes('STATUS:COMPILATION_ERROR')) {
         const match = rawOutput.match(/ERR_B64:([A-Za-z0-9+/=]+)/);
-        const details = match ? Buffer.from(match[1], 'base64').toString('utf-8') : 'Erro de compilação.';
+        const errB64 = match ? match[1] : '';
+        let details = 'Erro de compilação.';
+        if (errB64) {
+            details = calcularTamanhoDecodedBase64(errB64) > MAX_OUTPUT_BYTES
+                ? Buffer.from(errB64.slice(0, Math.ceil(MAX_OUTPUT_BYTES / 3) * 4), 'base64').toString('utf-8')
+                : Buffer.from(errB64, 'base64').toString('utf-8');
+        }
         return { status: 'Compilation Error', details, executionTime: 0, percentage: 0, passedCount: 0, totalCount };
     }
 
@@ -1010,7 +1062,10 @@ function processarResultadoSandbox(rawOutput, testsOriginais, timeoutAlunoMs = (
     }
 
     const warnMatch = rawOutput.match(/WARN_B64:([A-Za-z0-9+/=]*)/);
-    const warnings = warnMatch && warnMatch[1] ? Buffer.from(warnMatch[1], 'base64').toString('utf-8') : '';
+    const warnB64 = warnMatch ? warnMatch[1] : '';
+    const warnings = (warnB64 && calcularTamanhoDecodedBase64(warnB64) <= MAX_OUTPUT_BYTES)
+        ? Buffer.from(warnB64, 'base64').toString('utf-8')
+        : '';
 
     const steps = rawOutput.split('---STEP---').slice(1);
     let maxTime = 0;
@@ -1035,7 +1090,31 @@ function processarResultadoSandbox(rawOutput, testsOriginais, timeoutAlunoMs = (
         if (durMs > maxTime) maxTime = durMs;
 
         const gotMatch = step.match(/GOT_B64:([A-Za-z0-9+/=]*)/);
-        const got = gotMatch && gotMatch[1] ? Buffer.from(gotMatch[1], 'base64').toString('utf-8') : '';
+        const gotB64 = gotMatch ? gotMatch[1] : '';
+        const errMatch = step.match(/ERR_B64:([A-Za-z0-9+/=]*)/);
+        const errB64 = errMatch ? errMatch[1] : '';
+
+        // Validação estrita ANTES de decodificar qualquer conteúdo para a memória RAM do Node.js
+        const gotBytesEstimados = calcularTamanhoDecodedBase64(gotB64);
+        const errBytesEstimados = calcularTamanhoDecodedBase64(errB64);
+        if (stepStatus === 'OUTPUT_LIMIT_EXCEEDED' || gotBytesEstimados > MAX_OUTPUT_BYTES || errBytesEstimados > MAX_OUTPUT_BYTES) {
+            primeiroErro = {
+                status: 'Output Limit Exceeded',
+                details: detalhesEstouroSaida,
+                executionTime: durMs
+            };
+            break;
+        }
+
+        const got = gotB64 ? Buffer.from(gotB64, 'base64').toString('utf-8') : '';
+        if (Buffer.byteLength(got, 'utf-8') > MAX_OUTPUT_BYTES || got.includes('Saída truncada ao atingir o limite de 256 KiB')) {
+            primeiroErro = {
+                status: 'Output Limit Exceeded',
+                details: detalhesEstouroSaida,
+                executionTime: durMs
+            };
+            break;
+        }
         if (got) ultimoGot = got;
 
         const testItem = testsOriginais[idx] || {};
@@ -1051,10 +1130,17 @@ function processarResultadoSandbox(rawOutput, testsOriginais, timeoutAlunoMs = (
                 };
             }
         } else if (stepStatus === 'RUNTIME_ERROR' || !stepStatus) {
-            const errMatch = step.match(/ERR_B64:([A-Za-z0-9+/=]*)/);
-            let details = errMatch && errMatch[1] ? Buffer.from(errMatch[1], 'base64').toString('utf-8') : '';
+            let details = errB64 ? Buffer.from(errB64, 'base64').toString('utf-8') : '';
             if (!stepStatus && !details) {
                 details = 'O processo foi encerrado abruptamente pelo sistema (possível esgotamento do limite de memória de 512 MiB ou OOM-Killer). [SIGKILL]';
+            }
+            if (/\[SIGXFSZ\]|File size limit exceeded/i.test(details)) {
+                primeiroErro = {
+                    status: 'Output Limit Exceeded',
+                    details: detalhesEstouroSaida,
+                    executionTime: durMs
+                };
+                break;
             }
             if (!primeiroErro) {
                 primeiroErro = {
@@ -1122,7 +1208,7 @@ function processarResultadoSandbox(rawOutput, testsOriginais, timeoutAlunoMs = (
     }
 
     if (primeiroErro) {
-        return {
+        const resultadoComErro = {
             ...primeiroErro,
             casosAprovados,
             warnings,
@@ -1131,6 +1217,10 @@ function processarResultadoSandbox(rawOutput, testsOriginais, timeoutAlunoMs = (
             passedCount,
             totalCount
         };
+        if (primeiroErro.status === 'Output Limit Exceeded') {
+            delete resultadoComErro.casosAprovados;
+        }
+        return resultadoComErro;
     }
 
     return {
@@ -1150,6 +1240,13 @@ module.exports = {
     prepararCodigoPorModo,
     extrairAssinaturaFuncaoC,
     limparComentariosInput,
+    processarResultadoSandbox,
+    gerarScriptSandbox,
+    calcularTamanhoDecodedBase64,
+    getMaxSubmissionQueueSize,
+    adquirirVagaNaFila,
+    liberarVagaNaFila,
+    MAX_OUTPUT_BYTES,
     isAlreadyRunning,
     liberarTravaUsuario,
     inicializarPool: warmPoolService.inicializarPool,

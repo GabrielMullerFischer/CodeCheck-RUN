@@ -1,77 +1,132 @@
 document.addEventListener('DOMContentLoaded', async () => {
+
+    // =========================================================================
+    // 1. Estado, Constantes, Referências DOM e Utilitários Gerais
+    // =========================================================================
+    const $ = (id) => document.getElementById(id);
+
     const urlParams = new URLSearchParams(window.location.search);
     const ltiToken = urlParams.get('ltik') || document.querySelector('meta[name="ltik"]')?.content || '';
     const activityIdMeta = document.querySelector('meta[name="activity-id"]');
     const activityId = activityIdMeta ? activityIdMeta.content.trim() : '';
     const listId = urlParams.get('listId') || '';
     const exerciseIdParam = urlParams.get('exerciseId') || '';
-    const tituloEl = document.getElementById('nome-questao');
-    const descEl = document.getElementById('descricao-questao');
-    const containerExemplos = document.getElementById('container-exemplos-questao');
-    const valTempoLimite = document.getElementById('val-tempo-limite');
-    const infoTempoLimite = document.getElementById('info-tempo-limite');
-    const navContainer = document.getElementById('container-nav-questoes');
-    const btnAnterior = document.getElementById('btn-exercicio-anterior');
-    const btnProximo = document.getElementById('btn-exercicio-proximo');
-    const btnSubmit = document.getElementById('btnSubmit');
-    const wrapperBtnSubmit = document.getElementById('wrapperBtnSubmit');
-    const resultDiv = document.getElementById('result');
-    const textareaEl = document.getElementById('editor');
-    const selectTemaEditor = document.getElementById('select-tema-editor');
-    const rankPos = document.getElementById('rank-minha-pos');
-    const rankTempo = document.getElementById('rank-meu-tempo');
-    const rankLiderNome = document.getElementById('rank-lider-nome');
-    const rankLiderTempo = document.getElementById('rank-lider-tempo');
-    const tbodyModalRanking = document.getElementById('tbody-modal-ranking');
-    const selectAlunoExRanking = document.getElementById('select-aluno-ex-ranking');
-    const tbodyAlunoRankingEx = document.getElementById('tbody-aluno-ranking-exercicio');
-    const containerTop3 = document.getElementById('container-top3-placar');
-    const badgeMinhaPos = document.getElementById('placar-minha-badge-geral');
-    const boxMinhaPosDestaque = document.getElementById('box-minha-posicao-destaque');
-    const labelMinhaPosGeral = document.getElementById('label-minha-pos-geral');
-    const btnRestaurarCodigo = document.getElementById('btnRestaurarCodigo');
-    const badgeTentativas = document.getElementById('badge-tentativas');
-    const contadorTentativas = document.getElementById('contador-tentativas');
-    const customInputStdin = document.getElementById('customInputStdin');
-    const btnExecutarTesteCustom = document.getElementById('btnExecutarTesteCustom');
-    const resultTesteCustom = document.getElementById('resultTesteCustom');
-    const navHistoricoSubmissoes = document.getElementById('nav-historico-submissoes');
-    const btnSubAnterior = document.getElementById('btnSubAnterior');
-    const btnSubProximo = document.getElementById('btnSubProximo');
-    const labelHistoricoSub = document.getElementById('labelHistoricoSub');
-    const conteudoPrincipalEl = document.getElementById('conteudo-principal-aluno');
-    const rowLayoutEl = document.getElementById('row-layout-aluno');
-    const btnToggleModoFoco = document.getElementById('btnToggleModoFoco');
-    const btnReverterModoFoco = document.getElementById('btnReverterModoFoco');
-    const iconModoFoco = document.getElementById('iconModoFoco');
-    const textoModoFoco = document.getElementById('textoModoFoco');
-    const cardEnunciadoFoco = document.getElementById('card-enunciado-foco');
-    const headerEnunciadoFoco = document.getElementById('header-enunciado-foco');
-    const bodyEnunciadoFoco = document.getElementById('body-enunciado-foco');
-    const btnRetrairEnunciado = document.getElementById('btnRetrairEnunciado');
-    const iconRetrairEnunciado = document.getElementById('iconRetrairEnunciado');
-    const slotEnunciadoPadrao = document.getElementById('slot-enunciado-padrao');
-    const blocoEnunciadoQuestao = document.getElementById('bloco-enunciado-questao');
-    const hrEnunciadoPadrao = document.getElementById('hr-enunciado-padrao');
-    const splitterModoFoco = document.getElementById('splitter-modo-foco');
-    const splitterDireitaAluno = document.getElementById('splitter-direita-aluno');
-    const labelPosMinimalista = document.getElementById('label-pos-minimalista');
-    const btnTrofeuMinimalista = document.getElementById('btnTrofeuMinimalista');
-    const navContainerMini = document.getElementById('container-nav-questoes-mini');
-    const containerBtnGuiaEstruturas = document.getElementById('container-btn-guia-estruturas');
-    const btnAbrirGuiaEstruturas = document.getElementById('btnAbrirGuiaEstruturas');
-    const btnFecharGuiaEstruturas = document.getElementById('btnFecharGuiaEstruturas');
-    const painelConteudoPadraoEsquerda = document.getElementById('painel-conteudo-padrao-esquerda');
-    const painelGuiaEstruturas = document.getElementById('painel-guia-estruturas');
-    const badgeLinguagemGuia = document.getElementById('badge-linguagem-guia');
-    const inputBuscaGuiaEstruturas = document.getElementById('input-busca-guia-estruturas');
-    const containerCategoriasGuia = document.getElementById('container-categorias-guia');
-    const containerItensGuia = document.getElementById('container-itens-guia');
+
+    const dom = {
+        questao: {
+            tituloEl: $('nome-questao'),
+            descEl: $('descricao-questao'),
+            containerExemplos: $('container-exemplos-questao'),
+            valTempoLimite: $('val-tempo-limite'),
+            infoTempoLimite: $('info-tempo-limite'),
+            navContainer: $('container-nav-questoes'),
+            navContainerMini: $('container-nav-questoes-mini'),
+            btnAnterior: $('btn-exercicio-anterior'),
+            btnProximo: $('btn-exercicio-proximo'),
+            badgeTentativas: $('badge-tentativas'),
+            contadorTentativas: $('contador-tentativas')
+        },
+        layout: {
+            conteudoPrincipalEl: $('conteudo-principal-aluno'),
+            rowLayoutEl: $('row-layout-aluno'),
+            btnToggleModoFoco: $('btnToggleModoFoco'),
+            btnReverterModoFoco: $('btnReverterModoFoco'),
+            iconModoFoco: $('iconModoFoco'),
+            textoModoFoco: $('textoModoFoco'),
+            cardEnunciadoFoco: $('card-enunciado-foco'),
+            headerEnunciadoFoco: $('header-enunciado-foco'),
+            bodyEnunciadoFoco: $('body-enunciado-foco'),
+            btnRetrairEnunciado: $('btnRetrairEnunciado'),
+            iconRetrairEnunciado: $('iconRetrairEnunciado'),
+            slotEnunciadoPadrao: $('slot-enunciado-padrao'),
+            blocoEnunciadoQuestao: $('bloco-enunciado-questao'),
+            hrEnunciadoPadrao: $('hr-enunciado-padrao'),
+            splitterModoFoco: $('splitter-modo-foco'),
+            splitterDireitaAluno: $('splitter-direita-aluno')
+        },
+        editor: {
+            textareaEl: $('editor'),
+            selectTemaEditor: $('select-tema-editor'),
+            resizerAlturaEditor: $('resizer-altura-editor'),
+            btnRestaurarCodigo: $('btnRestaurarCodigo')
+        },
+        submissao: {
+            btnSubmit: $('btnSubmit'),
+            wrapperBtnSubmit: $('wrapperBtnSubmit'),
+            resultDiv: $('result'),
+            customInputStdin: $('customInputStdin'),
+            btnExecutarTesteCustom: $('btnExecutarTesteCustom'),
+            wrapperBtnTesteCustom: $('wrapperBtnTesteCustom'),
+            resultTesteCustom: $('resultTesteCustom'),
+            navHistoricoSubmissoes: $('nav-historico-submissoes'),
+            btnSubAnterior: $('btnSubAnterior'),
+            btnSubProximo: $('btnSubProximo'),
+            labelHistoricoSub: $('labelHistoricoSub')
+        },
+        guia: {
+            containerBtnGuiaEstruturas: $('container-btn-guia-estruturas'),
+            btnAbrirGuiaEstruturas: $('btnAbrirGuiaEstruturas'),
+            btnFecharGuiaEstruturas: $('btnFecharGuiaEstruturas'),
+            painelConteudoPadraoEsquerda: $('painel-conteudo-padrao-esquerda'),
+            painelGuiaEstruturas: $('painel-guia-estruturas'),
+            badgeLinguagemGuia: $('badge-linguagem-guia'),
+            inputBuscaGuiaEstruturas: $('input-busca-guia-estruturas'),
+            containerCategoriasGuia: $('container-categorias-guia'),
+            containerItensGuia: $('container-itens-guia')
+        },
+        ranking: {
+            rankPos: $('rank-minha-pos'),
+            rankTempo: $('rank-meu-tempo'),
+            rankLiderNome: $('rank-lider-nome'),
+            rankLiderTempo: $('rank-lider-tempo'),
+            tbodyModalRanking: $('tbody-modal-ranking'),
+            selectAlunoExRanking: $('select-aluno-ex-ranking'),
+            tbodyAlunoRankingEx: $('tbody-aluno-ranking-exercicio'),
+            containerTop3: $('container-top3-placar'),
+            badgeMinhaPos: $('placar-minha-badge-geral'),
+            boxMinhaPosDestaque: $('box-minha-posicao-destaque'),
+            labelMinhaPosGeral: $('label-minha-pos-geral'),
+            labelPosMinimalista: $('label-pos-minimalista'),
+            btnTrofeuMinimalista: $('btnTrofeuMinimalista')
+        },
+        cronometro: {
+            badgeCronometro: $('badge-cronometro-atividade'),
+            valCronometro: $('val-cronometro-atividade'),
+            btnConfirmarInicio: $('btnConfirmarInicio')
+        }
+    };
+
+    const {
+        tituloEl, descEl, containerExemplos, valTempoLimite, infoTempoLimite,
+        navContainer, navContainerMini, btnAnterior, btnProximo, badgeTentativas, contadorTentativas
+    } = dom.questao;
+    const {
+        conteudoPrincipalEl, rowLayoutEl, btnToggleModoFoco, btnReverterModoFoco,
+        iconModoFoco, textoModoFoco, cardEnunciadoFoco, headerEnunciadoFoco,
+        bodyEnunciadoFoco, btnRetrairEnunciado, iconRetrairEnunciado,
+        slotEnunciadoPadrao, blocoEnunciadoQuestao, hrEnunciadoPadrao,
+        splitterModoFoco, splitterDireitaAluno
+    } = dom.layout;
+    const { textareaEl, selectTemaEditor, resizerAlturaEditor, btnRestaurarCodigo } = dom.editor;
+    const {
+        btnSubmit, wrapperBtnSubmit, resultDiv, customInputStdin,
+        btnExecutarTesteCustom, wrapperBtnTesteCustom, resultTesteCustom,
+        navHistoricoSubmissoes, btnSubAnterior, btnSubProximo, labelHistoricoSub
+    } = dom.submissao;
+    const {
+        containerBtnGuiaEstruturas, btnAbrirGuiaEstruturas, btnFecharGuiaEstruturas,
+        painelConteudoPadraoEsquerda, painelGuiaEstruturas, badgeLinguagemGuia,
+        inputBuscaGuiaEstruturas, containerCategoriasGuia, containerItensGuia
+    } = dom.guia;
+    const {
+        rankPos, rankTempo, rankLiderNome, rankLiderTempo, tbodyModalRanking,
+        selectAlunoExRanking, tbodyAlunoRankingEx, containerTop3, badgeMinhaPos,
+        boxMinhaPosDestaque, labelMinhaPosGeral, labelPosMinimalista, btnTrofeuMinimalista
+    } = dom.ranking;
+    const { badgeCronometro, valCronometro, btnConfirmarInicio } = dom.cronometro;
+
     const MODELO_PADRAO = '#include <stdio.h>\n\nint main() {\n    \n    return 0;\n}';
 
-    const badgeCronometro = document.getElementById('badge-cronometro-atividade');
-    const valCronometro = document.getElementById('val-cronometro-atividade');
-    const btnConfirmarInicio = document.getElementById('btnConfirmarInicio');
     let intervaloTimer = null;
     let timerBloqueado = false;
     let modalConfirmandoAtivo = false;
@@ -91,11 +146,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     let mapaRankingsPorExercicio = {};
 
     const mapaUltimoCodigoCompilado = {};
-    const mapaUltimoCodigoAnalisadoIA = {};
     const mapaUltimoStatusCompilado = {};
     const mapaUltimoTesteCustom = {};
     const mapaTokenCompilacaoIA = {};
-    const wrapperBtnTesteCustom = document.getElementById('wrapperBtnTesteCustom');
 
     let listaSubmissoesMeta = [];
     let indiceSubmissaoAtiva = -1;
@@ -119,12 +172,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     let avisoDemoraIaConfirmado = false;
     const ehPreviewProfessor = urlParams.get('mode') === 'preview' || !activityId || activityId === 'preview';
     const AI_FETCH_TIMEOUT_MS = 185000;
+    const AI_CANCEL_COOLDOWN_MS = 10000;
+    const mapaTimerReabilitarDicaCancelada = {};
+    let tokenCompilacaoEmAndamentoIA = null;
+    let exercicioCompilacaoEmAndamentoIA = null;
 
     let enableSyntaxGuideAtividade = true;
     let linguagemAtivaGuia = 'c';
     let guiaEstruturasAberto = false;
     let categoriaAtivaGuia = 'Todas';
     let termoBuscaGuia = '';
+
+    // --- Controle do Modo Foco e Painel Lateral Redimensionável (Splitter) ---
+    let modoFocoAtivo = localStorage.getItem('codecheck_modo_foco') === 'true';
+    let enunciadoRetraidoFoco = false;
+    const ALTURA_PADRAO_NORMAL = 500;
+    const ALTURA_PADRAO_FOCO = 640;
+    let timerStatusAutoSave = null;
 
     function pedirConfirmacaoAluno({
         titulo = "Tem certeza?",
@@ -134,11 +198,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         somenteAviso = false
     } = {}) {
         return new Promise((resolve) => {
-            const modalEl = $('#modalConfirmacaoAluno');
-            const tituloElModal = document.getElementById('modalConfirmAlunoTitulo');
-            const msgElModal = document.getElementById('modalConfirmAlunoMsg');
-            const btnAcao = document.getElementById('btnModalConfirmAlunoAcao');
-            const btnCancelar = document.getElementById('btnModalConfirmAlunoCancelar');
+            const modalEl = window.jQuery('#modalConfirmacaoAluno');
+            const tituloElModal = $('modalConfirmAlunoTitulo');
+            const msgElModal = $('modalConfirmAlunoMsg');
+            const btnAcao = $('btnModalConfirmAlunoAcao');
+            const btnCancelar = $('btnModalConfirmAlunoCancelar');
 
             if (tituloElModal) tituloElModal.innerText = titulo;
             if (msgElModal) msgElModal.innerHTML = mensagem;
@@ -170,6 +234,37 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
+    function escapeHtml(str) {
+        if (str === null || str === undefined) return '';
+        return String(str)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#039;");
+    }
+
+
+    function formatarTempoExecucao(ms) {
+        if (ms === null || ms === undefined || ms === '') return '-';
+        const num = Number(ms);
+        if (isNaN(num) || num < 0) return '-';
+        if (num >= 1000) {
+            const seg = num / 1000;
+            return (seg < 10 ? seg.toFixed(2) : seg.toFixed(1)) + ' s';
+        }
+        if (num >= 100) {
+            return Math.round(num) + ' ms';
+        }
+        if (num >= 10) {
+            return num.toFixed(1) + ' ms';
+        }
+        return num.toFixed(2) + ' ms';
+    }
+
+    // =========================================================================
+    // 2. Editor CodeMirror, Modos de Exercício, Travas e Auto-Save
+    // =========================================================================
     const cKeywords = [
         'int', 'float', 'double', 'char', 'void', 'return', 'printf', 'scanf',
         'if', 'else', 'for', 'while', 'do', 'switch', 'case', 'break', 'continue',
@@ -454,10 +549,202 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    // --- Controle do Modo Foco e Painel Lateral Redimensionável (Splitter) ---
-    let modoFocoAtivo = localStorage.getItem('codecheck_modo_foco') === 'true';
-    let enunciadoRetraidoFoco = false;
+    editorCM.on('beforeChange', (cm, change) => {
+        if (bloquearEventoChange || change.origin === 'setValue') return;
+        const fromLine = change.from.line;
+        const toLine = change.to.line;
+        for (let i = fromLine; i <= toLine; i++) {
+            if (linhaEstaTravada(cm, i)) {
+                change.cancel();
+                return;
+            }
+        }
+    });
 
+    editorCM.on("inputRead", (cm, change) => {
+        if (change.text && change.text.length > 0 && /^[a-zA-Z_]$/.test(change.text[0])) {
+            cm.showHint({
+                hint: CodeMirror.hint.cCustomHint,
+                completeSingle: false
+            });
+        }
+    });
+
+    editorCM.on('change', () => {
+        removerDestaqueErro();
+        if (!bloquearEventoChange && indiceSubmissaoAtiva !== -1) {
+            indiceSubmissaoAtiva = -1;
+            atualizarBotoesHistorico();
+        }
+        atualizarEstadoBotaoCompilar();
+        atualizarEstadoBotaoTesteCustom();
+        atualizarBotaoAnaliseIA();
+
+        if (!bloquearEventoChange && indiceAtual !== -1 && listaExercicios[indiceAtual] && indiceSubmissaoAtiva === -1) {
+            const exAtual = listaExercicios[indiceAtual];
+            atualizarStatusAutoSave('local');
+            dispararCicloAutoSave(exAtual._id, editorCM.getValue());
+        }
+    });
+
+    function setCodigoNoEditor(codigo, exOpcional) {
+        bloquearEventoChange = true;
+        editorCM.setValue(codigo || '');
+        aplicarCadeadosNoEditor(exOpcional);
+        bloquearEventoChange = false;
+        atualizarEstadoBotaoCompilar();
+        atualizarEstadoBotaoTesteCustom();
+        atualizarBotaoAnaliseIA();
+    }
+
+    function posicionarCursorAposAspas() {
+        if (timerBloqueado) return;
+        setTimeout(() => {
+            const totalLinhas = editorCM.lineCount();
+            for (let i = 0; i < totalLinhas; i++) {
+                if (!linhaEstaTravada(editorCM, i)) {
+                    const linhaTexto = editorCM.getLine(i) || '';
+                    const pos = linhaTexto.indexOf('"');
+                    if (pos !== -1) {
+                        editorCM.setCursor({ line: i, ch: pos + 1 });
+                        editorCM.focus();
+                        return;
+                    }
+                }
+            }
+            for (let i = 0; i < totalLinhas; i++) {
+                if (!linhaEstaTravada(editorCM, i)) {
+                    const linhaTexto = editorCM.getLine(i) || '';
+                    editorCM.setCursor({ line: i, ch: Math.max(4, linhaTexto.length) });
+                    editorCM.focus();
+                    return;
+                }
+            }
+            editorCM.setCursor({ line: Math.min(3, totalLinhas - 1), ch: 4 });
+            editorCM.focus();
+        }, 50);
+    }
+
+    function atualizarStatusAutoSave(tipo) {
+        const el = $('statusAutoSave');
+        if (!el) return;
+        if (timerStatusAutoSave) clearTimeout(timerStatusAutoSave);
+
+        if (tipo === 'salvando') {
+            el.innerHTML = '<i class="fas fa-spinner fa-spin text-muted" style="font-size: 0.9rem;"></i>';
+            el.setAttribute('title', 'Salvando na nuvem...');
+            el.style.opacity = '0.7';
+        } else if (tipo === 'servidor') {
+            el.innerHTML = '<i class="fas fa-cloud-upload-alt text-success"></i>';
+            el.setAttribute('title', 'Salvo na nuvem');
+            el.style.opacity = '1';
+        } else if (tipo === 'local' || tipo === 'pendente') {
+            el.innerHTML = '<i class="fas fa-cloud-upload-alt text-muted"></i>';
+            el.setAttribute('title', 'Não sincronizado à nuvem');
+            el.style.opacity = '1';
+        } else if (tipo === 'limpar') {
+            el.innerHTML = '<i class="fas fa-cloud-upload-alt text-muted"></i>';
+            el.setAttribute('title', 'Não sincronizado à nuvem');
+            el.style.opacity = '0.6';
+        }
+    }
+
+    async function salvarRascunhoNoServidor(exerciseId, codigo) {
+        if (!exerciseId || indiceSubmissaoAtiva !== -1) return;
+        try {
+            atualizarStatusAutoSave('salvando');
+            const url = '/judge/save-draft' + (ltiToken ? `?ltik=${ltiToken}` : '');
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    exerciseId,
+                    code: codigo,
+                    activityId: activityId || 'preview'
+                })
+            });
+            if (res.ok) {
+                temAlteracaoPendenteServidor = false;
+                atualizarStatusAutoSave('servidor');
+            } else {
+                atualizarStatusAutoSave('local');
+            }
+        } catch (e) {
+            console.warn("Erro ao sincronizar rascunho com o servidor:", e);
+            atualizarStatusAutoSave('local');
+        }
+    }
+
+    function dispararCicloAutoSave(exerciseId, codigo) {
+        if (!exerciseId || indiceSubmissaoAtiva !== -1 || timerBloqueado) return;
+
+        // Mantém o rascunho apenas na memória da sessão atual enquanto navega entre questões
+        rascunhosSessao[exerciseId] = codigo;
+
+        // Ciclo de 30 segundos: salva exclusivamente no servidor/MinIO. Quando dispara, se digitar novamente, inicia novo ciclo de 30s
+        temAlteracaoPendenteServidor = true;
+        if (!timerSalvarServidor) {
+            timerSalvarServidor = setTimeout(async () => {
+                timerSalvarServidor = null;
+                if (temAlteracaoPendenteServidor) {
+                    const codigoAtual = editorCM ? editorCM.getValue() : codigo;
+                    await salvarRascunhoNoServidor(exerciseId, codigoAtual);
+                }
+            }, INTERVALO_SALVAR_SERVIDOR_MS);
+        }
+    }
+
+    function flushAutoSave(exerciseId, codigo) {
+        if (!exerciseId) return;
+        rascunhosSessao[exerciseId] = codigo;
+
+        if (timerSalvarServidor) {
+            clearTimeout(timerSalvarServidor);
+            timerSalvarServidor = null;
+        }
+        if (temAlteracaoPendenteServidor && indiceSubmissaoAtiva === -1) {
+            salvarRascunhoNoServidor(exerciseId, codigo);
+        }
+    }
+
+    function destacarLinhaNoEditor(numeroLinha) {
+        removerDestaqueErro();
+        if (!numeroLinha || numeroLinha < 1) return;
+        linhaErroAtiva = numeroLinha - 1;
+        editorCM.addLineClass(linhaErroAtiva, 'background', 'linha-erro-cm');
+    }
+
+    function removerDestaqueErro() {
+        if (linhaErroAtiva !== null) {
+            try {
+                editorCM.removeLineClass(linhaErroAtiva, 'background', 'linha-erro-cm');
+            } catch { }
+            linhaErroAtiva = null;
+        }
+        try {
+            const totalLinhas = editorCM.lineCount();
+            for (let i = 0; i < totalLinhas; i++) {
+                editorCM.removeLineClass(i, 'background', 'linha-erro-cm');
+                editorCM.removeLineClass(i, 'background', 'linha-suspeita-ia-cm');
+            }
+        } catch { }
+    }
+
+    function destacarLinhasSuspeitasIA(linhas) {
+        removerDestaqueErro();
+        if (!Array.isArray(linhas) || linhas.length === 0) return;
+        const totalLinhas = editorCM.lineCount();
+        linhas.forEach((n) => {
+            const num = parseInt(n, 10);
+            if (Number.isInteger(num) && num >= 1 && num <= totalLinhas) {
+                editorCM.addLineClass(num - 1, 'background', 'linha-suspeita-ia-cm');
+            }
+        });
+    }
+
+    // =========================================================================
+    // 3. Layout, Modo Foco e Splitters Redimensionáveis
+    // =========================================================================
     function ajustarTipografiaEnunciado() {
         if (!descEl) return;
         const texto = (descEl.innerText || descEl.textContent || '').trim();
@@ -492,10 +779,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         conteudoPrincipalEl.style.setProperty('--normal-left-width', `${leftPct}%`);
         conteudoPrincipalEl.style.setProperty('--normal-right-width', `${rightPct}%`);
     }
-
-    const ALTURA_PADRAO_NORMAL = 500;
-    const ALTURA_PADRAO_FOCO = 640;
-    const resizerAlturaEditor = document.getElementById('resizer-altura-editor');
 
     function obterChaveAlturaStorage() {
         const emFoco = modoFocoAtivo && window.innerWidth >= 992;
@@ -638,158 +921,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         setTimeout(() => {
             ajustarAlturaEditorModoFoco();
         }, 50);
-    }
-
-    async function copiarTextoGuia(texto) {
-        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-            try {
-                await navigator.clipboard.writeText(texto);
-                return true;
-            } catch (_) { }
-        }
-        try {
-            const ta = document.createElement('textarea');
-            ta.value = texto;
-            ta.setAttribute('readonly', '');
-            ta.style.position = 'fixed';
-            ta.style.opacity = '0';
-            document.body.appendChild(ta);
-            ta.select();
-            const ok = document.execCommand('copy');
-            document.body.removeChild(ta);
-            return ok;
-        } catch (_) {
-            return false;
-        }
-    }
-
-    function renderizarCategoriasGuia() {
-        if (!containerCategoriasGuia || !window.SyntaxGuideData) return;
-        const catalogo = window.SyntaxGuideData.obterCatalogoLinguagem(linguagemAtivaGuia);
-        if (badgeLinguagemGuia) {
-            badgeLinguagemGuia.textContent = catalogo.label || 'Linguagem C';
-        }
-        const cats = ['Todas', ...window.SyntaxGuideData.obterCategoriasLinguagem(linguagemAtivaGuia)];
-        if (!cats.includes(categoriaAtivaGuia)) {
-            categoriaAtivaGuia = 'Todas';
-        }
-
-        containerCategoriasGuia.innerHTML = '';
-        cats.forEach(cat => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = `btn btn-sm btn-outline-secondary py-1 px-2 guia-cat-btn${cat === categoriaAtivaGuia ? ' active' : ''}`;
-            btn.textContent = cat;
-            btn.onclick = () => {
-                categoriaAtivaGuia = cat;
-                renderizarCategoriasGuia();
-                renderizarItensGuia();
-            };
-            containerCategoriasGuia.appendChild(btn);
-        });
-    }
-
-    function renderizarItensGuia() {
-        if (!containerItensGuia || !window.SyntaxGuideData) return;
-        const itens = window.SyntaxGuideData.filtrarItensGuia(linguagemAtivaGuia, termoBuscaGuia, categoriaAtivaGuia);
-        containerItensGuia.innerHTML = '';
-
-        if (!itens || itens.length === 0) {
-            containerItensGuia.innerHTML = '<div class="text-center text-muted small py-4">Nenhuma estrutura encontrada para esta busca.</div>';
-            return;
-        }
-
-        itens.forEach(item => {
-            const card = document.createElement('div');
-            card.className = 'card border mb-2';
-            card.innerHTML = `
-                <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center flex-wrap" style="gap: 6px;">
-                    <div style="min-width: 0;">
-                        <div class="font-weight-bold text-dark small">${escapeHtml(item.title)}</div>
-                        <span class="badge badge-light border text-secondary font-weight-normal">${escapeHtml(item.category)}</span>
-                    </div>
-                    <button type="button" class="btn btn-xs btn-outline-secondary font-weight-bold py-0 px-2 btn-copiar-guia">
-                        Copiar
-                    </button>
-                </div>
-                <div class="card-body p-2 px-3">
-                    <p class="small text-secondary mb-2">${escapeHtml(item.description)}</p>
-                    <pre class="guia-code-pre p-2 border rounded mb-0 text-dark">${escapeHtml(item.code)}</pre>
-                </div>
-            `;
-            const btnCopiar = card.querySelector('.btn-copiar-guia');
-            if (btnCopiar) {
-                btnCopiar.onclick = async () => {
-                    const copiou = await copiarTextoGuia(item.code || '');
-                    if (copiou) {
-                        btnCopiar.textContent = 'Copiado';
-                        btnCopiar.disabled = true;
-                        setTimeout(() => {
-                            btnCopiar.textContent = 'Copiar';
-                            btnCopiar.disabled = false;
-                        }, 1500);
-                    }
-                };
-            }
-            containerItensGuia.appendChild(card);
-        });
-    }
-
-    function abrirGuiaEstruturas() {
-        if (!enableSyntaxGuideAtividade) return;
-        guiaEstruturasAberto = true;
-        aplicarLarguraSplitterSalva();
-        if (conteudoPrincipalEl) conteudoPrincipalEl.classList.add('guia-estruturas-ativo');
-        if (containerBtnGuiaEstruturas) containerBtnGuiaEstruturas.style.display = 'none';
-        if (painelConteudoPadraoEsquerda) painelConteudoPadraoEsquerda.style.display = 'none';
-        if (painelGuiaEstruturas) painelGuiaEstruturas.style.display = 'flex';
-        renderizarCategoriasGuia();
-        renderizarItensGuia();
-        if (inputBuscaGuiaEstruturas) inputBuscaGuiaEstruturas.focus();
-        setTimeout(() => {
-            if (editorCM) editorCM.refresh();
-        }, 50);
-    }
-
-    function fecharGuiaEstruturas() {
-        guiaEstruturasAberto = false;
-        if (conteudoPrincipalEl) conteudoPrincipalEl.classList.remove('guia-estruturas-ativo');
-        if (painelGuiaEstruturas) painelGuiaEstruturas.style.display = 'none';
-        if (painelConteudoPadraoEsquerda) painelConteudoPadraoEsquerda.style.display = 'block';
-        if (containerBtnGuiaEstruturas) {
-            containerBtnGuiaEstruturas.style.display = enableSyntaxGuideAtividade ? 'block' : 'none';
-        }
-        sincronizarLayoutModoFoco();
-    }
-
-    function atualizarVisibilidadeGuiaEstruturas() {
-        if (!enableSyntaxGuideAtividade) {
-            if (guiaEstruturasAberto) {
-                fecharGuiaEstruturas();
-            }
-            if (containerBtnGuiaEstruturas) containerBtnGuiaEstruturas.style.display = 'none';
-            return;
-        }
-        if (containerBtnGuiaEstruturas) {
-            containerBtnGuiaEstruturas.style.display = guiaEstruturasAberto ? 'none' : 'block';
-        }
-        if (guiaEstruturasAberto) {
-            renderizarCategoriasGuia();
-            renderizarItensGuia();
-        }
-    }
-
-    if (btnAbrirGuiaEstruturas) {
-        btnAbrirGuiaEstruturas.addEventListener('click', abrirGuiaEstruturas);
-    }
-    if (btnFecharGuiaEstruturas) {
-        btnFecharGuiaEstruturas.addEventListener('click', fecharGuiaEstruturas);
-    }
-    if (inputBuscaGuiaEstruturas) {
-        inputBuscaGuiaEstruturas.addEventListener('input', () => {
-            termoBuscaGuia = inputBuscaGuiaEstruturas.value || '';
-            renderizarItensGuia();
-        });
     }
 
     function alternarModoFoco(forcarEstado) {
@@ -955,240 +1086,181 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     sincronizarLayoutModoFoco();
 
-    editorCM.on('beforeChange', (cm, change) => {
-        if (bloquearEventoChange || change.origin === 'setValue') return;
-        const fromLine = change.from.line;
-        const toLine = change.to.line;
-        for (let i = fromLine; i <= toLine; i++) {
-            if (linhaEstaTravada(cm, i)) {
-                change.cancel();
-                return;
-            }
+    // =========================================================================
+    // 4. Dicas com IA e Guia de Estruturas
+    // =========================================================================
+    async function copiarTextoGuia(texto) {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            try {
+                await navigator.clipboard.writeText(texto);
+                return true;
+            } catch (_) { }
         }
-    });
-
-    editorCM.on("inputRead", (cm, change) => {
-        if (change.text && change.text.length > 0 && /^[a-zA-Z_]$/.test(change.text[0])) {
-            cm.showHint({
-                hint: CodeMirror.hint.cCustomHint,
-                completeSingle: false
-            });
+        try {
+            const ta = document.createElement('textarea');
+            ta.value = texto;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            const ok = document.execCommand('copy');
+            document.body.removeChild(ta);
+            return ok;
+        } catch (_) {
+            return false;
         }
-    });
+    }
 
-    editorCM.on('change', () => {
-        removerDestaqueErro();
-        if (!bloquearEventoChange && indiceSubmissaoAtiva !== -1) {
-            indiceSubmissaoAtiva = -1;
-            atualizarBotoesHistorico();
+    function renderizarCategoriasGuia() {
+        if (!containerCategoriasGuia || !window.SyntaxGuideData) return;
+        const catalogo = window.SyntaxGuideData.obterCatalogoLinguagem(linguagemAtivaGuia);
+        if (badgeLinguagemGuia) {
+            badgeLinguagemGuia.textContent = catalogo.label || 'Linguagem C';
         }
-        atualizarEstadoBotaoCompilar();
-        atualizarEstadoBotaoTesteCustom();
-        atualizarBotaoAnaliseIA();
-
-        if (!bloquearEventoChange && indiceAtual !== -1 && listaExercicios[indiceAtual] && indiceSubmissaoAtiva === -1) {
-            const exAtual = listaExercicios[indiceAtual];
-            atualizarStatusAutoSave('local');
-            dispararCicloAutoSave(exAtual._id, editorCM.getValue());
+        const cats = ['Todas', ...window.SyntaxGuideData.obterCategoriasLinguagem(linguagemAtivaGuia)];
+        if (!cats.includes(categoriaAtivaGuia)) {
+            categoriaAtivaGuia = 'Todas';
         }
-    });
 
-    if (customInputStdin) {
-        customInputStdin.addEventListener('input', () => {
-            atualizarEstadoBotaoTesteCustom();
+        containerCategoriasGuia.innerHTML = '';
+        cats.forEach(cat => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `btn btn-sm btn-outline-secondary py-1 px-2 guia-cat-btn${cat === categoriaAtivaGuia ? ' active' : ''}`;
+            btn.textContent = cat;
+            btn.onclick = () => {
+                categoriaAtivaGuia = cat;
+                renderizarCategoriasGuia();
+                renderizarItensGuia();
+            };
+            containerCategoriasGuia.appendChild(btn);
         });
     }
 
+    function renderizarItensGuia() {
+        if (!containerItensGuia || !window.SyntaxGuideData) return;
+        const itens = window.SyntaxGuideData.filtrarItensGuia(linguagemAtivaGuia, termoBuscaGuia, categoriaAtivaGuia);
+        containerItensGuia.innerHTML = '';
 
+        if (!itens || itens.length === 0) {
+            containerItensGuia.innerHTML = '<div class="text-center text-muted small py-4">Nenhuma estrutura encontrada para esta busca.</div>';
+            return;
+        }
 
-    if (resultDiv) {
-        resultDiv.addEventListener('click', (e) => {
-            if (e.target && e.target.closest('#bloco-acao-ia, #btnAnalisarErroIA, #btnCancelarFilaIA, #painel-dica-didatica-ia, #aviso-cota-botao-ia')) {
-                return;
-            }
-            removerDestaqueErro();
-        });
-    }
-
-    const resultCustomEl = document.getElementById('resultTesteCustom');
-    if (resultCustomEl) {
-        resultCustomEl.addEventListener('click', () => {
-            removerDestaqueErro();
-        });
-    }
-
-    function setCodigoNoEditor(codigo, exOpcional) {
-        bloquearEventoChange = true;
-        editorCM.setValue(codigo || '');
-        aplicarCadeadosNoEditor(exOpcional);
-        bloquearEventoChange = false;
-        atualizarEstadoBotaoCompilar();
-        atualizarEstadoBotaoTesteCustom();
-        atualizarBotaoAnaliseIA();
-    }
-
-    function posicionarCursorAposAspas() {
-        if (timerBloqueado) return;
-        setTimeout(() => {
-            const totalLinhas = editorCM.lineCount();
-            for (let i = 0; i < totalLinhas; i++) {
-                if (!linhaEstaTravada(editorCM, i)) {
-                    const linhaTexto = editorCM.getLine(i) || '';
-                    const pos = linhaTexto.indexOf('"');
-                    if (pos !== -1) {
-                        editorCM.setCursor({ line: i, ch: pos + 1 });
-                        editorCM.focus();
-                        return;
+        itens.forEach(item => {
+            const card = document.createElement('div');
+            card.className = 'card border mb-2';
+            card.innerHTML = `
+                <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center flex-wrap" style="gap: 6px;">
+                    <div style="min-width: 0;">
+                        <div class="font-weight-bold text-dark small">${escapeHtml(item.title)}</div>
+                        <span class="badge badge-light border text-secondary font-weight-normal">${escapeHtml(item.category)}</span>
+                    </div>
+                    <button type="button" class="btn btn-xs btn-outline-secondary font-weight-bold py-0 px-2 btn-copiar-guia">
+                        Copiar
+                    </button>
+                </div>
+                <div class="card-body p-2 px-3">
+                    <p class="small text-secondary mb-2">${escapeHtml(item.description)}</p>
+                    <pre class="guia-code-pre p-2 border rounded mb-0 text-dark">${escapeHtml(item.code)}</pre>
+                </div>
+            `;
+            const btnCopiar = card.querySelector('.btn-copiar-guia');
+            if (btnCopiar) {
+                btnCopiar.onclick = async () => {
+                    const copiou = await copiarTextoGuia(item.code || '');
+                    if (copiou) {
+                        btnCopiar.textContent = 'Copiado';
+                        btnCopiar.disabled = true;
+                        setTimeout(() => {
+                            btnCopiar.textContent = 'Copiar';
+                            btnCopiar.disabled = false;
+                        }, 1500);
                     }
-                }
+                };
             }
-            for (let i = 0; i < totalLinhas; i++) {
-                if (!linhaEstaTravada(editorCM, i)) {
-                    const linhaTexto = editorCM.getLine(i) || '';
-                    editorCM.setCursor({ line: i, ch: Math.max(4, linhaTexto.length) });
-                    editorCM.focus();
-                    return;
-                }
-            }
-            editorCM.setCursor({ line: Math.min(3, totalLinhas - 1), ch: 4 });
-            editorCM.focus();
+            containerItensGuia.appendChild(card);
+        });
+    }
+
+    function abrirGuiaEstruturas() {
+        if (!enableSyntaxGuideAtividade) return;
+        guiaEstruturasAberto = true;
+        aplicarLarguraSplitterSalva();
+        if (conteudoPrincipalEl) conteudoPrincipalEl.classList.add('guia-estruturas-ativo');
+        if (containerBtnGuiaEstruturas) containerBtnGuiaEstruturas.style.display = 'none';
+        if (painelConteudoPadraoEsquerda) painelConteudoPadraoEsquerda.style.display = 'none';
+        if (painelGuiaEstruturas) painelGuiaEstruturas.style.display = 'flex';
+        renderizarCategoriasGuia();
+        renderizarItensGuia();
+        if (inputBuscaGuiaEstruturas) inputBuscaGuiaEstruturas.focus();
+        setTimeout(() => {
+            if (editorCM) editorCM.refresh();
         }, 50);
     }
 
-    let timerStatusAutoSave = null;
-    function atualizarStatusAutoSave(tipo) {
-        const el = document.getElementById('statusAutoSave');
-        if (!el) return;
-        if (timerStatusAutoSave) clearTimeout(timerStatusAutoSave);
-
-        if (tipo === 'salvando') {
-            el.innerHTML = '<i class="fas fa-spinner fa-spin text-muted" style="font-size: 0.9rem;"></i>';
-            el.setAttribute('title', 'Salvando na nuvem...');
-            el.style.opacity = '0.7';
-        } else if (tipo === 'servidor') {
-            el.innerHTML = '<i class="fas fa-cloud-upload-alt text-success"></i>';
-            el.setAttribute('title', 'Salvo na nuvem');
-            el.style.opacity = '1';
-        } else if (tipo === 'local' || tipo === 'pendente') {
-            el.innerHTML = '<i class="fas fa-cloud-upload-alt text-muted"></i>';
-            el.setAttribute('title', 'Não sincronizado à nuvem');
-            el.style.opacity = '1';
-        } else if (tipo === 'limpar') {
-            el.innerHTML = '<i class="fas fa-cloud-upload-alt text-muted"></i>';
-            el.setAttribute('title', 'Não sincronizado à nuvem');
-            el.style.opacity = '0.6';
+    function fecharGuiaEstruturas() {
+        guiaEstruturasAberto = false;
+        if (conteudoPrincipalEl) conteudoPrincipalEl.classList.remove('guia-estruturas-ativo');
+        if (painelGuiaEstruturas) painelGuiaEstruturas.style.display = 'none';
+        if (painelConteudoPadraoEsquerda) painelConteudoPadraoEsquerda.style.display = 'block';
+        if (containerBtnGuiaEstruturas) {
+            containerBtnGuiaEstruturas.style.display = enableSyntaxGuideAtividade ? 'block' : 'none';
         }
+        sincronizarLayoutModoFoco();
     }
 
-    async function salvarRascunhoNoServidor(exerciseId, codigo) {
-        if (!exerciseId || indiceSubmissaoAtiva !== -1) return;
-        try {
-            atualizarStatusAutoSave('salvando');
-            const url = '/judge/save-draft' + (ltiToken ? `?ltik=${ltiToken}` : '');
-            const res = await fetch(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    exerciseId,
-                    code: codigo,
-                    activityId: activityId || 'preview'
-                })
-            });
-            if (res.ok) {
-                temAlteracaoPendenteServidor = false;
-                atualizarStatusAutoSave('servidor');
-            } else {
-                atualizarStatusAutoSave('local');
+    let carregandoScriptGuiaEstruturas = false;
+    function garantirScriptGuiaEstruturas() {
+        if (window.SyntaxGuideData || carregandoScriptGuiaEstruturas) return;
+        carregandoScriptGuiaEstruturas = true;
+        const script = document.createElement('script');
+        script.src = '/syntaxGuideData.js?v=20261126_1';
+        script.onload = () => {
+            carregandoScriptGuiaEstruturas = false;
+            if (enableSyntaxGuideAtividade) {
+                atualizarVisibilidadeGuiaEstruturas();
             }
-        } catch (e) {
-            console.warn("Erro ao sincronizar rascunho com o servidor:", e);
-            atualizarStatusAutoSave('local');
-        }
+        };
+        script.onerror = () => {
+            carregandoScriptGuiaEstruturas = false;
+        };
+        document.body.appendChild(script);
     }
 
-    function dispararCicloAutoSave(exerciseId, codigo) {
-        if (!exerciseId || indiceSubmissaoAtiva !== -1 || timerBloqueado) return;
-
-        // Mantém o rascunho apenas na memória da sessão atual enquanto navega entre questões
-        rascunhosSessao[exerciseId] = codigo;
-
-        // Ciclo de 30 segundos: salva exclusivamente no servidor/MinIO. Quando dispara, se digitar novamente, inicia novo ciclo de 30s
-        temAlteracaoPendenteServidor = true;
-        if (!timerSalvarServidor) {
-            timerSalvarServidor = setTimeout(async () => {
-                timerSalvarServidor = null;
-                if (temAlteracaoPendenteServidor) {
-                    const codigoAtual = editorCM ? editorCM.getValue() : codigo;
-                    await salvarRascunhoNoServidor(exerciseId, codigoAtual);
-                }
-            }, INTERVALO_SALVAR_SERVIDOR_MS);
-        }
-    }
-
-    function flushAutoSave(exerciseId, codigo) {
-        if (!exerciseId) return;
-        rascunhosSessao[exerciseId] = codigo;
-
-        if (timerSalvarServidor) {
-            clearTimeout(timerSalvarServidor);
-            timerSalvarServidor = null;
-        }
-        if (temAlteracaoPendenteServidor && indiceSubmissaoAtiva === -1) {
-            salvarRascunhoNoServidor(exerciseId, codigo);
-        }
-    }
-
-    function destacarLinhaNoEditor(numeroLinha) {
-        removerDestaqueErro();
-        if (!numeroLinha || numeroLinha < 1) return;
-        linhaErroAtiva = numeroLinha - 1;
-        editorCM.addLineClass(linhaErroAtiva, 'background', 'linha-erro-cm');
-    }
-
-    function removerDestaqueErro() {
-        if (linhaErroAtiva !== null) {
-            try {
-                editorCM.removeLineClass(linhaErroAtiva, 'background', 'linha-erro-cm');
-            } catch { }
-            linhaErroAtiva = null;
-        }
-        try {
-            const totalLinhas = editorCM.lineCount();
-            for (let i = 0; i < totalLinhas; i++) {
-                editorCM.removeLineClass(i, 'background', 'linha-erro-cm');
-                editorCM.removeLineClass(i, 'background', 'linha-suspeita-ia-cm');
+    function atualizarVisibilidadeGuiaEstruturas() {
+        if (!enableSyntaxGuideAtividade) {
+            if (guiaEstruturasAberto) {
+                fecharGuiaEstruturas();
             }
-        } catch { }
+            if (containerBtnGuiaEstruturas) containerBtnGuiaEstruturas.style.display = 'none';
+            return;
+        }
+        if (!window.SyntaxGuideData) {
+            garantirScriptGuiaEstruturas();
+            return;
+        }
+        if (containerBtnGuiaEstruturas) {
+            containerBtnGuiaEstruturas.style.display = guiaEstruturasAberto ? 'none' : 'block';
+        }
+        if (guiaEstruturasAberto) {
+            renderizarCategoriasGuia();
+            renderizarItensGuia();
+        }
     }
 
-    function destacarLinhasSuspeitasIA(linhas) {
-        removerDestaqueErro();
-        if (!Array.isArray(linhas) || linhas.length === 0) return;
-        const totalLinhas = editorCM.lineCount();
-        linhas.forEach((n) => {
-            const num = parseInt(n, 10);
-            if (Number.isInteger(num) && num >= 1 && num <= totalLinhas) {
-                editorCM.addLineClass(num - 1, 'background', 'linha-suspeita-ia-cm');
-            }
+    if (btnAbrirGuiaEstruturas) {
+        btnAbrirGuiaEstruturas.addEventListener('click', abrirGuiaEstruturas);
+    }
+    if (btnFecharGuiaEstruturas) {
+        btnFecharGuiaEstruturas.addEventListener('click', fecharGuiaEstruturas);
+    }
+    if (inputBuscaGuiaEstruturas) {
+        inputBuscaGuiaEstruturas.addEventListener('input', () => {
+            termoBuscaGuia = inputBuscaGuiaEstruturas.value || '';
+            renderizarItensGuia();
         });
-    }
-
-    async function fetchComTimeoutAluno(url, options = {}, timeoutMs = AI_FETCH_TIMEOUT_MS) {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), timeoutMs);
-        try {
-            return await fetch(url, { ...options, signal: controller.signal });
-        } finally {
-            clearTimeout(timer);
-        }
-    }
-
-    function codigoJaAnalisadoSemAlteracao(exId) {
-        if (!exId) return false;
-        const ultimoCodigo = mapaUltimoCodigoAnalisadoIA[String(exId)];
-        if (ultimoCodigo === undefined || ultimoCodigo === null) return false;
-        const codigoAtual = editorCM ? editorCM.getValue() : '';
-        return codigoAtual === ultimoCodigo;
     }
 
     function obterExercicioIdAtualIA() {
@@ -1225,17 +1297,36 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function podeSolicitarDicaIA(exIdOpcional) {
         if (!ultimaFalhaParaIA) return false;
-        if (ehPreviewProfessor) return true;
         const alvoId = String(exIdOpcional || obterExercicioIdAtualIA() || '');
         if (!alvoId) return false;
         return Boolean(mapaTokenCompilacaoIA[alvoId]);
     }
 
+    function alternarVisibilidadeLinhaBotaoDica(linhaBtn, visivel) {
+        if (!linhaBtn) return;
+        if (linhaBtn.classList) {
+            if (visivel) {
+                linhaBtn.classList.remove('d-none');
+                linhaBtn.classList.add('d-flex');
+            } else {
+                linhaBtn.classList.remove('d-flex');
+                linhaBtn.classList.add('d-none');
+            }
+        }
+        if (linhaBtn.style) {
+            if (typeof linhaBtn.style.setProperty === 'function') {
+                linhaBtn.style.setProperty('display', visivel ? 'flex' : 'none', 'important');
+            } else {
+                linhaBtn.style.display = visivel ? 'flex' : 'none';
+            }
+        }
+    }
+
     function atualizarBotaoAnaliseIA() {
-        const linhaBtn = document.getElementById('linha-botao-gerar-dica');
-        const btn = document.getElementById('btnAnalisarErroIA');
-        const contadorEl = document.getElementById('contador-dicas-ia');
-        const avisoEl = document.getElementById('aviso-cota-botao-ia');
+        const linhaBtn = $('linha-botao-gerar-dica');
+        const btn = $('btnAnalisarErroIA');
+        const contadorEl = $('contador-dicas-ia');
+        const avisoEl = $('aviso-cota-botao-ia');
         if (!btn) return;
 
         const { exId, hintsUsed, maxHints, restantes } = obterInfoLimiteDicasAtual();
@@ -1265,25 +1356,26 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const classesBaseBotao = 'btn btn-sm btn-dica-padrao font-weight-bold shadow-sm px-3 py-1';
 
+        // Enquanto estiver na fila ou analisando, esconde o botão de baixo para deixar apenas o indicador superior de status
         if (jobFilaIaAtivo || enviandoRequisicaoIA) {
-            if (linhaBtn) linhaBtn.style.display = 'none';
+            alternarVisibilidadeLinhaBotaoDica(linhaBtn, false);
             btn.disabled = true;
             btn.className = classesBaseBotao;
-            const isQueued = Boolean(ultimoEstadoFilaIA && ultimoEstadoFilaIA.status === 'queued' && typeof ultimoEstadoFilaIA.position === 'number' && ultimoEstadoFilaIA.position >= 1);
-            btn.textContent = isQueued ? `Aguarde! Número ${ultimoEstadoFilaIA.position} da fila` : 'Analisando...';
+            btn.textContent = 'Analisando...';
             btn.removeAttribute('title');
             return;
         }
 
-        if (linhaBtn) linhaBtn.style.display = 'flex';
-
         if (timerBloqueado || indiceSubmissaoAtiva !== -1) {
+            alternarVisibilidadeLinhaBotaoDica(linhaBtn, false);
             btn.disabled = true;
             btn.className = classesBaseBotao;
             btn.innerHTML = '<i class="fas fa-lightbulb mr-1"></i> Gerar Dica';
             btn.removeAttribute('title');
             return;
         }
+
+        alternarVisibilidadeLinhaBotaoDica(linhaBtn, true);
 
         if (maxHints !== null && restantes <= 0) {
             btn.disabled = true;
@@ -1297,7 +1389,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             btn.disabled = true;
             btn.className = classesBaseBotao;
             btn.innerHTML = '<i class="fas fa-lightbulb mr-1"></i> Gerar Dica';
-            btn.title = 'Compile ou execute seu código novamente para gerar outra dica.';
+            btn.title = 'A dica é liberada apenas uma vez a cada execução errada.';
             return;
         }
 
@@ -1330,6 +1422,21 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
+    function limparTimerReabilitarDicaCancelada(exIdOpcional) {
+        if (exIdOpcional) {
+            const k = String(exIdOpcional);
+            if (mapaTimerReabilitarDicaCancelada[k]) {
+                clearTimeout(mapaTimerReabilitarDicaCancelada[k]);
+                delete mapaTimerReabilitarDicaCancelada[k];
+            }
+            return;
+        }
+        Object.keys(mapaTimerReabilitarDicaCancelada).forEach((k) => {
+            clearTimeout(mapaTimerReabilitarDicaCancelada[k]);
+            delete mapaTimerReabilitarDicaCancelada[k];
+        });
+    }
+
     function cancelarEsperaFilaIA(notificarServidor = false, limparPainel = false) {
         if (timerPollingFilaIA) {
             clearInterval(timerPollingFilaIA);
@@ -1349,7 +1456,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         avisoDemoraIaConfirmado = false;
 
         if (limparPainel) {
-            const pAtual = document.getElementById('painel-dica-didatica-ia');
+            const pAtual = $('painel-dica-didatica-ia');
             if (pAtual) pAtual.innerHTML = '';
         }
 
@@ -1436,15 +1543,34 @@ document.addEventListener('DOMContentLoaded', async () => {
             </div>
         `;
 
-        const btnCancel = document.getElementById('btnCancelarFilaIA');
+        const interromperSolicitacaoDicaIA = () => {
+            const exCancelado = String(exercicioCompilacaoEmAndamentoIA || jobFilaIaExercicioId || obterExercicioIdAtualIA() || '');
+            const tokenCancelado = tokenCompilacaoEmAndamentoIA;
+            const falhaNoMomento = ultimaFalhaParaIA;
+            tokenCompilacaoEmAndamentoIA = null;
+            exercicioCompilacaoEmAndamentoIA = null;
+
+            cancelarEsperaFilaIA(true);
+            painel.innerHTML = '';
+
+            if (exCancelado && tokenCancelado) {
+                limparTimerReabilitarDicaCancelada(exCancelado);
+                mapaTimerReabilitarDicaCancelada[exCancelado] = setTimeout(() => {
+                    delete mapaTimerReabilitarDicaCancelada[exCancelado];
+                    if (ultimaFalhaParaIA === falhaNoMomento && !mapaTokenCompilacaoIA[exCancelado] && !jobFilaIaAtivo && !enviandoRequisicaoIA) {
+                        mapaTokenCompilacaoIA[exCancelado] = tokenCancelado;
+                        atualizarBotaoAnaliseIA();
+                    }
+                }, AI_CANCEL_COOLDOWN_MS);
+            }
+        };
+
+        const btnCancel = $('btnCancelarFilaIA');
         if (btnCancel) {
-            btnCancel.onclick = () => {
-                cancelarEsperaFilaIA(true);
-                painel.innerHTML = '';
-            };
+            btnCancel.onclick = interromperSolicitacaoDicaIA;
         }
 
-        const btnContinuar = document.getElementById('btnContinuarEsperandoIA');
+        const btnContinuar = $('btnContinuarEsperandoIA');
         if (btnContinuar) {
             btnContinuar.onclick = () => {
                 avisoDemoraIaConfirmado = true;
@@ -1452,18 +1578,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             };
         }
 
-        const btnPararAgora = document.getElementById('btnPararAgoraIA');
+        const btnPararAgora = $('btnPararAgoraIA');
         if (btnPararAgora) {
-            btnPararAgora.onclick = () => {
-                cancelarEsperaFilaIA(true);
-                painel.innerHTML = '';
-            };
+            btnPararAgora.onclick = interromperSolicitacaoDicaIA;
         }
     }
 
     function iniciarMonitoramentoFilaIA(infoFila, exerciseIdAlvo) {
         cancelarEsperaFilaIA(false);
-        const painel = document.getElementById('painel-dica-didatica-ia');
+        const painel = $('painel-dica-didatica-ia');
         if (!painel || !infoFila || !infoFila.jobId) return;
 
         jobFilaIaAtivo = infoFila.jobId;
@@ -1493,7 +1616,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const url = `/judge/aluno/dica-ia/status/${encodeURIComponent(jobAtual)}` + (ltiToken ? `?ltik=${encodeURIComponent(ltiToken)}` : '');
                 const res = await fetch(url);
                 const data = await res.json();
-                const pAtual = document.getElementById('painel-dica-didatica-ia');
+                const pAtual = $('painel-dica-didatica-ia');
 
                 if (jobFilaIaAtivo !== jobAtual) return;
 
@@ -1503,13 +1626,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
 
                 if (res.ok && (data.status === 'completed' || data.status === 'done' || typeof data.dica === 'string')) {
-                    const codigoConcluido = (ultimaFalhaParaIA && ultimaFalhaParaIA.codigoAluno !== undefined)
-                        ? ultimaFalhaParaIA.codigoAluno
-                        : (editorCM ? editorCM.getValue() : '');
                     if (exIdJob) {
-                        mapaUltimoCodigoAnalisadoIA[String(exIdJob)] = codigoConcluido;
                         delete mapaTokenCompilacaoIA[String(exIdJob)];
+                        limparTimerReabilitarDicaCancelada(exIdJob);
                     }
+                    tokenCompilacaoEmAndamentoIA = null;
+                    exercicioCompilacaoEmAndamentoIA = null;
                     cancelarEsperaFilaIA(false);
                     if (pAtual) renderizarDicaIASucesso(pAtual, data);
                     atualizarBotaoAnaliseIA();
@@ -1547,16 +1669,182 @@ document.addEventListener('DOMContentLoaded', async () => {
         timerPollingFilaIA = setInterval(consultarStatus, 2000);
     }
 
-    function escapeHtml(str) {
-        if (str === null || str === undefined) return '';
-        return String(str)
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;")
-            .replace(/'/g, "&#039;");
+    async function solicitarAnaliseErroIA() {
+        const btn = $('btnAnalisarErroIA');
+        const painel = $('painel-dica-didatica-ia');
+        const exAtual = (Array.isArray(listaExercicios) && typeof indiceAtual === 'number') ? listaExercicios[indiceAtual] : null;
+        if (!btn || !painel || !exAtual || !exAtual._id) return;
+        if (jobFilaIaAtivo || enviandoRequisicaoIA) return;
+        if (timerBloqueado || indiceSubmissaoAtiva !== -1) return;
+        if (!ultimaFalhaParaIA || String(ultimaFalhaParaIA.exerciseId) !== String(exAtual._id)) return;
+
+        const { exId, maxHints, restantes } = obterInfoLimiteDicasAtual();
+        if (maxHints !== null && restantes <= 0) {
+            atualizarBotaoAnaliseIA();
+            return;
+        }
+        if (!podeSolicitarDicaIA(exId)) {
+            atualizarBotaoAnaliseIA();
+            return;
+        }
+
+        cancelarEsperaFilaIA(true, true);
+
+        const codigoParaAnalise = editorCM ? editorCM.getValue() : '';
+        if (!codigoParaAnalise.trim()) {
+            painel.innerHTML = `
+                <div class="alert alert-warning py-2 px-3 mb-2 border-warning small text-dark shadow-sm">
+                    Escreva seu código no editor antes de gerar uma dica.
+                </div>
+            `;
+            return;
+        }
+
+        const exIdStr = String(exAtual._id);
+        limparTimerReabilitarDicaCancelada(exIdStr);
+        const tokenCompilacaoConsumido = mapaTokenCompilacaoIA[exIdStr] || null;
+        delete mapaTokenCompilacaoIA[exIdStr];
+        tokenCompilacaoEmAndamentoIA = tokenCompilacaoConsumido;
+        exercicioCompilacaoEmAndamentoIA = exIdStr;
+
+        const payloadAnalise = {
+            ...ultimaFalhaParaIA,
+            codigoAluno: codigoParaAnalise,
+            compileUnlockToken: tokenCompilacaoConsumido
+        };
+
+        enviandoRequisicaoIA = true;
+        const controllerLocal = new AbortController();
+        abortControllerEnvioIA = controllerLocal;
+        const timerTimeoutLocal = setTimeout(() => controllerLocal.abort(), AI_FETCH_TIMEOUT_MS);
+
+        ultimoEstadoFilaIA = {
+            status: 'processing',
+            position: null,
+            totalInQueue: 1,
+            elapsedSeconds: 0,
+            warnThresholdReached: false
+        };
+        atualizarBotaoAnaliseIA();
+        renderizarStatusFilaIA(painel);
+
+        const restaurarTokenSeAindaMesmaCompilacao = () => {
+            if (tokenCompilacaoConsumido && !mapaTokenCompilacaoIA[exIdStr] && ultimaFalhaParaIA && String(ultimaFalhaParaIA.exerciseId) === exIdStr) {
+                mapaTokenCompilacaoIA[exIdStr] = tokenCompilacaoConsumido;
+            }
+        };
+
+        let entrouNaFila = false;
+        try {
+            const url = '/judge/aluno/dica-ia' + (ltiToken ? `?ltik=${encodeURIComponent(ltiToken)}` : '');
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payloadAnalise),
+                signal: controllerLocal.signal
+            });
+
+            if (controllerLocal.signal.aborted) return;
+
+            let data = {};
+            try {
+                data = await res.json();
+            } catch {
+                data = {};
+            }
+
+            if (controllerLocal.signal.aborted) return;
+
+            if (data.quota) {
+                aplicarEstadoCotaNoBotaoIA(data.quota);
+            }
+            if (typeof data.hintsUsed === 'number' || typeof data.maxHints === 'number') {
+                atualizarUsoDicasLocal(exId, data.hintsUsed, data.maxHints);
+            }
+
+            if (res.status === 202 && data.jobId) {
+                entrouNaFila = true;
+                enviandoRequisicaoIA = false;
+                iniciarMonitoramentoFilaIA(data, exId);
+                return;
+            }
+
+            if (res.ok && (data.success || typeof data.dica === 'string')) {
+                if (exId) {
+                    delete mapaTokenCompilacaoIA[String(exId)];
+                    limparTimerReabilitarDicaCancelada(exId);
+                }
+                tokenCompilacaoEmAndamentoIA = null;
+                exercicioCompilacaoEmAndamentoIA = null;
+                renderizarDicaIASucesso(painel, data);
+                atualizarBotaoAnaliseIA();
+            } else if (res.status === 429 && data.requiresCompilation) {
+                if (exId) {
+                    delete mapaTokenCompilacaoIA[String(exId)];
+                }
+                tokenCompilacaoEmAndamentoIA = null;
+                exercicioCompilacaoEmAndamentoIA = null;
+                atualizarBotaoAnaliseIA();
+                painel.innerHTML = `
+                    <div class="alert alert-warning py-2 px-3 mb-2 border-warning small text-dark shadow-sm">
+                        ${escapeHtml(data.error || 'A dica é liberada apenas uma vez a cada execução errada.')}
+                    </div>
+                `;
+            } else if (data.limitReached) {
+                tokenCompilacaoEmAndamentoIA = null;
+                exercicioCompilacaoEmAndamentoIA = null;
+                painel.innerHTML = `
+                    <div class="alert alert-warning py-2 px-3 mb-2 border-warning small text-dark shadow-sm">
+                        ${escapeHtml(data.error || 'Limite máximo de dicas atingido para este exercício.')}
+                    </div>
+                `;
+            } else {
+                tokenCompilacaoEmAndamentoIA = null;
+                exercicioCompilacaoEmAndamentoIA = null;
+                if (res.status >= 500) {
+                    restaurarTokenSeAindaMesmaCompilacao();
+                }
+                painel.innerHTML = `
+                    <div class="alert alert-warning py-2 px-3 mb-2 border-warning small text-dark shadow-sm">
+                        ${escapeHtml(data.error || 'O serviço de dicas está temporariamente indisponível. Utilize as saídas exibidas abaixo para depurar seu código.')}
+                    </div>
+                `;
+            }
+        } catch (err) {
+            if (controllerLocal.signal.aborted && !enviandoRequisicaoIA) {
+                // Cancelado manualmente pelo aluno no botão de parar
+                painel.innerHTML = '';
+                return;
+            }
+            tokenCompilacaoEmAndamentoIA = null;
+            exercicioCompilacaoEmAndamentoIA = null;
+            restaurarTokenSeAindaMesmaCompilacao();
+            const msg = err && err.name === 'AbortError'
+                ? 'Tempo limite excedido ao gerar a dica. Utilize as saídas exibidas abaixo para depurar seu código.'
+                : 'Não foi possível conectar ao serviço de dicas. Utilize as saídas exibidas abaixo para depurar seu código.';
+            painel.innerHTML = `
+                <div class="alert alert-warning py-2 px-3 mb-2 border-warning small text-dark shadow-sm">
+                    ${escapeHtml(msg)}
+                </div>
+            `;
+        } finally {
+            clearTimeout(timerTimeoutLocal);
+            if (abortControllerEnvioIA === controllerLocal) {
+                abortControllerEnvioIA = null;
+            }
+            if (!entrouNaFila) {
+                tokenCompilacaoEmAndamentoIA = null;
+                exercicioCompilacaoEmAndamentoIA = null;
+                enviandoRequisicaoIA = false;
+                ultimoEstadoFilaIA = null;
+                atualizarBotaoAnaliseIA();
+            }
+        }
     }
 
+    // =========================================================================
+    // 5. Submissão, Terminal Customizado e Comparador Visual (Diff)
+    // =========================================================================
     function formatarEntradaComNumeracao(rawInput, comAlinhamento = true, modo = null) {
         if (!rawInput || !String(rawInput).trim() || rawInput === '(sem entrada)') {
             return {
@@ -1657,7 +1945,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             };
         }
 
-        const texto = textoOriginal.replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\n$/, '');
+        const texto = textoOriginal
+            .replace(/\r\n/g, '\n')
+            .replace(/\r/g, '\n')
+            .split('\n')
+            .map(l => l.trimEnd())
+            .join('\n')
+            .replace(/^\n+/, '')
+            .replace(/\n+$/, '');
         const linhas = texto.split('\n');
 
         const gutterHtml = linhas.map((_, idx) => {
@@ -1697,15 +1992,25 @@ document.addEventListener('DOMContentLoaded', async () => {
             .replace(/\[Saída truncada ao atingir o limite de 256 KiB[^\]]*\]/gi, '')
             .replace(/\r\n/g, '\n')
             .replace(/\r/g, '\n');
-        const trimmed = s.endsWith('\n') ? s.slice(0, -1) : s;
-        if (trimmed === '') return [];
-        return trimmed.split('\n').map(line => {
+
+        const lines = s.split('\n').map(line => {
             let l = line.trimEnd();
             if (l.includes('{') || l.includes('}')) {
                 l = l.replace(/\{\s*/g, '{').replace(/\s*\}/g, '}').replace(/\s*,\s*/g, ', ');
             }
             return l;
         });
+
+        // Remove linhas em branco apenas no início e no fim (alinhado ao .trim() do normalize() no backend),
+        // preservando integralmente linhas em branco entre mensagens.
+        while (lines.length > 0 && lines[0] === '') lines.shift();
+        while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+
+        if (lines.length > 0) {
+            lines[0] = lines[0].trimStart();
+        }
+
+        return lines;
     }
 
     function renderizarDiffVisualSaida(gotRaw, expectedRaw) {
@@ -1959,169 +2264,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
-    function formatarTempoExecucao(ms) {
-        if (ms === null || ms === undefined || ms === '') return '-';
-        const num = Number(ms);
-        if (isNaN(num) || num < 0) return '-';
-        if (num >= 1000) {
-            const seg = num / 1000;
-            return (seg < 10 ? seg.toFixed(2) : seg.toFixed(1)) + ' s';
-        }
-        if (num >= 100) {
-            return Math.round(num) + ' ms';
-        }
-        if (num >= 10) {
-            return num.toFixed(1) + ' ms';
-        }
-        return num.toFixed(2) + ' ms';
-    }
-
-    async function solicitarAnaliseErroIA() {
-        const btn = document.getElementById('btnAnalisarErroIA');
-        const painel = document.getElementById('painel-dica-didatica-ia');
-        const exAtual = (Array.isArray(listaExercicios) && typeof indiceAtual === 'number') ? listaExercicios[indiceAtual] : null;
-        if (!btn || !painel || !exAtual || !exAtual._id) return;
-        if (jobFilaIaAtivo || enviandoRequisicaoIA) return;
-        if (timerBloqueado || indiceSubmissaoAtiva !== -1) return;
-        if (!ultimaFalhaParaIA || String(ultimaFalhaParaIA.exerciseId) !== String(exAtual._id)) return;
-
-        const { exId, maxHints, restantes } = obterInfoLimiteDicasAtual();
-        if (maxHints !== null && restantes <= 0) {
-            atualizarBotaoAnaliseIA();
-            return;
-        }
-        if (!podeSolicitarDicaIA(exId)) {
-            atualizarBotaoAnaliseIA();
-            return;
-        }
-
-        cancelarEsperaFilaIA(true, true);
-
-        const codigoParaAnalise = editorCM ? editorCM.getValue() : '';
-        if (!codigoParaAnalise.trim()) {
-            painel.innerHTML = `
-                <div class="alert alert-warning py-2 px-3 mb-2 border-warning small text-dark shadow-sm">
-                    Escreva seu código no editor antes de gerar uma dica.
-                </div>
-            `;
-            return;
-        }
-
-        const payloadAnalise = {
-            ...ultimaFalhaParaIA,
-            codigoAluno: codigoParaAnalise,
-            compileUnlockToken: mapaTokenCompilacaoIA[String(exAtual._id)] || null
-        };
-
-        enviandoRequisicaoIA = true;
-        const controllerLocal = new AbortController();
-        abortControllerEnvioIA = controllerLocal;
-        const timerTimeoutLocal = setTimeout(() => controllerLocal.abort(), AI_FETCH_TIMEOUT_MS);
-
-        ultimoEstadoFilaIA = {
-            status: 'processing',
-            position: null,
-            totalInQueue: 1,
-            elapsedSeconds: 0,
-            warnThresholdReached: false
-        };
-        atualizarBotaoAnaliseIA();
-        renderizarStatusFilaIA(painel);
-
-        let entrouNaFila = false;
-        try {
-            const url = '/judge/aluno/dica-ia' + (ltiToken ? `?ltik=${encodeURIComponent(ltiToken)}` : '');
-            const res = await fetch(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payloadAnalise),
-                signal: controllerLocal.signal
-            });
-
-            if (controllerLocal.signal.aborted) return;
-
-            let data = {};
-            try {
-                data = await res.json();
-            } catch {
-                data = {};
-            }
-
-            if (controllerLocal.signal.aborted) return;
-
-            if (data.quota) {
-                aplicarEstadoCotaNoBotaoIA(data.quota);
-            }
-            if (typeof data.hintsUsed === 'number' || typeof data.maxHints === 'number') {
-                atualizarUsoDicasLocal(exId, data.hintsUsed, data.maxHints);
-            }
-
-            if (res.status === 202 && data.jobId) {
-                entrouNaFila = true;
-                enviandoRequisicaoIA = false;
-                iniciarMonitoramentoFilaIA(data, exId);
-                return;
-            }
-
-            if (res.ok && (data.success || typeof data.dica === 'string')) {
-                if (exId) {
-                    mapaUltimoCodigoAnalisadoIA[String(exId)] = codigoParaAnalise;
-                    delete mapaTokenCompilacaoIA[String(exId)];
-                }
-                renderizarDicaIASucesso(painel, data);
-                atualizarBotaoAnaliseIA();
-            } else if (res.status === 429 && data.requiresCompilation) {
-                if (exId) {
-                    delete mapaTokenCompilacaoIA[String(exId)];
-                }
-                atualizarBotaoAnaliseIA();
-                painel.innerHTML = `
-                    <div class="alert alert-warning py-2 px-3 mb-2 border-warning small text-dark shadow-sm">
-                        ${escapeHtml(data.error || 'Compile ou execute seu código novamente antes de solicitar uma nova dica.')}
-                    </div>
-                `;
-            } else if (data.limitReached) {
-                painel.innerHTML = `
-                    <div class="alert alert-warning py-2 px-3 mb-2 border-warning small text-dark shadow-sm">
-                        ${escapeHtml(data.error || 'Limite máximo de dicas atingido para este exercício.')}
-                    </div>
-                `;
-            } else {
-                painel.innerHTML = `
-                    <div class="alert alert-warning py-2 px-3 mb-2 border-warning small text-dark shadow-sm">
-                        ${escapeHtml(data.error || 'O serviço de dicas está temporariamente indisponível. Utilize as saídas exibidas abaixo para depurar seu código.')}
-                    </div>
-                `;
-            }
-        } catch (err) {
-            if (controllerLocal.signal.aborted && !enviandoRequisicaoIA) {
-                // Cancelado manualmente pelo aluno no botão de parar
-                painel.innerHTML = '';
-                return;
-            }
-            const msg = err && err.name === 'AbortError'
-                ? 'Tempo limite excedido ao gerar a dica. Utilize as saídas exibidas abaixo para depurar seu código.'
-                : 'Não foi possível conectar ao serviço de dicas. Utilize as saídas exibidas abaixo para depurar seu código.';
-            painel.innerHTML = `
-                <div class="alert alert-warning py-2 px-3 mb-2 border-warning small text-dark shadow-sm">
-                    ${escapeHtml(msg)}
-                </div>
-            `;
-        } finally {
-            clearTimeout(timerTimeoutLocal);
-            if (abortControllerEnvioIA === controllerLocal) {
-                abortControllerEnvioIA = null;
-            }
-            if (!entrouNaFila) {
-                enviandoRequisicaoIA = false;
-                ultimoEstadoFilaIA = null;
-                atualizarBotaoAnaliseIA();
-            }
-        }
-    }
-
     function renderizarFeedbackJuiz(data, opcoes = {}) {
         if (!resultDiv) return;
+        tokenCompilacaoEmAndamentoIA = null;
+        exercicioCompilacaoEmAndamentoIA = null;
+        if (listaExercicios[indiceAtual]?._id) {
+            limparTimerReabilitarDicaCancelada(listaExercicios[indiceAtual]._id);
+        }
         cancelarEsperaFilaIA(true);
         if (!data || !data.status) {
             resultDiv.innerHTML = '';
@@ -2338,7 +2487,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             resultDiv.innerHTML = `
                 <div class="alert alert-danger py-2">
                     <div class="d-flex justify-content-between align-items-center mb-2">
-                        <strong>${escapeHtml(data.status === 'Runtime Error' ? 'Erro de Execução' : data.status)}</strong>
+                        <strong>${escapeHtml(data.status === 'Runtime Error' ? 'Erro de Execução' : (data.status === 'Output Limit Exceeded' ? 'Limite de Saída Excedido' : data.status))}</strong>
                         ${badgePorcentagem}
                     </div>
                     ${cardDica}
@@ -2366,7 +2515,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             `;
         }
 
-        const btnAnalisarErroIADom = document.getElementById('btnAnalisarErroIA');
+        const btnAnalisarErroIADom = $('btnAnalisarErroIA');
         if (btnAnalisarErroIADom) {
             btnAnalisarErroIADom.onclick = solicitarAnaliseErroIA;
         }
@@ -2377,6 +2526,430 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
+    function atualizarEstadoBotaoTesteCustom() {
+        if (!btnExecutarTesteCustom) return;
+        if (timerBloqueado) {
+            btnExecutarTesteCustom.disabled = true;
+            btnExecutarTesteCustom.style.pointerEvents = 'none';
+            btnExecutarTesteCustom.style.opacity = '0.65';
+            return;
+        }
+
+        btnExecutarTesteCustom.disabled = false;
+        btnExecutarTesteCustom.style.pointerEvents = 'auto';
+        btnExecutarTesteCustom.classList.remove('btn-secondary');
+        btnExecutarTesteCustom.classList.add('btn-outline-info');
+        btnExecutarTesteCustom.style.cursor = 'pointer';
+        btnExecutarTesteCustom.style.opacity = '1';
+        btnExecutarTesteCustom.innerHTML = '<i class="fas fa-play fa-fw mr-1"></i> RUN';
+
+        if (wrapperBtnTesteCustom) {
+            wrapperBtnTesteCustom.style.cursor = 'default';
+            wrapperBtnTesteCustom.removeAttribute('title');
+        }
+    }
+
+    function atualizarEstadoBotaoCompilar() {
+        if (!btnSubmit) return;
+
+        if (timerBloqueado) {
+            btnSubmit.disabled = true;
+            btnSubmit.style.pointerEvents = 'none';
+            btnSubmit.classList.remove('btn-primary');
+            btnSubmit.classList.add('btn-secondary');
+            btnSubmit.style.opacity = '0.65';
+            return;
+        }
+
+        if (indiceSubmissaoAtiva !== -1) {
+            btnSubmit.disabled = true;
+            btnSubmit.style.pointerEvents = 'none';
+            btnSubmit.classList.remove('btn-primary');
+            btnSubmit.classList.add('btn-secondary');
+            btnSubmit.style.opacity = '0.65';
+            btnSubmit.innerHTML = '<i class="fas fa-play fa-fw mr-2"></i> RUN';
+
+            if (wrapperBtnSubmit) {
+                wrapperBtnSubmit.style.cursor = 'not-allowed';
+                wrapperBtnSubmit.title = 'É necessário voltar para a compilação atual para poder compilar.';
+            }
+            return;
+        }
+
+        if (btnSubmit.dataset.esgotado === "true") {
+            btnSubmit.disabled = true;
+            btnSubmit.style.pointerEvents = 'none';
+            btnSubmit.classList.remove('btn-primary');
+            btnSubmit.classList.add('btn-secondary');
+            btnSubmit.style.opacity = '0.65';
+            btnSubmit.innerHTML = '<i class="fas fa-lock fa-fw mr-2"></i> Limite Atingido';
+
+            if (wrapperBtnSubmit) {
+                wrapperBtnSubmit.style.cursor = 'not-allowed';
+                wrapperBtnSubmit.title = 'Limite de tentativas atingido para este exercício.';
+            }
+            return;
+        }
+
+        const exercicioAtual = listaExercicios[indiceAtual];
+        const exId = exercicioAtual ? exercicioAtual._id : '';
+        const ultimoCodigo = exId ? mapaUltimoCodigoCompilado[exId] : null;
+        const codigoAtual = editorCM ? editorCM.getValue() : '';
+
+        if (ultimoCodigo !== undefined && ultimoCodigo !== null && codigoAtual === ultimoCodigo) {
+            btnSubmit.disabled = true;
+            btnSubmit.style.pointerEvents = 'none';
+            btnSubmit.classList.remove('btn-primary');
+            btnSubmit.classList.add('btn-secondary');
+            btnSubmit.style.opacity = '0.65';
+            const ultimoStatus = exId ? mapaUltimoStatusCompilado[exId] : null;
+            if (ultimoStatus === 'Compilation Error') {
+                btnSubmit.innerHTML = '<i class="fas fa-times-circle fa-fw mr-2"></i> Erro de Compilação';
+            } else {
+                btnSubmit.innerHTML = '<i class="fas fa-check fa-fw mr-2"></i> Compilado';
+            }
+
+            if (wrapperBtnSubmit) {
+                wrapperBtnSubmit.style.cursor = 'not-allowed';
+                wrapperBtnSubmit.title = ultimoStatus === 'Compilation Error'
+                    ? 'Corrija o erro de compilação no editor para poder compilar novamente.'
+                    : 'Altere seu código no editor para poder compilar novamente.';
+            }
+            return;
+        }
+
+        btnSubmit.disabled = false;
+        btnSubmit.style.pointerEvents = 'auto';
+        btnSubmit.classList.remove('btn-secondary');
+        btnSubmit.classList.add('btn-primary');
+        btnSubmit.style.cursor = 'pointer';
+        btnSubmit.style.opacity = '1';
+        btnSubmit.removeAttribute('title');
+        btnSubmit.innerHTML = '<i class="fas fa-play fa-fw mr-2"></i> RUN';
+
+        if (wrapperBtnSubmit) {
+            wrapperBtnSubmit.style.cursor = 'default';
+            wrapperBtnSubmit.removeAttribute('title');
+        }
+    }
+
+    function extrairLinhaErroGCC(log) {
+        if (!log) return null;
+        const match = log.match(/:(\d+):(?:\d+:)?\s*(?:fatal\s+)?error:/i);
+        return match ? parseInt(match[1], 10) : null;
+    }
+
+    if (customInputStdin) {
+        customInputStdin.addEventListener('input', () => {
+            atualizarEstadoBotaoTesteCustom();
+        });
+    }
+
+
+
+    if (resultDiv) {
+        resultDiv.addEventListener('click', (e) => {
+            if (e.target && e.target.closest('#bloco-acao-ia, #btnAnalisarErroIA, #btnCancelarFilaIA, #painel-dica-didatica-ia, #aviso-cota-botao-ia')) {
+                return;
+            }
+            removerDestaqueErro();
+        });
+    }
+
+    if (resultTesteCustom) {
+        resultTesteCustom.addEventListener('click', () => {
+            removerDestaqueErro();
+        });
+    }
+
+    if (btnExecutarTesteCustom) {
+        btnExecutarTesteCustom.onclick = async () => {
+            if (timerBloqueado) return;
+            const code = editorCM.getValue();
+            const input = customInputStdin ? customInputStdin.value : '';
+            const exercicioAtual = listaExercicios[indiceAtual];
+
+            if (!code) {
+                await pedirConfirmacaoAluno({
+                    titulo: "Código Vazio",
+                    mensagem: "Por favor, escreva algum código antes de testar.",
+                    textoConfirmar: "OK",
+                    corConfirmar: "btn-secondary",
+                    somenteAviso: true
+                });
+                return;
+            }
+
+            resultTesteCustom.innerHTML = '<div class="alert alert-info py-1 small mb-2"><i class="fas fa-spinner fa-spin mr-1"></i> Executando...</div>';
+            btnExecutarTesteCustom.disabled = true;
+            btnExecutarTesteCustom.style.pointerEvents = 'none';
+
+            const compileTimeoutMsTeste = 30000;
+            const timeLimitMsTeste = (exercicioAtual && exercicioAtual.timeLimit && Number(exercicioAtual.timeLimit) > 0)
+                ? Number(exercicioAtual.timeLimit)
+                : 5000;
+            const folgaSegurancaMsTeste = 15000;
+            const timeoutRequisicaoMsTeste = compileTimeoutMsTeste + timeLimitMsTeste + folgaSegurancaMsTeste;
+
+            const controllerTeste = new AbortController();
+            const timerAbortTeste = setTimeout(() => controllerTeste.abort(), timeoutRequisicaoMsTeste);
+
+            try {
+                const res = await fetch('/judge/test-custom' + (ltiToken ? `?ltik=${ltiToken}` : ''), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    signal: controllerTeste.signal,
+                    body: JSON.stringify({
+                        code,
+                        input,
+                        exerciseId: exercicioAtual ? exercicioAtual._id : '',
+                        activityId: activityId || 'preview',
+                        mode: urlParams.get('mode') || undefined
+                    })
+                });
+
+                const data = await res.json();
+
+                if (res.ok && data.success) {
+                    if (exercicioAtual) {
+                        mapaUltimoTesteCustom[exercicioAtual._id] = { code, input };
+                    }
+                    let dicaCustomTexto = data.didacticHint || '';
+                    const estaTruncadoCustom = (data.output && String(data.output).includes('256 KiB')) ||
+                        (data.details && String(data.details).includes('256 KiB'));
+                    if (estaTruncadoCustom && !dicaCustomTexto.includes('256 KiB')) {
+                        const avisoTruncado = 'Saída truncada em 256 KiB: Seu programa imprimiu dados em excesso e atingiu o limite de exibição — verifique possíveis loops infinitos com comandos de impressão (printf).';
+                        dicaCustomTexto = dicaCustomTexto ? `${avisoTruncado}\n\n${dicaCustomTexto}` : avisoTruncado;
+                    }
+
+                    let cardDica = '';
+                    if (dicaCustomTexto) {
+                        cardDica = `
+                            <div class="alert alert-warning py-2 px-3 mb-2 border-warning shadow-sm text-dark">
+                                <i class="fas fa-lightbulb text-warning mr-1"></i> <strong>Dica de possível problema:</strong> ${escapeHtml(dicaCustomTexto)}
+                            </div>
+                        `;
+                    }
+
+                    if (data.status === 'Success') {
+                        resultTesteCustom.innerHTML = `
+                            <div class="alert alert-light border p-2 mb-2 small shadow-sm">
+                                ${cardDica}
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                     <span class="badge badge-success font-weight-bold">Saída Gerada:</span>
+                                    <small class="text-muted">${formatarTempoExecucao(data.executionTime)}</small>
+                                </div>
+                                <pre class="bg-dark text-white p-2 rounded mb-0 pre-io">${escapeHtml(data.output) || '<em>(Sem saída gerada)</em>'}</pre>
+                            </div>
+                        `;
+                    } else if (data.status === 'Compilation Error') {
+                        const numLinha = extrairLinhaErroGCC(data.details);
+                        if (numLinha) destacarLinhaNoEditor(numLinha);
+
+                        resultTesteCustom.innerHTML = `
+                            <div class="alert alert-warning p-2 mb-2 small">
+                                ${cardDica}
+                                <strong>Erro de Compilação:</strong><br>
+                                <pre class="bg-dark text-white p-1 mt-1 rounded mb-0 pre-io">${escapeHtml(data.details)}</pre>
+                            </div>
+                        `;
+                    } else {
+                        let detalheMsg = data.details || 'Falha na execução.';
+                        if (detalheMsg.includes('HTTP-Code') || detalheMsg.includes('apiVersion') || detalheMsg.includes('{"kind"') || detalheMsg.includes('Kubernetes')) {
+                            detalheMsg = 'O ambiente de compilação está temporariamente indisponível ou reiniciando no servidor. Tente novamente em instantes.';
+                        }
+                        resultTesteCustom.innerHTML = `
+                            <div class="alert alert-danger p-2 mb-2 small">
+                                ${cardDica}
+                                <strong>${escapeHtml(data.status)}:</strong> ${escapeHtml(detalheMsg)}
+                            </div>
+                        `;
+                    }
+                } else {
+                    resultTesteCustom.innerHTML = `<div class="alert alert-danger py-1 small mb-2">${escapeHtml(data.error || 'Erro no teste.')}</div>`;
+                }
+            } catch (errTeste) {
+                const msgErroTeste = errTeste && errTeste.name === 'AbortError'
+                    ? 'O processamento do teste demorou mais que o esperado para responder. Tente novamente.'
+                    : 'Erro de conexão ao executar teste.';
+                resultTesteCustom.innerHTML = `<div class="alert alert-danger py-1 small mb-2">${msgErroTeste}</div>`;
+            } finally {
+                clearTimeout(timerAbortTeste);
+                atualizarEstadoBotaoTesteCustom();
+            }
+        };
+    }
+
+    if (btnSubmit) {
+        btnSubmit.onclick = async () => {
+            if (timerBloqueado) return;
+            if (indiceSubmissaoAtiva !== -1) {
+                await pedirConfirmacaoAluno({
+                    titulo: "Submissão em Consulta",
+                    mensagem: "É necessário voltar ao rascunho atual para poder compilar uma nova versão.",
+                    textoConfirmar: "Entendido",
+                    corConfirmar: "btn-secondary",
+                    somenteAviso: true
+                });
+                return;
+            }
+
+            if (btnSubmit.dataset.esgotado === "true") return;
+
+            const code = editorCM.getValue();
+            const exercicioAtual = listaExercicios[indiceAtual];
+
+            if (!exercicioAtual) return;
+
+            rascunhosSessao[exercicioAtual._id] = code;
+            if (timerSalvarServidor) {
+                clearTimeout(timerSalvarServidor);
+                timerSalvarServidor = null;
+            }
+            temAlteracaoPendenteServidor = false;
+
+            tokenCompilacaoEmAndamentoIA = null;
+            exercicioCompilacaoEmAndamentoIA = null;
+            limparTimerReabilitarDicaCancelada(exercicioAtual._id);
+            cancelarEsperaFilaIA(true, true);
+            resultDiv.innerHTML = '<div class="alert alert-info py-2"><i class="fas fa-spinner fa-spin mr-2"></i> Validando...</div>';
+            btnSubmit.disabled = true;
+            btnSubmit.style.pointerEvents = 'none';
+
+            const compileTimeoutMs = 30000;
+            const timeLimitMs = (exercicioAtual && exercicioAtual.timeLimit && Number(exercicioAtual.timeLimit) > 0)
+                ? Number(exercicioAtual.timeLimit)
+                : 5000;
+            const folgaSegurancaMs = 15000;
+            const timeoutRequisicaoMs = compileTimeoutMs + timeLimitMs + folgaSegurancaMs;
+
+            const controllerSubmit = new AbortController();
+            const timerAbortSubmit = setTimeout(() => controllerSubmit.abort(), timeoutRequisicaoMs);
+
+            try {
+                const url = '/judge/submit' + (ltiToken ? `?ltik=${ltiToken}` : '');
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    signal: controllerSubmit.signal,
+                    body: JSON.stringify({
+                        code,
+                        activityId: activityId || 'preview',
+                        listId,
+                        exerciseId: exercicioAtual._id,
+                        mode: urlParams.get('mode') || undefined
+                    })
+                });
+
+                const data = await res.json();
+
+                if (res.ok) {
+                    atualizarStatusAutoSave('servidor');
+                    if (exercicioAtual) {
+                        mapaUltimoCodigoCompilado[exercicioAtual._id] = code;
+                        mapaUltimoStatusCompilado[exercicioAtual._id] = data.status;
+                        if (data.status === 'Accepted') {
+                            delete mapaTokenCompilacaoIA[String(exercicioAtual._id)];
+                        } else {
+                            mapaTokenCompilacaoIA[String(exercicioAtual._id)] = data.compileUnlockToken || 'unlocked';
+                        }
+                    }
+                    renderizarFeedbackJuiz(data);
+
+                    if (exercicioAtual && data.status) {
+                        const exIdStr = String(exercicioAtual._id);
+                        if (data.status === 'Accepted') {
+                            mapaStatusQuestoes[exIdStr] = 'accepted';
+                        } else if (mapaStatusQuestoes[exIdStr] !== 'accepted') {
+                            mapaStatusQuestoes[exIdStr] = 'wrong';
+                        }
+                        montarNavegacaoMoodle();
+                    }
+
+                    await carregarHistoricoSubmissoesExercicio(exercicioAtual._id);
+                    await atualizarRankingEStatus();
+                } else {
+                    // Só trava o botão como "Compilado" se o servidor avisar que o código já era idêntico ao último envio;
+                    // em erros 429/500/rede, mantém o botão liberado para o usuário poder tentar novamente sem recarregar a página.
+                    if (exercicioAtual && res.status === 400 && data?.error?.includes('Altere seu código')) {
+                        mapaUltimoCodigoCompilado[exercicioAtual._id] = code;
+                    }
+                    resultDiv.innerHTML = `<div class="alert alert-danger py-2">${escapeHtml(data.error || 'Erro ao processar submissão.')}</div>`;
+
+                    await atualizarRankingEStatus();
+                }
+            } catch (err) {
+                const msgErro = err && err.name === 'AbortError'
+                    ? 'O processamento da submissão demorou mais que o esperado para responder. Tente clicar em Compilar novamente.'
+                    : 'Erro de conexão com o servidor.';
+                resultDiv.innerHTML = `<div class="alert alert-danger py-2">${msgErro}</div>`;
+            } finally {
+                clearTimeout(timerAbortSubmit);
+                atualizarEstadoBotaoCompilar();
+            }
+        };
+    }
+
+    if (btnRestaurarCodigo) {
+        btnRestaurarCodigo.onclick = async () => {
+            if (timerBloqueado) return;
+            const exercicioAtual = listaExercicios[indiceAtual];
+            if (!exercicioAtual) return;
+
+            if (indiceSubmissaoAtiva !== -1) {
+                const confirmar = await pedirConfirmacaoAluno({
+                    titulo: "Recuperar Submissão",
+                    mensagem: `Deseja substituir seu Rascunho Atual pelo código do <strong>Envio ${indiceSubmissaoAtiva + 1}</strong>?`,
+                    textoConfirmar: "Substituir",
+                    corConfirmar: "btn-primary"
+                });
+                if (!confirmar) return;
+
+                const codigoSubmissao = editorCM.getValue();
+                rascunhosSessao[exercicioAtual._id] = codigoSubmissao;
+                indiceSubmissaoAtiva = -1;
+                atualizarBotoesHistorico();
+                aplicarCadeadosNoEditor(exercicioAtual);
+                atualizarEstadoBotaoCompilar();
+                atualizarEstadoBotaoTesteCustom();
+                removerDestaqueErro();
+                posicionarCursorAposAspas();
+                temAlteracaoPendenteServidor = true;
+                flushAutoSave(exercicioAtual._id, codigoSubmissao);
+                return;
+            }
+
+            const modoEx = obterModoExercicio(exercicioAtual);
+            const msgConfirmRestaurar = modoEx === 'function'
+                ? "Deseja realmente restaurar para o esqueleto inicial da função?"
+                : (modoEx === 'main_custom'
+                    ? "Deseja realmente restaurar para o código-base inicial do exercício?"
+                    : "Deseja realmente restaurar para a estrutura inicial main()?");
+
+            const confirmar = await pedirConfirmacaoAluno({
+                titulo: "Restaurar Código",
+                mensagem: msgConfirmRestaurar,
+                textoConfirmar: "Restaurar",
+                corConfirmar: "btn-warning text-dark"
+            });
+            if (!confirmar) return;
+
+            const codigoInicialModo = gerarCodigoInicialExercicio(exercicioAtual);
+            setCodigoNoEditor(codigoInicialModo, exercicioAtual);
+            rascunhosSessao[exercicioAtual._id] = codigoInicialModo;
+            indiceSubmissaoAtiva = -1;
+            atualizarBotoesHistorico();
+
+            removerDestaqueErro();
+            posicionarCursorAposAspas();
+            temAlteracaoPendenteServidor = true;
+            flushAutoSave(exercicioAtual._id, codigoInicialModo);
+        };
+    }
+
+    // =========================================================================
+    // 6. Ranking, Histórico, Cronômetro, Navegação e Inicialização
+    // =========================================================================
     function montarNavegacaoMoodle() {
         if (!navContainer) return;
         navContainer.innerHTML = '';
@@ -2447,134 +3020,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    function atualizarEstadoBotaoTesteCustom() {
-        if (!btnExecutarTesteCustom) return;
-        if (timerBloqueado) {
-            btnExecutarTesteCustom.disabled = true;
-            btnExecutarTesteCustom.style.pointerEvents = 'none';
-            btnExecutarTesteCustom.style.opacity = '0.65';
-            return;
-        }
-
-        const exercicioAtual = listaExercicios[indiceAtual];
-        const exId = exercicioAtual ? exercicioAtual._id : '';
-        const ultimoTeste = exId ? mapaUltimoTesteCustom[exId] : null;
-        const codigoAtual = editorCM ? editorCM.getValue() : '';
-        const inputAtual = customInputStdin ? customInputStdin.value : '';
-
-        if (ultimoTeste && ultimoTeste.code === codigoAtual && ultimoTeste.input === inputAtual) {
-            btnExecutarTesteCustom.disabled = true;
-            btnExecutarTesteCustom.style.pointerEvents = 'none';
-            btnExecutarTesteCustom.classList.remove('btn-outline-info');
-            btnExecutarTesteCustom.classList.add('btn-secondary');
-            btnExecutarTesteCustom.style.opacity = '0.65';
-            btnExecutarTesteCustom.innerHTML = '<i class="fas fa-check fa-fw mr-1"></i> Compilado';
-
-            if (wrapperBtnTesteCustom) {
-                wrapperBtnTesteCustom.style.cursor = 'not-allowed';
-                wrapperBtnTesteCustom.title = 'Altere o código ou as entradas para compilar novamente.';
-            }
-            return;
-        }
-
-        btnExecutarTesteCustom.disabled = false;
-        btnExecutarTesteCustom.style.pointerEvents = 'auto';
-        btnExecutarTesteCustom.classList.remove('btn-secondary');
-        btnExecutarTesteCustom.classList.add('btn-outline-info');
-        btnExecutarTesteCustom.style.cursor = 'pointer';
-        btnExecutarTesteCustom.style.opacity = '1';
-        btnExecutarTesteCustom.innerHTML = '<i class="fas fa-play fa-fw mr-1"></i> Compilar';
-
-        if (wrapperBtnTesteCustom) {
-            wrapperBtnTesteCustom.style.cursor = 'default';
-            wrapperBtnTesteCustom.removeAttribute('title');
-        }
-    }
-
-    function atualizarEstadoBotaoCompilar() {
-        if (!btnSubmit) return;
-
-        if (timerBloqueado) {
-            btnSubmit.disabled = true;
-            btnSubmit.style.pointerEvents = 'none';
-            btnSubmit.classList.remove('btn-primary');
-            btnSubmit.classList.add('btn-secondary');
-            btnSubmit.style.opacity = '0.65';
-            return;
-        }
-
-        if (indiceSubmissaoAtiva !== -1) {
-            btnSubmit.disabled = true;
-            btnSubmit.style.pointerEvents = 'none';
-            btnSubmit.classList.remove('btn-primary');
-            btnSubmit.classList.add('btn-secondary');
-            btnSubmit.style.opacity = '0.65';
-            btnSubmit.innerHTML = '<i class="fas fa-play fa-fw mr-2"></i> Compilar';
-
-            if (wrapperBtnSubmit) {
-                wrapperBtnSubmit.style.cursor = 'not-allowed';
-                wrapperBtnSubmit.title = 'É necessário voltar para a compilação atual para poder compilar.';
-            }
-            return;
-        }
-
-        if (btnSubmit.dataset.esgotado === "true") {
-            btnSubmit.disabled = true;
-            btnSubmit.style.pointerEvents = 'none';
-            btnSubmit.classList.remove('btn-primary');
-            btnSubmit.classList.add('btn-secondary');
-            btnSubmit.style.opacity = '0.65';
-            btnSubmit.innerHTML = '<i class="fas fa-lock fa-fw mr-2"></i> Limite Atingido';
-
-            if (wrapperBtnSubmit) {
-                wrapperBtnSubmit.style.cursor = 'not-allowed';
-                wrapperBtnSubmit.title = 'Limite de tentativas atingido para este exercício.';
-            }
-            return;
-        }
-
-        const exercicioAtual = listaExercicios[indiceAtual];
-        const exId = exercicioAtual ? exercicioAtual._id : '';
-        const ultimoCodigo = exId ? mapaUltimoCodigoCompilado[exId] : null;
-        const codigoAtual = editorCM ? editorCM.getValue() : '';
-
-        if (ultimoCodigo !== undefined && ultimoCodigo !== null && codigoAtual === ultimoCodigo) {
-            btnSubmit.disabled = true;
-            btnSubmit.style.pointerEvents = 'none';
-            btnSubmit.classList.remove('btn-primary');
-            btnSubmit.classList.add('btn-secondary');
-            btnSubmit.style.opacity = '0.65';
-            const ultimoStatus = exId ? mapaUltimoStatusCompilado[exId] : null;
-            if (ultimoStatus === 'Compilation Error') {
-                btnSubmit.innerHTML = '<i class="fas fa-times-circle fa-fw mr-2"></i> Erro de Compilação';
-            } else {
-                btnSubmit.innerHTML = '<i class="fas fa-check fa-fw mr-2"></i> Compilado';
-            }
-
-            if (wrapperBtnSubmit) {
-                wrapperBtnSubmit.style.cursor = 'not-allowed';
-                wrapperBtnSubmit.title = ultimoStatus === 'Compilation Error'
-                    ? 'Corrija o erro de compilação no editor para poder compilar novamente.'
-                    : 'Altere seu código no editor para poder compilar novamente.';
-            }
-            return;
-        }
-
-        btnSubmit.disabled = false;
-        btnSubmit.style.pointerEvents = 'auto';
-        btnSubmit.classList.remove('btn-secondary');
-        btnSubmit.classList.add('btn-primary');
-        btnSubmit.style.cursor = 'pointer';
-        btnSubmit.style.opacity = '1';
-        btnSubmit.removeAttribute('title');
-        btnSubmit.innerHTML = '<i class="fas fa-play fa-fw mr-2"></i> Compilar';
-
-        if (wrapperBtnSubmit) {
-            wrapperBtnSubmit.style.cursor = 'default';
-            wrapperBtnSubmit.removeAttribute('title');
-        }
-    }
-
     function atualizarBotoesHistorico() {
         if (!navHistoricoSubmissoes) return;
         const total = listaSubmissoesMeta.length;
@@ -2588,7 +3033,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const exAtual = listaExercicios[indiceAtual];
         const labelRestaurar = obterLabelRestaurarPorModo(exAtual);
 
-        const elStatusAutoSave = document.getElementById('statusAutoSave');
+        const elStatusAutoSave = $('statusAutoSave');
         if (total === 0) {
             navHistoricoSubmissoes.style.display = 'none';
             if (elStatusAutoSave) elStatusAutoSave.style.display = 'inline-flex';
@@ -2645,12 +3090,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         atualizarEstadoBotaoCompilar();
     }
 
-    function extrairLinhaErroGCC(log) {
-        if (!log) return null;
-        const match = log.match(/:(\d+):(?:\d+:)?\s*(?:fatal\s+)?error:/i);
-        return match ? parseInt(match[1], 10) : null;
-    }
-
     async function checarTimerAtividade() {
         if (!activityId || activityId === 'preview' || urlParams.get('mode') === 'preview') return;
 
@@ -2663,15 +3102,15 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             if (!data.started) {
                 timerBloqueado = true;
-                const spanMinutos = document.getElementById('modal-tempo-limite-minutos');
+                const spanMinutos = $('modal-tempo-limite-minutos');
                 if (spanMinutos) spanMinutos.innerText = data.timeLimitMinutes;
 
                 if (btnSubmit) btnSubmit.disabled = true;
                 editorCM.setOption('readOnly', true);
 
-                document.getElementById('conteudo-principal-aluno')?.classList.add('conteudo-bloqueado-esfumacado');
+                $('conteudo-principal-aluno')?.classList.add('conteudo-bloqueado-esfumacado');
 
-                $('#modalConfirmarInicioTempo').modal('show');
+                window.jQuery('#modalConfirmarInicioTempo').modal('show');
             } else {
                 timerBloqueado = false;
                 iniciarContagemRegressiva(data.expiresAt, data.serverTime);
@@ -2694,10 +3133,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 });
                 const data = await res.json();
                 if (res.ok && data.success) {
-                    $('#modalConfirmarInicioTempo').modal('hide');
+                    window.jQuery('#modalConfirmarInicioTempo').modal('hide');
 
                     timerBloqueado = false;
-                    document.getElementById('conteudo-principal-aluno')?.classList.remove('conteudo-bloqueado-esfumacado');
+                    $('conteudo-principal-aluno')?.classList.remove('conteudo-bloqueado-esfumacado');
 
                     editorCM.setOption('readOnly', false);
                     await carregarLista();
@@ -2844,9 +3283,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
             mapaRankingsPorExercicio = data.rankingPorExercicio || {};
 
-            const bodyDepuracao = document.getElementById('body-depuracao-livre');
-            const boxBloqueada = document.getElementById('box-depuracao-bloqueada');
-            const badgeDepuracao = document.getElementById('badge-status-depuracao');
+            const bodyDepuracao = $('body-depuracao-livre');
+            const boxBloqueada = $('box-depuracao-bloqueada');
+            const badgeDepuracao = $('badge-status-depuracao');
 
             if (data.isEvaluative && !exerciseIdParam) {
                 if (bodyDepuracao) bodyDepuracao.style.display = 'none';
@@ -3176,10 +3615,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             infoTempoLimite.style.display = 'inline-block';
         }
 
+        const modoEx = obterModoExercicio(ex);
+        const parsedSig = modoEx === 'function' ? parsearAssinaturaFuncao(ex.functionSignature || ex.templateCode) : null;
+
         if (containerExemplos) {
             containerExemplos.innerHTML = '';
-            const modoEx = obterModoExercicio(ex);
-            const parsedSig = modoEx === 'function' ? parsearAssinaturaFuncao(ex.functionSignature || ex.templateCode) : null;
             const testesExibiveis = Array.isArray(ex.tests) ? ex.tests.filter(t => t.isVisible !== false) : [];
             const testesParaMostrar = testesExibiveis.length > 0
                 ? testesExibiveis.slice(0, 3)
@@ -3270,9 +3710,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (resultTesteCustom) resultTesteCustom.innerHTML = '';
         ultimaFalhaParaIA = null;
         if (jobFilaIaAtivo || enviandoRequisicaoIA) {
+            tokenCompilacaoEmAndamentoIA = null;
+            exercicioCompilacaoEmAndamentoIA = null;
+            limparTimerReabilitarDicaCancelada();
             cancelarEsperaFilaIA(true, true);
         } else {
-            const painelIaEl = document.getElementById('painel-dica-didatica-ia');
+            const painelIaEl = $('painel-dica-didatica-ia');
             if (painelIaEl) painelIaEl.innerHTML = '';
         }
         removerDestaqueErro();
@@ -3315,308 +3758,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (btnAnterior) btnAnterior.onclick = () => selecionarQuestao(indiceAtual - 1);
     if (btnProximo) btnProximo.onclick = () => selecionarQuestao(indiceAtual + 1);
 
-    if (btnExecutarTesteCustom) {
-        btnExecutarTesteCustom.onclick = async () => {
-            if (timerBloqueado) return;
-            const code = editorCM.getValue();
-            const input = customInputStdin ? customInputStdin.value : '';
-            const exercicioAtual = listaExercicios[indiceAtual];
-
-            if (!code) {
-                await pedirConfirmacaoAluno({
-                    titulo: "Código Vazio",
-                    mensagem: "Por favor, escreva algum código antes de testar.",
-                    textoConfirmar: "OK",
-                    corConfirmar: "btn-secondary",
-                    somenteAviso: true
-                });
-                return;
-            }
-
-            resultTesteCustom.innerHTML = '<div class="alert alert-info py-1 small mb-2"><i class="fas fa-spinner fa-spin mr-1"></i> Executando...</div>';
-            btnExecutarTesteCustom.disabled = true;
-            btnExecutarTesteCustom.style.pointerEvents = 'none';
-
-            const compileTimeoutMsTeste = 30000;
-            const timeLimitMsTeste = (exercicioAtual && exercicioAtual.timeLimit && Number(exercicioAtual.timeLimit) > 0)
-                ? Number(exercicioAtual.timeLimit)
-                : 5000;
-            const folgaSegurancaMsTeste = 15000;
-            const timeoutRequisicaoMsTeste = compileTimeoutMsTeste + timeLimitMsTeste + folgaSegurancaMsTeste;
-
-            const controllerTeste = new AbortController();
-            const timerAbortTeste = setTimeout(() => controllerTeste.abort(), timeoutRequisicaoMsTeste);
-
-            try {
-                const res = await fetch('/judge/test-custom' + (ltiToken ? `?ltik=${ltiToken}` : ''), {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    signal: controllerTeste.signal,
-                    body: JSON.stringify({
-                        code,
-                        input,
-                        exerciseId: exercicioAtual ? exercicioAtual._id : '',
-                        activityId: activityId || 'preview',
-                        mode: urlParams.get('mode') || undefined
-                    })
-                });
-
-                const data = await res.json();
-
-                if (res.ok && data.success) {
-                    if (exercicioAtual) {
-                        mapaUltimoTesteCustom[exercicioAtual._id] = { code, input };
-                        if (data.status === 'Success') {
-                            delete mapaTokenCompilacaoIA[String(exercicioAtual._id)];
-                        } else {
-                            if (data.compileUnlockToken) {
-                                mapaTokenCompilacaoIA[String(exercicioAtual._id)] = data.compileUnlockToken;
-                            }
-                            const tipoErroCustom = data.status === 'Compilation Error' ? 'syntax' : 'logic';
-                            ultimaFalhaParaIA = {
-                                activityId,
-                                exerciseId: exercicioAtual._id,
-                                codigoAluno: code,
-                                tipoErro: tipoErroCustom,
-                                logErro: [data.status, data.details || ''].filter(Boolean).join(' — '),
-                                percentage: 0,
-                                primeiroCasoFalho: null
-                            };
-                        }
-                        atualizarBotaoAnaliseIA();
-                    }
-                    let dicaCustomTexto = data.didacticHint || '';
-                    const estaTruncadoCustom = (data.output && String(data.output).includes('256 KiB')) ||
-                        (data.details && String(data.details).includes('256 KiB'));
-                    if (estaTruncadoCustom && !dicaCustomTexto.includes('256 KiB')) {
-                        const avisoTruncado = 'Saída truncada em 256 KiB: Seu programa imprimiu dados em excesso e atingiu o limite de exibição — verifique possíveis loops infinitos com comandos de impressão (printf).';
-                        dicaCustomTexto = dicaCustomTexto ? `${avisoTruncado}\n\n${dicaCustomTexto}` : avisoTruncado;
-                    }
-
-                    let cardDica = '';
-                    if (dicaCustomTexto) {
-                        cardDica = `
-                            <div class="alert alert-warning py-2 px-3 mb-2 border-warning shadow-sm text-dark">
-                                <i class="fas fa-lightbulb text-warning mr-1"></i> <strong>Dica de possível problema:</strong> ${escapeHtml(dicaCustomTexto)}
-                            </div>
-                        `;
-                    }
-
-                    if (data.status === 'Success') {
-                        resultTesteCustom.innerHTML = `
-                            <div class="alert alert-light border p-2 mb-2 small shadow-sm">
-                                ${cardDica}
-                                <div class="d-flex justify-content-between align-items-center mb-1">
-                                     <span class="badge badge-success font-weight-bold">Saída Gerada:</span>
-                                    <small class="text-muted">${formatarTempoExecucao(data.executionTime)}</small>
-                                </div>
-                                <pre class="bg-dark text-white p-2 rounded mb-0 pre-io">${escapeHtml(data.output) || '<em>(Sem saída gerada)</em>'}</pre>
-                            </div>
-                        `;
-                    } else if (data.status === 'Compilation Error') {
-                        const numLinha = extrairLinhaErroGCC(data.details);
-                        if (numLinha) destacarLinhaNoEditor(numLinha);
-
-                        resultTesteCustom.innerHTML = `
-                            <div class="alert alert-warning p-2 mb-2 small">
-                                ${cardDica}
-                                <strong>Erro de Compilação:</strong><br>
-                                <pre class="bg-dark text-white p-1 mt-1 rounded mb-0 pre-io">${escapeHtml(data.details)}</pre>
-                            </div>
-                        `;
-                    } else {
-                        let detalheMsg = data.details || 'Falha na execução.';
-                        if (detalheMsg.includes('HTTP-Code') || detalheMsg.includes('apiVersion') || detalheMsg.includes('{"kind"') || detalheMsg.includes('Kubernetes')) {
-                            detalheMsg = 'O ambiente de compilação está temporariamente indisponível ou reiniciando no servidor. Tente novamente em instantes.';
-                        }
-                        resultTesteCustom.innerHTML = `
-                            <div class="alert alert-danger p-2 mb-2 small">
-                                ${cardDica}
-                                <strong>${escapeHtml(data.status)}:</strong> ${escapeHtml(detalheMsg)}
-                            </div>
-                        `;
-                    }
-                } else {
-                    resultTesteCustom.innerHTML = `<div class="alert alert-danger py-1 small mb-2">${escapeHtml(data.error || 'Erro no teste.')}</div>`;
-                }
-            } catch (errTeste) {
-                const msgErroTeste = errTeste && errTeste.name === 'AbortError'
-                    ? 'O processamento do teste demorou mais que o esperado para responder. Tente novamente.'
-                    : 'Erro de conexão ao executar teste.';
-                resultTesteCustom.innerHTML = `<div class="alert alert-danger py-1 small mb-2">${msgErroTeste}</div>`;
-            } finally {
-                clearTimeout(timerAbortTeste);
-                atualizarEstadoBotaoTesteCustom();
-            }
-        };
-    }
-
-    if (btnSubmit) {
-        btnSubmit.onclick = async () => {
-            if (timerBloqueado) return;
-            if (indiceSubmissaoAtiva !== -1) {
-                await pedirConfirmacaoAluno({
-                    titulo: "Submissão em Consulta",
-                    mensagem: "É necessário voltar ao rascunho atual para poder compilar uma nova versão.",
-                    textoConfirmar: "Entendido",
-                    corConfirmar: "btn-secondary",
-                    somenteAviso: true
-                });
-                return;
-            }
-
-            if (btnSubmit.dataset.esgotado === "true") return;
-
-            const code = editorCM.getValue();
-            const exercicioAtual = listaExercicios[indiceAtual];
-
-            if (!exercicioAtual) return;
-
-            rascunhosSessao[exercicioAtual._id] = code;
-            if (timerSalvarServidor) {
-                clearTimeout(timerSalvarServidor);
-                timerSalvarServidor = null;
-            }
-            temAlteracaoPendenteServidor = false;
-
-            cancelarEsperaFilaIA(true, true);
-            resultDiv.innerHTML = '<div class="alert alert-info py-2"><i class="fas fa-spinner fa-spin mr-2"></i> Validando...</div>';
-            btnSubmit.disabled = true;
-            btnSubmit.style.pointerEvents = 'none';
-
-            const compileTimeoutMs = 30000;
-            const timeLimitMs = (exercicioAtual && exercicioAtual.timeLimit && Number(exercicioAtual.timeLimit) > 0)
-                ? Number(exercicioAtual.timeLimit)
-                : 5000;
-            const folgaSegurancaMs = 15000;
-            const timeoutRequisicaoMs = compileTimeoutMs + timeLimitMs + folgaSegurancaMs;
-
-            const controllerSubmit = new AbortController();
-            const timerAbortSubmit = setTimeout(() => controllerSubmit.abort(), timeoutRequisicaoMs);
-
-            try {
-                const url = '/judge/submit' + (ltiToken ? `?ltik=${ltiToken}` : '');
-                const res = await fetch(url, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    signal: controllerSubmit.signal,
-                    body: JSON.stringify({
-                        code,
-                        activityId: activityId || 'preview',
-                        listId,
-                        exerciseId: exercicioAtual._id,
-                        mode: urlParams.get('mode') || undefined
-                    })
-                });
-
-                const data = await res.json();
-
-                if (res.ok) {
-                    atualizarStatusAutoSave('servidor');
-                    if (exercicioAtual) {
-                        mapaUltimoCodigoCompilado[exercicioAtual._id] = code;
-                        mapaUltimoStatusCompilado[exercicioAtual._id] = data.status;
-                        if (data.status === 'Accepted') {
-                            delete mapaTokenCompilacaoIA[String(exercicioAtual._id)];
-                        } else if (data.compileUnlockToken) {
-                            mapaTokenCompilacaoIA[String(exercicioAtual._id)] = data.compileUnlockToken;
-                        }
-                    }
-                    renderizarFeedbackJuiz(data);
-
-                    if (exercicioAtual && data.status) {
-                        const exIdStr = String(exercicioAtual._id);
-                        if (data.status === 'Accepted') {
-                            mapaStatusQuestoes[exIdStr] = 'accepted';
-                        } else if (mapaStatusQuestoes[exIdStr] !== 'accepted') {
-                            mapaStatusQuestoes[exIdStr] = 'wrong';
-                        }
-                        montarNavegacaoMoodle();
-                    }
-
-                    await carregarHistoricoSubmissoesExercicio(exercicioAtual._id);
-                    await atualizarRankingEStatus();
-                } else {
-                    // Só trava o botão como "Compilado" se o servidor avisar que o código já era idêntico ao último envio;
-                    // em erros 429/500/rede, mantém o botão liberado para o usuário poder tentar novamente sem recarregar a página.
-                    if (exercicioAtual && res.status === 400 && data?.error?.includes('Altere seu código')) {
-                        mapaUltimoCodigoCompilado[exercicioAtual._id] = code;
-                    }
-                    resultDiv.innerHTML = `<div class="alert alert-danger py-2">${escapeHtml(data.error || 'Erro ao processar submissão.')}</div>`;
-
-                    await atualizarRankingEStatus();
-                }
-            } catch (err) {
-                const msgErro = err && err.name === 'AbortError'
-                    ? 'O processamento da submissão demorou mais que o esperado para responder. Tente clicar em Compilar novamente.'
-                    : 'Erro de conexão com o servidor.';
-                resultDiv.innerHTML = `<div class="alert alert-danger py-2">${msgErro}</div>`;
-            } finally {
-                clearTimeout(timerAbortSubmit);
-                atualizarEstadoBotaoCompilar();
-            }
-        };
-    }
-
-    if (btnRestaurarCodigo) {
-        btnRestaurarCodigo.onclick = async () => {
-            if (timerBloqueado) return;
-            const exercicioAtual = listaExercicios[indiceAtual];
-            if (!exercicioAtual) return;
-
-            if (indiceSubmissaoAtiva !== -1) {
-                const confirmar = await pedirConfirmacaoAluno({
-                    titulo: "Recuperar Submissão",
-                    mensagem: `Deseja substituir seu Rascunho Atual pelo código do <strong>Envio ${indiceSubmissaoAtiva + 1}</strong>?`,
-                    textoConfirmar: "Substituir",
-                    corConfirmar: "btn-primary"
-                });
-                if (!confirmar) return;
-
-                const codigoSubmissao = editorCM.getValue();
-                rascunhosSessao[exercicioAtual._id] = codigoSubmissao;
-                indiceSubmissaoAtiva = -1;
-                atualizarBotoesHistorico();
-                aplicarCadeadosNoEditor(exercicioAtual);
-                atualizarEstadoBotaoCompilar();
-                atualizarEstadoBotaoTesteCustom();
-                removerDestaqueErro();
-                posicionarCursorAposAspas();
-                temAlteracaoPendenteServidor = true;
-                flushAutoSave(exercicioAtual._id, codigoSubmissao);
-                return;
-            }
-
-            const modoEx = obterModoExercicio(exercicioAtual);
-            const msgConfirmRestaurar = modoEx === 'function'
-                ? "Deseja realmente restaurar para o esqueleto inicial da função?"
-                : (modoEx === 'main_custom'
-                    ? "Deseja realmente restaurar para o código-base inicial do exercício?"
-                    : "Deseja realmente restaurar para a estrutura inicial main()?");
-
-            const confirmar = await pedirConfirmacaoAluno({
-                titulo: "Restaurar Código",
-                mensagem: msgConfirmRestaurar,
-                textoConfirmar: "Restaurar",
-                corConfirmar: "btn-warning text-dark"
-            });
-            if (!confirmar) return;
-
-            const codigoInicialModo = gerarCodigoInicialExercicio(exercicioAtual);
-            setCodigoNoEditor(codigoInicialModo, exercicioAtual);
-            rascunhosSessao[exercicioAtual._id] = codigoInicialModo;
-            indiceSubmissaoAtiva = -1;
-            atualizarBotoesHistorico();
-
-            removerDestaqueErro();
-            posicionarCursorAposAspas();
-            temAlteracaoPendenteServidor = true;
-            flushAutoSave(exercicioAtual._id, codigoInicialModo);
-        };
-    }
-
-    if (window.$) {
-        $('#modalRankingGeral').on('show.bs.modal', function () {
+    if (window.jQuery) {
+        window.jQuery('#modalRankingGeral').on('show.bs.modal', function () {
             atualizarRankingEStatus();
         });
     }

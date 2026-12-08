@@ -16,13 +16,11 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/monokai.min.css">
 
     <style>
-        html {
-            overflow-y: scroll;
-            scrollbar-gutter: stable;
-        }
-
+        html,
         body {
-            overflow-x: hidden;
+            height: 100%;
+            margin: 0;
+            overflow: hidden;
         }
 
         .tab-content>.tab-pane {
@@ -71,6 +69,9 @@
             border: 2px solid #00539b !important;
             border-radius: 10px !important;
             overflow: hidden;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
         }
 
         .custom-control.custom-radio {
@@ -642,9 +643,90 @@
         }
 
         .prof-main-wrapper {
-            width: 96%;
-            max-width: 1560px;
-            margin: 10px auto 18px auto;
+            width: 100%;
+            max-width: 100%;
+            height: 100vh;
+            height: 100dvh;
+            margin: 0;
+            padding: 8px !important;
+            box-sizing: border-box;
+        }
+
+        #setup-professor,
+        #area-preview {
+            height: 100%;
+        }
+
+        .prof-card-body {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .prof-flex-tab-content {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .prof-flex-tab-content>.tab-pane.active {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .prof-scroll-area {
+            flex: 1;
+            min-height: 0;
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+
+        .prof-flex-list {
+            height: auto !important;
+            flex: 1 1 0;
+            min-height: 140px;
+            overflow-y: auto;
+        }
+
+        .prof-footer-bar {
+            flex-shrink: 0;
+        }
+
+        @media (max-width: 767.98px) {
+            html,
+            body {
+                height: auto;
+                overflow-y: auto;
+                overflow-x: hidden;
+            }
+
+            .prof-main-wrapper {
+                height: auto;
+                min-height: 100vh;
+            }
+
+            #setup-professor,
+            #area-preview,
+            .main-container-card {
+                height: auto;
+            }
+
+            .prof-card-body,
+            .prof-flex-tab-content,
+            .prof-flex-tab-content>.tab-pane.active,
+            .prof-scroll-area {
+                overflow: visible;
+            }
+
+            .prof-flex-list {
+                height: 360px !important;
+                flex: none;
+            }
         }
 
         .top-bar-grid {
@@ -797,15 +879,13 @@
             background-color: #ffffff;
         }
 
-        .item-exercicio-criacao.item-exercicio-selecionado,
-        .item-edit-lista-ex.item-exercicio-selecionado {
+        .item-exercicio-criacao.item-exercicio-selecionado {
             background-color: #edf5ff !important;
             border-left: 4px solid #00539b !important;
             border-bottom-color: #cfe2ff !important;
         }
 
-        .item-exercicio-criacao.item-exercicio-selecionado:hover,
-        .item-edit-lista-ex.item-exercicio-selecionado:hover {
+        .item-exercicio-criacao.item-exercicio-selecionado:hover {
             background-color: #e2efff !important;
         }
 
@@ -879,8 +959,8 @@
 
     <div class="container-fluid px-2 prof-main-wrapper">
         <div id="setup-professor">
-            <div class="card shadow mb-3 main-container-card">
-                <div class="card-header text-white py-2 px-3" style="background-color: #00539b;">
+            <div class="card shadow mb-0 main-container-card">
+                <div class="card-header text-white py-2 px-3 flex-shrink-0" style="background-color: #00539b;">
                     <div class="top-bar-grid">
                         <div style="justify-self: start;">
                             <ul class="nav nav-tabs card-header-tabs border-0 mb-0" id="professorTabs" role="tablist"
@@ -914,11 +994,11 @@
                     </div>
                 </div>
 
-                <div class="card-body py-3">
-                    <div class="tab-content" id="professorTabsContent">
+                <div class="card-body py-3 prof-card-body">
+                    <div class="tab-content prof-flex-tab-content" id="professorTabsContent">
 
                         <div class="tab-pane" id="tab-gerenciar" role="tabpanel">
-                            <div class="card banner-destaque-atividade shadow-sm mb-3 p-3">
+                            <div class="card banner-destaque-atividade shadow-sm mb-3 p-3 flex-shrink-0">
                                 <div class="d-flex justify-content-between align-items-center flex-wrap">
                                     <div>
                                         <span class="small font-weight-bold text-primary text-uppercase d-block mb-1">
@@ -946,7 +1026,8 @@
                                 </div>
                             </div>
 
-                            <div class="row">
+                            <div class="prof-scroll-area">
+                                <div class="row">
                                 <div class="col-lg-7 col-md-12 mb-3">
                                     <div class="card card-standard h-100">
                                         <div
@@ -1102,10 +1183,11 @@
                                     </div>
                                 </div>
                             </div>
+                            </div>
                         </div>
 
                         <div class="tab-pane" id="tab-arquivos" role="tabpanel">
-                            <ul class="nav nav-pills nav-fill mb-3 nav-segmented" id="pills-meus-arquivos"
+                            <ul class="nav nav-pills nav-fill mb-3 nav-segmented flex-shrink-0" id="pills-meus-arquivos"
                                 role="tablist">
                                 <li class="nav-item">
                                     <a class="nav-link active font-weight-bold" id="subtab-minhas-listas-link"
@@ -1121,10 +1203,10 @@
                                 </li>
                             </ul>
 
-                            <div class="tab-content" id="pills-meus-arquivos-content">
+                            <div class="tab-content prof-flex-tab-content" id="pills-meus-arquivos-content">
                                 <!-- Sub-aba: Minhas Listas -->
                                 <div class="tab-pane show active" id="pane-minhas-listas" role="tabpanel">
-                                    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap"
+                                    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap flex-shrink-0"
                                         style="gap: 10px;">
                                         <ul class="nav nav-pills sub-pill-tabs" id="pills-tipo-lista" role="tablist"
                                             style="gap: 8px;">
@@ -1147,9 +1229,10 @@
                                         </button>
                                     </div>
 
-                                    <div class="tab-content" id="pills-tipo-lista-content">
+                                    <div class="tab-content prof-flex-tab-content" id="pills-tipo-lista-content">
                                         <div class="tab-pane show active" id="tab-minhas-listas" role="tabpanel">
-                                            <div class="row mb-2 align-items-center">
+                                            <div class="prof-scroll-area d-flex flex-column pr-1">
+                                            <div class="row mb-2 align-items-center flex-shrink-0">
                                                 <div class="col-md-8">
                                                     <h5 class="font-weight-bold text-secondary mb-0">Atividades
                                                         Cadastradas</h5>
@@ -1166,10 +1249,36 @@
                                                 </div>
                                             </div>
 
-                                            <div class="scrollable-list p-2 mb-3" id="container-listas-salvas"
-                                                style="height: 360px;"></div>
+                                            <div class="scrollable-list prof-flex-list p-2 mb-3" id="container-listas-salvas"></div>
 
-                                            <div class="card p-3 mb-3 bg-white card-standard">
+                                            <div class="card p-3 mb-1 bg-white card-standard flex-shrink-0">
+                                                <div>
+                                                    <div class="d-flex align-items-center justify-content-between" style="gap: 8px;">
+                                                        <div class="custom-control custom-switch">
+                                                            <input type="checkbox" class="custom-control-input"
+                                                                id="chk-guia-estruturas" checked>
+                                                            <label
+                                                                class="custom-control-label font-weight-bold text-dark cursor-pointer mb-0"
+                                                                for="chk-guia-estruturas">
+                                                                Ativar Guia de Estruturas Básicas
+                                                            </label>
+                                                        </div>
+                                                        <button type="button"
+                                                            class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
+                                                            data-target="#desc-guia-estruturas" aria-expanded="false"
+                                                            title="Mostrar ou ocultar explicação">
+                                                            <i class="fas fa-chevron-down"></i>
+                                                        </button>
+                                                    </div>
+                                                    <div id="desc-guia-estruturas"
+                                                        class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0"
+                                                        style="display: none; border-radius: 6px; line-height: 1.5;">
+                                                        Disponibiliza ao estudante um catálogo de consulta rápida com a sintaxe e exemplos das estruturas fundamentais da linguagem ativa (entrada/saída, laços, condicionais, vetores e funções), sem fornecer soluções prontas. Você pode testar a visualização pelo Modo Aluno.
+                                                    </div>
+                                                </div>
+
+                                                <hr class="my-2">
+
                                                 <div>
                                                     <div class="d-flex align-items-center justify-content-between" style="gap: 8px;">
                                                         <div class="d-flex align-items-center flex-wrap">
@@ -1248,33 +1357,6 @@
                                                         class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0"
                                                         style="display: none; border-radius: 6px; line-height: 1.5;">
                                                         Assim que o aluno iniciar a atividade, um cronômetro regressivo será exibido na tela. Após o término do tempo, não será mais possível enviar novas submissões.
-                                                    </div>
-                                                </div>
-
-                                                <hr class="my-2">
-
-                                                <div>
-                                                    <div class="d-flex align-items-center justify-content-between" style="gap: 8px;">
-                                                        <div class="custom-control custom-switch">
-                                                            <input type="checkbox" class="custom-control-input"
-                                                                id="chk-guia-estruturas" checked>
-                                                            <label
-                                                                class="custom-control-label font-weight-bold text-dark cursor-pointer mb-0"
-                                                                for="chk-guia-estruturas">
-                                                                Ativar Guia de Estruturas Básicas
-                                                            </label>
-                                                        </div>
-                                                        <button type="button"
-                                                            class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
-                                                            data-target="#desc-guia-estruturas" aria-expanded="false"
-                                                            title="Mostrar ou ocultar explicação">
-                                                            <i class="fas fa-chevron-down"></i>
-                                                        </button>
-                                                    </div>
-                                                    <div id="desc-guia-estruturas"
-                                                        class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0"
-                                                        style="display: none; border-radius: 6px; line-height: 1.5;">
-                                                        Disponibiliza ao estudante um catálogo de consulta rápida com a sintaxe e exemplos das estruturas fundamentais da linguagem ativa (entrada/saída, laços, condicionais, vetores e funções), sem fornecer soluções prontas. Você pode testar a visualização pelo Modo Aluno.
                                                     </div>
                                                 </div>
 
@@ -1434,8 +1516,9 @@
                                                     </div>
                                                 </div>
                                             </div>
+                                            </div>
 
-                                            <div class="d-flex justify-content-between align-items-center p-3 banner-destaque-atividade shadow-sm flex-wrap"
+                                            <div class="d-flex justify-content-between align-items-center py-2 px-3 mt-2 banner-destaque-atividade shadow-sm flex-wrap prof-footer-bar"
                                                 style="gap: 10px;">
                                                 <span class="font-weight-bold"
                                                     style="font-size: 0.96rem; color: #00407a;">
@@ -1451,7 +1534,7 @@
                                         </div>
 
                                         <div class="tab-pane" id="tab-banco-universal" role="tabpanel">
-                                            <div class="row mb-2 align-items-center">
+                                            <div class="row mb-2 align-items-center flex-shrink-0">
                                                 <div class="col-md-8">
                                                     <h5 class="font-weight-bold text-secondary mb-0">Listas
                                                         compartilhadas pela comunidade</h5>
@@ -1467,7 +1550,7 @@
                                                     </div>
                                                 </div>
                                             </div>
-                                            <div class="scrollable-list p-2 mb-3" id="container-banco-universal"></div>
+                                            <div class="scrollable-list prof-flex-list p-2 mb-0" id="container-banco-universal"></div>
                                         </div>
                                     </div>
                                 </div>
@@ -1475,7 +1558,7 @@
                                 <!-- Sub-aba: Meus Exercícios (Unificação de Banco por Pastas + Montagem/Edição de Lista) -->
                                 <div class="tab-pane" id="pane-meus-exercicios" role="tabpanel">
                                     <div id="banner-geracao-background"
-                                        class="alert alert-info py-2 px-3 mb-3 border-0 shadow-sm align-items-center justify-content-between flex-wrap"
+                                        class="alert alert-info py-2 px-3 mb-3 border-0 shadow-sm align-items-center justify-content-between flex-wrap flex-shrink-0"
                                         style="display: none; gap: 10px; border-radius: 8px;">
                                         <span id="texto-banner-geracao-background" class="small font-weight-bold text-dark">
                                             Gerando casos em segundo plano...
@@ -1485,7 +1568,7 @@
                                             Cancelar
                                         </button>
                                     </div>
-                                    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap"
+                                    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap flex-shrink-0"
                                         style="gap: 10px;">
                                         <div class="d-flex align-items-center flex-wrap" style="gap: 10px;">
                                             <ul class="nav nav-pills sub-pill-tabs" id="pills-tipo-exercicio"
@@ -1517,10 +1600,10 @@
                                         </div>
                                     </div>
 
-                                    <div class="tab-content" id="pills-tipo-exercicio-content">
+                                    <div class="tab-content prof-flex-tab-content" id="pills-tipo-exercicio-content">
                                         <div class="tab-pane show active" id="tab-meus-exercicios" role="tabpanel">
                                             <!-- Primeira linha: Nome da Lista à esquerda + Criar Lista com IA / Prompt à direita -->
-                                            <div class="card p-3 mb-2 bg-white card-standard">
+                                            <div class="card p-3 mb-2 bg-white card-standard flex-shrink-0">
                                                 <div class="d-flex align-items-center justify-content-between flex-wrap"
                                                     style="gap: 12px;">
                                                     <div class="d-flex align-items-center flex-grow-1 flex-wrap"
@@ -1550,7 +1633,7 @@
                                             </div>
 
                                             <!-- Segunda linha: Barra de pesquisa separada abaixo -->
-                                            <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap"
+                                            <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap flex-shrink-0"
                                                 style="gap: 10px;">
                                                 <div class="input-group standard-search-group"
                                                     style="max-width: 380px;">
@@ -1564,7 +1647,7 @@
                                             </div>
 
                                             <div id="barra-navegacao-pasta"
-                                                class="d-flex justify-content-between align-items-center mb-2 py-1 px-1"
+                                                class="d-flex justify-content-between align-items-center mb-2 py-1 px-1 flex-shrink-0"
                                                 style="display: none !important;">
                                                 <div class="d-flex align-items-center" style="gap: 12px;">
                                                     <button type="button" id="btnVoltarPastas"
@@ -1579,10 +1662,9 @@
                                                     style="font-size: 0.92rem;"></span>
                                             </div>
 
-                                            <div class="scrollable-list p-2 mb-2" id="container-exercicios-disponiveis"
-                                                style="height: 410px;"></div>
+                                            <div class="scrollable-list prof-flex-list p-2 mb-2" id="container-exercicios-disponiveis"></div>
 
-                                            <div class="barra-selecionados-inferior" id="barra-selecionados-inferior">
+                                            <div class="barra-selecionados-inferior prof-footer-bar" id="barra-selecionados-inferior">
                                                 <div class="barra-selecionados-header">
                                                     <div class="barra-selecionados-toggle"
                                                         id="btnToggleResumoSelecionados" role="button" tabindex="0"
@@ -1615,7 +1697,7 @@
                                         </div>
 
                                         <div class="tab-pane" id="tab-banco-exercicios" role="tabpanel">
-                                            <div class="row mb-2 align-items-center">
+                                            <div class="row mb-2 align-items-center flex-shrink-0">
                                                 <div class="col-md-8">
                                                     <h5 class="font-weight-bold text-secondary mb-0">Exercícios
                                                         compartilhados pela comunidade</h5>
@@ -1632,7 +1714,7 @@
                                                     </div>
                                                 </div>
                                             </div>
-                                            <div class="scrollable-list p-2 mb-3"
+                                            <div class="scrollable-list prof-flex-list p-2 mb-0"
                                                 id="container-banco-exercicios-comunidade">
                                             </div>
                                         </div>
@@ -1647,13 +1729,15 @@
         </div>
 
         <div id="area-preview" style="display: none; position: relative;">
-            <div class="mb-3">
-                <button type="button" id="btnVoltarConfig" class="btn btn-warning shadow-sm font-weight-bold">
-                    <i class="fas fa-arrow-left mr-1"></i> Voltar para Configurações
-                </button>
+            <div class="d-flex flex-column h-100">
+                <div class="mb-2 flex-shrink-0">
+                    <button type="button" id="btnVoltarConfig" class="btn btn-warning shadow-sm font-weight-bold">
+                        <i class="fas fa-arrow-left mr-1"></i> Voltar para Configurações
+                    </button>
+                </div>
+                <iframe id="iframe-aluno" src="about:blank"
+                    style="width: 100%; flex: 1; min-height: 0; border: none; border-radius: 8px;" class="shadow-sm"></iframe>
             </div>
-            <iframe id="iframe-aluno" src="about:blank"
-                style="width: 100%; height: 850px; border: none; border-radius: 8px;" class="shadow-sm"></iframe>
         </div>
 
         <!-- Modal Novo / Editar Exercício -->
@@ -1848,8 +1932,11 @@
                                         diretamente acima da função.
                                     </li>
                                     <li>
-                                        <strong>***:</strong> Trava a linha para que o aluno não possa modificá-la (ex:
-                                        <strong>***int somar(int a, int b)</strong>).
+                                        <strong>***:</strong> Trava a linha para que o aluno não possa modificá-la.
+                                        <strong>Obrigatório</strong> marcar com <strong>***</strong> a linha do
+                                        cabeçalho da função principal avaliada (ex:
+                                        <strong>***int somar(int a, int b) {</strong>), definindo qual função será
+                                        chamada pelo juiz e impedindo que o estudante altere a assinatura.
                                     </li>
                                     <li>
                                         <strong>Linhas sem prefixo:</strong> Ficam livres para o aluno editar, apagar ou
@@ -2226,55 +2313,6 @@
             </div>
         </div>
 
-        <!-- Modal Editar Lista -->
-        <div class="modal fade" id="modalEditarLista" tabindex="-1" role="dialog" aria-hidden="true">
-            <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
-                <div class="modal-content">
-                    <div class="modal-header bg-primary text-white">
-                        <h5 class="modal-title font-weight-bold">
-                            <i class="fas fa-pencil-alt mr-2"></i> Editar Lista de Atividades
-                        </h5>
-                        <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
-                            <span aria-hidden="true">&times;</span>
-                        </button>
-                    </div>
-                    <div class="modal-body">
-                        <input type="hidden" id="modal-edit-lista-id" value="">
-                        <div class="form-group">
-                            <label class="font-weight-bold">Nome da Lista:</label>
-                            <input type="text" id="modal-edit-lista-titulo" class="form-control">
-                        </div>
-                        <div class="custom-control custom-checkbox mb-3">
-                            <input type="checkbox" class="custom-control-input" id="modal-edit-lista-privada">
-                            <label class="custom-control-label small cursor-pointer" for="modal-edit-lista-privada">
-                                <i class="fas fa-lock mr-1"></i> Lista Privada
-                            </label>
-                        </div>
-
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <label class="font-weight-bold mb-0">Exercícios selecionados para esta lista:</label>
-                            <span id="modal-edit-lista-contador" class="small text-muted font-weight-bold"></span>
-                        </div>
-                        <div class="input-group input-group-sm mb-2 shadow-sm">
-                            <div class="input-group-prepend">
-                                <span class="input-group-text bg-white border-right-0"><i
-                                        class="fas fa-search text-muted"></i></span>
-                            </div>
-                            <input type="search" id="modal-edit-lista-busca" class="form-control border-left-0"
-                                placeholder="Pesquisar exercícios pelo nome...">
-                        </div>
-                        <div id="modal-edit-lista-exercicios" class="scrollable-list p-2 mb-2"
-                            style="height: 260px; overflow-y: auto;"></div>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancelar</button>
-                        <button type="button" id="modalBtnSalvarEdicaoLista"
-                            class="btn btn-success font-weight-bold">Salvar Alterações</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
         <!-- Modal Editar Regras da Atividade Ativa -->
         <div class="modal fade" id="modalEditarAtividade" tabindex="-1" role="dialog" aria-hidden="true">
             <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" role="document">
@@ -2291,6 +2329,30 @@
                         <p class="small text-muted mb-3">
                             Estas regras afetam apenas a aplicação desta atividade para a turma atual.
                         </p>
+
+                        <div class="card p-3 mb-3 bg-light border rounded">
+                            <div class="d-flex align-items-center justify-content-between" style="gap: 8px;">
+                                <div class="custom-control custom-switch mb-0">
+                                    <input type="checkbox" class="custom-control-input" id="modal-ativ-chk-guia-estruturas"
+                                        checked>
+                                    <label class="custom-control-label font-weight-bold text-dark cursor-pointer mb-0"
+                                        for="modal-ativ-chk-guia-estruturas">
+                                        Ativar Guia de Estruturas Básicas
+                                    </label>
+                                </div>
+                                <button type="button"
+                                    class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
+                                    data-target="#modal-ativ-desc-guia-estruturas" aria-expanded="false"
+                                    title="Mostrar ou ocultar explicação">
+                                    <i class="fas fa-chevron-down"></i>
+                                </button>
+                            </div>
+                            <div id="modal-ativ-desc-guia-estruturas"
+                                class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0"
+                                style="display: none; border-radius: 6px; line-height: 1.5;">
+                                Disponibiliza ao estudante um catálogo de consulta rápida com a sintaxe e exemplos das estruturas fundamentais da linguagem ativa (entrada/saída, laços, condicionais, vetores e funções), sem fornecer soluções prontas. Você pode testar a visualização pelo Modo Aluno.
+                            </div>
+                        </div>
 
                         <div class="card p-3 mb-3 bg-light border rounded">
                             <div class="d-flex align-items-center justify-content-between" style="gap: 8px;">
@@ -2353,30 +2415,6 @@
                                 class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0"
                                 style="display: none; border-radius: 6px; line-height: 1.5;">
                                 Assim que o aluno iniciar a atividade, um cronômetro regressivo será exibido na tela. Após o término do tempo, não será mais possível enviar novas submissões.
-                            </div>
-                        </div>
-
-                        <div class="card p-3 mt-3 bg-light border rounded">
-                            <div class="d-flex align-items-center justify-content-between" style="gap: 8px;">
-                                <div class="custom-control custom-switch mb-0">
-                                    <input type="checkbox" class="custom-control-input" id="modal-ativ-chk-guia-estruturas"
-                                        checked>
-                                    <label class="custom-control-label font-weight-bold text-dark cursor-pointer mb-0"
-                                        for="modal-ativ-chk-guia-estruturas">
-                                        Ativar Guia de Estruturas Básicas
-                                    </label>
-                                </div>
-                                <button type="button"
-                                    class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
-                                    data-target="#modal-ativ-desc-guia-estruturas" aria-expanded="false"
-                                    title="Mostrar ou ocultar explicação">
-                                    <i class="fas fa-chevron-down"></i>
-                                </button>
-                            </div>
-                            <div id="modal-ativ-desc-guia-estruturas"
-                                class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0"
-                                style="display: none; border-radius: 6px; line-height: 1.5;">
-                                Disponibiliza ao estudante um catálogo de consulta rápida com a sintaxe e exemplos das estruturas fundamentais da linguagem ativa (entrada/saída, laços, condicionais, vetores e funções), sem fornecer soluções prontas. Você pode testar a visualização pelo Modo Aluno.
                             </div>
                         </div>
 
@@ -2520,47 +2558,6 @@
                             class="btn btn-sm btn-primary font-weight-bold">
                             Salvar Regras da Atividade
                         </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Modal Confirmar Exclusão de Exercício -->
-        <div class="modal fade" id="modalConfirmExcluirExercicio" tabindex="-1" role="dialog" aria-hidden="true">
-            <div class="modal-dialog modal-dialog-centered" role="document">
-                <div class="modal-content shadow border-0" style="border-radius: 12px;">
-                    <div class="modal-header bg-danger text-white py-2">
-                        <h6 class="modal-title font-weight-bold">
-                            <i class="fas fa-exclamation-triangle mr-1"></i> Opções de Exclusão do Exercício
-                        </h6>
-                        <button type="button" class="close text-white" data-dismiss="modal">
-                            <span>&times;</span>
-                        </button>
-                    </div>
-                    <div class="modal-body p-3">
-                        <p class="text-dark font-weight-bold mb-2" id="labelNomeExcluirExercicio">Exercício: -</p>
-                        <p class="small text-muted mb-3">
-                            Como deseja prosseguir com a remoção deste exercício?
-                        </p>
-                        <div class="d-flex flex-column" style="gap: 10px;">
-                            <button type="button" id="btnExcluirApenasMeuBanco"
-                                class="btn btn-outline-warning text-dark text-left font-weight-bold py-2">
-                                <i class="fas fa-archive mr-2 text-warning"></i>
-                                Remover apenas de Meus Exercícios
-                                <small class="d-block text-muted font-weight-normal mt-1">Mantém o exercício funcionando
-                                    intacto nas listas de atividades que já o utilizavam.</small>
-                            </button>
-                            <button type="button" id="btnExcluirDeTodasAsListas"
-                                class="btn btn-outline-danger text-left font-weight-bold py-2">
-                                <i class="fas fa-trash-alt mr-2"></i>
-                                Excluir de TODAS as listas e do banco
-                                <small class="d-block text-muted font-weight-normal mt-1">Apaga o exercício do banco e
-                                    remove de todas as listas que você já montou.</small>
-                            </button>
-                        </div>
-                    </div>
-                    <div class="modal-footer py-2 bg-light">
-                        <button type="button" class="btn btn-sm btn-secondary" data-dismiss="modal">Cancelar</button>
                     </div>
                 </div>
             </div>

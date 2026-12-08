@@ -108,8 +108,8 @@ function gerarDicaDidatica(status, details, got, warnings, exerciseMode = 'main_
     const txt = `${details || ''} ${warnings || ''} ${got || ''}`;
     const modo = (exerciseMode === 'main_custom' || exerciseMode === 'function') ? exerciseMode : 'main_default';
 
-    if (/Saída truncada ao atingir o limite de 256 KiB|Saída truncada em 256 KiB|limite de 256 KiB/i.test(txt)) {
-        return "Saída truncada em 256 KiB: Seu programa imprimiu dados em excesso e atingiu o limite de exibição. Verifique possíveis laços de repetição ou loops infinitos com comandos de impressão (printf).";
+    if (status === 'Output Limit Exceeded' || /Saída truncada ao atingir o limite de 256 KiB|Saída truncada em 256 KiB|limite de 256 KiB|Output Limit Exceeded/i.test(txt)) {
+        return "Saída truncada em 256 KiB (Output Limit Exceeded): Seu programa imprimiu ou gravou dados em excesso e atingiu o limite máximo permitido. Verifique possíveis laços de repetição ou loops infinitos com comandos de impressão ou gravação (printf/fprintf).";
     }
 
     if (status === 'Time Limit') {
@@ -122,6 +122,14 @@ function gerarDicaDidatica(status, details, got, warnings, exerciseMode = 'main_
 
     if (/\[SIGXFSZ\]|SIGXFSZ|file size limit exceeded|limite.*grava[cç][aã]o/i.test(txt)) {
         return "Limite de gravação em arquivo excedido (~50 MB): Seu programa tentou criar ou gravar um arquivo que ultrapassou a cota máxima permitida em disco (ulimit -f 50000). Verifique laços de repetição que gravam dados em arquivo (fprintf/fwrite) sem condição de parada.";
+    }
+
+    if (/\[HEAP_OVERFLOW\]|invas[aã]o de mem[oó]ria din[aâ]mica|heap overflow/i.test(txt)) {
+        return "Invasão de memória dinâmica detectada (Heap Buffer Overflow): Seu código escreveu antes do início ou além do final de um bloco alocado com malloc(), calloc() ou realloc(). Revise os limites dos laços (ex.: '< n' em vez de '<= n') e o tamanho passado na alocação.";
+    }
+
+    if (/\[MEMORY_LEAK\]|vazamento de mem[oó]ria|memory leak/i.test(txt)) {
+        return "Vazamento de memória detectado (Memory Leak): Seu código passou nos testes funcionais, mas deixou memória alocada dinamicamente sem liberar. Toda memória alocada com malloc(), calloc() ou realloc() deve ser liberada com free() antes do término do programa.";
     }
 
     if (/\[SIGKILL\]|SIGKILL|OOM-Killer|OOMKilled|limite de mem[oó]ria|memory limit exceeded/i.test(txt)) {
@@ -150,7 +158,7 @@ function gerarDicaDidatica(status, details, got, warnings, exerciseMode = 'main_
         return "Tempo limite de compilação excedido: O compilador demorou mais que o permitido para compilar seu código. Verifique diretivas #include ou macros.";
     }
     if (/expected ';' before/i.test(txt)) {
-        return "Ponto e vírgula (;) ausente: O compilador esperava um ';' antes deste trecho ou na linha imediatamente anterior.";
+        return "Ponto e vírgula (;) ausente: O compilador esperava um ';' antes deste trecho ou na linha anterior.";
     }
     if (/expected declaration or statement at end of input|expected '}' before/i.test(txt)) {
         return "Chave '}' não fechada: Algum bloco de código (como if, else, for, while ou main) foi aberto com '{' e não teve a chave '}' correspondente fechada. Como o compilador só percebe a falta ao chegar no fim do código, o erro aponta para a última linha, mas verifique acima qual bloco ficou sem fechar.";
@@ -213,12 +221,16 @@ router.get('/atividade/timer-status', async (req, res) => {
     }
 
     try {
-        const config = await ActivityConfig.findOne({ activityId: effectiveActivityId });
+        const config = await ActivityConfig.findOne({ activityId: effectiveActivityId })
+            .select('hasTimeLimit timeLimitMinutes')
+            .lean();
         if (!config || !config.hasTimeLimit) {
             return res.json({ success: true, hasTimeLimit: false });
         }
 
-        const attempt = await ActivityAttempt.findOne({ userId, activityId: effectiveActivityId });
+        const attempt = await ActivityAttempt.findOne({ userId, activityId: effectiveActivityId })
+            .select('expiresAt')
+            .lean();
 
         res.json({
             success: true,
@@ -255,12 +267,16 @@ router.post('/atividade/iniciar-timer', async (req, res) => {
     }
 
     try {
-        const config = await ActivityConfig.findOne({ activityId: effectiveActivityId });
+        const config = await ActivityConfig.findOne({ activityId: effectiveActivityId })
+            .select('hasTimeLimit timeLimitMinutes')
+            .lean();
         if (!config || !config.hasTimeLimit) {
             return res.json({ success: true, hasTimeLimit: false });
         }
 
-        let attempt = await ActivityAttempt.findOne({ userId, activityId: effectiveActivityId });
+        let attempt = await ActivityAttempt.findOne({ userId, activityId: effectiveActivityId })
+            .select('expiresAt')
+            .lean();
         if (!attempt) {
             const startedAt = new Date();
             const expiresAt = new Date(startedAt.getTime() + (config.timeLimitMinutes * 60 * 1000));
@@ -416,7 +432,9 @@ router.post('/submit', submitLimiter, async (req, res) => {
         // Validações de servidor para alunos: tempo limite e limite de tentativas
         if (!isModoTeste) {
             if (configAtividade && configAtividade.hasTimeLimit) {
-                const attempt = await ActivityAttempt.findOne({ userId, activityId: effectiveActivityId });
+                const attempt = await ActivityAttempt.findOne({ userId, activityId: effectiveActivityId })
+                    .select('expiresAt')
+                    .lean();
                 if (!attempt) {
                     return res.status(403).json({ error: "Você precisa iniciar a contagem de tempo da atividade primeiro." });
                 }
@@ -454,7 +472,7 @@ router.post('/submit', submitLimiter, async (req, res) => {
                 userId,
                 activityId: effectiveActivityId,
                 exerciseId: idExercicioFinal
-            }).sort({ createdAt: -1 });
+            }).select('codePath').sort({ createdAt: -1 }).lean();
 
             if (ultimaSub && ultimaSub.codePath) {
                 try {
@@ -488,6 +506,7 @@ router.post('/submit', submitLimiter, async (req, res) => {
         const tempoGastoMs = resultado.executionTime || 0;
         const isAccepted = resultado.status === 'Accepted';
         const isTimeLimit = resultado.status === 'Time Limit';
+        const ocultarDadosTeste = isTimeLimit || resultado.status === 'Output Limit Exceeded';
         const dicaDidatica = gerarDicaDidatica(resultado.status, resultado.details, resultado.got, resultado.warnings, exercicioAlvo.exerciseMode);
 
         // Guarda no servidor até 3 casos aprovados para análise contrastiva (nunca expostos ao navegador)
@@ -519,7 +538,7 @@ router.post('/submit', submitLimiter, async (req, res) => {
                 }
             }
         }
-        if (isTimeLimit) {
+        if (ocultarDadosTeste) {
             delete respostaResultado.input;
             delete respostaResultado.got;
             delete respostaResultado.expected;
@@ -543,7 +562,7 @@ router.post('/submit', submitLimiter, async (req, res) => {
             activityId: effectiveActivityId,
             exerciseId: idExercicioFinal,
             isAccepted: true
-        }).sort({ executionTime: 1, createdAt: -1 });
+        }).select('codePath executionTime').sort({ executionTime: 1, createdAt: -1 }).lean();
 
         let caminhoMaisRapidoProtegido = melhorExistente ? melhorExistente.codePath : null;
 
@@ -576,7 +595,7 @@ router.post('/submit', submitLimiter, async (req, res) => {
             message: resultado.message || '',
             didacticHint: dicaDidatica
         };
-        if (!isTimeLimit) {
+        if (!ocultarDadosTeste) {
             logObj.input = resultado.input || '';
             logObj.got = resultado.got || '';
             logObj.expected = resultado.expected || '';
@@ -603,7 +622,8 @@ router.post('/submit', submitLimiter, async (req, res) => {
         res.json(respostaResultado);
     } catch (err) {
         console.error("Erro na submissão:", err);
-        res.status(500).json({ error: sanitizarMensagemErroServidor(err.message) });
+        const statusHttp = err?.statusCode || (err?.code === 'SUBMISSION_QUEUE_FULL' ? 503 : 500);
+        res.status(statusHttp).json({ error: sanitizarMensagemErroServidor(err.message) });
     } finally {
         judgeService.liberarTravaUsuario(containerName);
     }
@@ -645,7 +665,10 @@ router.post('/test-custom', submitLimiter, async (req, res) => {
                 return res.status(403).json({ error: "Atividade inválida ou não vinculada ao Moodle." });
             }
 
-            const configAtividade = await ActivityConfig.findOne({ activityId: effectiveActivityId }).populate('listId');
+            const configAtividade = await ActivityConfig.findOne({ activityId: effectiveActivityId })
+                .select('listId isEvaluative hasTimeLimit')
+                .populate({ path: 'listId', select: 'exercises' })
+                .lean();
             if (!configAtividade || !configAtividade.listId) {
                 return res.status(403).json({ error: "Nenhuma lista vinculada a esta atividade." });
             }
@@ -657,7 +680,9 @@ router.post('/test-custom', submitLimiter, async (req, res) => {
             }
 
             if (configAtividade.hasTimeLimit) {
-                const attempt = await ActivityAttempt.findOne({ userId, activityId: effectiveActivityId });
+                const attempt = await ActivityAttempt.findOne({ userId, activityId: effectiveActivityId })
+                    .select('expiresAt')
+                    .lean();
                 if (!attempt) {
                     return res.status(403).json({ error: "Você precisa iniciar a contagem de tempo da atividade primeiro." });
                 }
@@ -675,7 +700,9 @@ router.post('/test-custom', submitLimiter, async (req, res) => {
         let timeLimit = DEFAULT_TIME_LIMIT_MS;
         let exercicioCustom = null;
         if (exerciseId && ehObjectIdValido(String(exerciseId))) {
-            exercicioCustom = await Exercise.findById(exerciseId).lean();
+            exercicioCustom = await Exercise.findById(exerciseId)
+                .select('timeLimit exerciseMode templateCode functionSignature floatPrecision')
+                .lean();
             if (exercicioCustom && exercicioCustom.timeLimit && Number(exercicioCustom.timeLimit) > 0) {
                 timeLimit = Number(exercicioCustom.timeLimit);
             }
@@ -714,35 +741,18 @@ router.post('/test-custom', submitLimiter, async (req, res) => {
         const isSuccess = (resultado.status === 'Accepted' || (resultado.status === 'Wrong Answer' && !resultado.details)) && !estaTruncado;
         const dicaDidatica = isSuccess ? null : gerarDicaDidatica(resultado.status, resultado.details, resultado.got, resultado.warnings, exercicioCustom?.exerciseMode);
 
-        let compileUnlockToken = null;
-        if (exerciseId && ehObjectIdValido(String(exerciseId))) {
-            if (isSuccess) {
-                aiQueueService.clearCompilationUnlock({
-                    userId: ctx.userId,
-                    activityId: effectiveActivityId,
-                    exerciseId
-                });
-            } else {
-                compileUnlockToken = aiQueueService.recordCompilationUnlock({
-                    userId: ctx.userId,
-                    activityId: effectiveActivityId,
-                    exerciseId
-                });
-            }
-        }
-
         res.json({
             success: true,
             status: isSuccess ? 'Success' : resultado.status,
             output: resultado.got || '',
             details: resultado.details || '',
             executionTime: tempoGastoMs,
-            didacticHint: dicaDidatica,
-            compileUnlockToken
+            didacticHint: dicaDidatica
         });
     } catch (err) {
         console.error("Erro no teste customizado:", err);
-        res.status(500).json({ error: sanitizarMensagemErroServidor(err.message) });
+        const statusHttp = err?.statusCode || (err?.code === 'SUBMISSION_QUEUE_FULL' ? 503 : 500);
+        res.status(statusHttp).json({ error: sanitizarMensagemErroServidor(err.message) });
     } finally {
         judgeService.liberarTravaUsuario(containerName);
     }
@@ -783,12 +793,19 @@ router.get('/aluno/submissoes', async (req, res) => {
 
     try {
         if (!isProfessor) {
-            const configAtividade = await ActivityConfig.findOne({ activityId: effectiveActivityId }).populate('listId').lean();
+            const configAtividade = await ActivityConfig.findOne({ activityId: effectiveActivityId })
+                .select('listId')
+                .populate({ path: 'listId', select: 'exercises' })
+                .lean();
             const idsPermitidos = (configAtividade?.listId?.exercises || []).map(id => String(id._id || id));
             if (!idsPermitidos.includes(String(exerciseId))) {
                 return res.status(403).json({ success: false, error: "Este exercício não pertence à atividade atual." });
             }
         }
+
+        const camposSubmissao = isProfessor
+            ? '_id status isAccepted executionTime percentage createdAt codePath logPath'
+            : '_id status isAccepted executionTime percentage createdAt';
 
         const ultimasSubmissoes = await Submission.find({
             userId,
@@ -797,7 +814,7 @@ router.get('/aluno/submissoes', async (req, res) => {
         })
             .sort({ createdAt: -1 })
             .limit(minioService.MAX_SUBMISSION_HISTORY || 100)
-            .select('_id status isAccepted executionTime percentage createdAt codePath logPath')
+            .select(camposSubmissao)
             .lean();
 
         const submissoes = ultimasSubmissoes.reverse();
@@ -824,7 +841,9 @@ router.get('/aluno/submissao-codigo', async (req, res) => {
     }
 
     try {
-        const sub = await Submission.findById(submissionId);
+        const sub = await Submission.findById(submissionId)
+            .select('userId activityId codePath logPath status executionTime percentage compilationDetails')
+            .lean();
         if (!sub) return res.status(404).json({ error: "Submissão não encontrada." });
 
         if (!isProfessor) {
@@ -913,7 +932,10 @@ router.get('/get-draft', async (req, res) => {
     }
 
     try {
-        const configAtividade = await ActivityConfig.findOne({ activityId: effectiveActivityId }).populate('listId').lean();
+        const configAtividade = await ActivityConfig.findOne({ activityId: effectiveActivityId })
+            .select('listId')
+            .populate({ path: 'listId', select: 'exercises' })
+            .lean();
         const idsPermitidos = (configAtividade?.listId?.exercises || []).map(id => String(id._id || id));
         if (!idsPermitidos.includes(String(exerciseId))) {
             return res.status(403).json({ error: "Este exercício não pertence à atividade atual." });
@@ -965,7 +987,10 @@ router.post('/save-draft', draftLimiter, async (req, res) => {
     }
 
     try {
-        const configAtividade = await ActivityConfig.findOne({ activityId: effectiveActivityId }).populate('listId').lean();
+        const configAtividade = await ActivityConfig.findOne({ activityId: effectiveActivityId })
+            .select('listId hasTimeLimit')
+            .populate({ path: 'listId', select: 'exercises' })
+            .lean();
         const idsPermitidos = (configAtividade?.listId?.exercises || []).map(id => String(id._id || id));
         if (!idsPermitidos.includes(String(exerciseId))) {
             return res.status(403).json({ error: "Este exercício não pertence à atividade atual." });
@@ -1006,10 +1031,14 @@ router.get('/ranking', async (req, res) => {
 
     try {
         const configAtividade = effectiveActivityId && effectiveActivityId !== 'preview'
-            ? await ActivityConfig.findOne({ activityId: effectiveActivityId }).populate({
-                path: 'listId',
-                populate: { path: 'exercises' }
-            }).lean()
+            ? await ActivityConfig.findOne({ activityId: effectiveActivityId })
+                .select('listId isEvaluative maxAttempts hasTimeLimit')
+                .populate({
+                    path: 'listId',
+                    select: 'exercises',
+                    populate: { path: 'exercises', select: '_id title timeLimit' }
+                })
+                .lean()
             : null;
 
         const isEvaluative = (configAtividade && !isProfessorReal) ? !!configAtividade.isEvaluative : false;
@@ -1017,7 +1046,7 @@ router.get('/ranking', async (req, res) => {
 
         // Bloqueia vazamento de títulos, IDs de questões e ranking antes de o aluno iniciar o cronômetro
         if (!isProfessorReal && configAtividade && configAtividade.hasTimeLimit && effectiveActivityId && effectiveActivityId !== 'preview') {
-            const attempt = await ActivityAttempt.findOne({ userId, activityId: effectiveActivityId }).lean();
+            const attempt = await ActivityAttempt.exists({ userId, activityId: effectiveActivityId });
             if (!attempt) {
                 return res.json({
                     success: true,
@@ -1048,7 +1077,9 @@ router.get('/ranking', async (req, res) => {
                 activityId: effectiveActivityId,
                 codePath: { $ne: 'preview' },
                 userId: { $nin: ['professor_test', 'preview_user'] }
-            }).lean()
+            })
+                .select('userId userName exerciseId isAccepted executionTime codePath createdAt')
+                .lean()
             : [];
 
         const exercicios = configAtividade?.listId?.exercises || [];
@@ -1065,8 +1096,13 @@ router.get('/ranking', async (req, res) => {
 
         if (exerciseId && ehObjectIdValido(String(exerciseId))) {
             minhasTentativasEx = isProfessorReal ? 0 : submissoes.filter(s => String(s.userId) === String(userId) && String(s.exerciseId) === String(exerciseId)).length;
-            const exObj = await Exercise.findById(exerciseId).lean();
-            if (exObj && exObj.timeLimit) timeLimitEx = exObj.timeLimit;
+            const exPopulado = exercicios.find(e => e && String(e._id) === String(exerciseId));
+            if (exPopulado && exPopulado.timeLimit) {
+                timeLimitEx = exPopulado.timeLimit;
+            } else {
+                const exObj = await Exercise.findById(exerciseId).select('timeLimit').lean();
+                if (exObj && exObj.timeLimit) timeLimitEx = exObj.timeLimit;
+            }
         }
 
         const statusMeusExercicios = {};
@@ -1169,7 +1205,6 @@ router.get('/ranking', async (req, res) => {
             subsEsteEx.forEach(sub => {
                 if (!mapa[sub.userId] || sub.executionTime < mapa[sub.userId].executionTime) {
                     mapa[sub.userId] = {
-                        userId: sub.userId,
                         userName: sub.userName || 'Aluno',
                         executionTime: sub.executionTime
                     };
@@ -1183,6 +1218,15 @@ router.get('/ranking', async (req, res) => {
             };
         });
 
+        const primeiroLugarPublico = rankingExercicio[0]
+            ? { userName: rankingExercicio[0].userName, executionTime: rankingExercicio[0].executionTime }
+            : null;
+        const rankingCompletoPublico = rankingGeral.map(r => ({
+            userName: r.userName,
+            totalResolvidos: r.totalResolvidos,
+            tempoTotalMs: r.tempoTotalMs
+        }));
+
         res.json({
             success: true,
             isEvaluative,
@@ -1194,12 +1238,12 @@ router.get('/ranking', async (req, res) => {
                 totalResolvidos: rankingExercicio.length,
                 minhaPosicao: minhaPosicaoEx,
                 meuTempo: meuTempoEx,
-                primeiroLugar: rankingExercicio[0] || null
+                primeiroLugar: primeiroLugarPublico
             },
             geral: {
                 minhaPosicaoGeral: posGeralIdx !== -1 ? posGeralIdx + 1 : null,
                 totalAlunos: rankingGeral.length,
-                rankingCompleto: rankingGeral
+                rankingCompleto: rankingCompletoPublico
             },
             rankingPorExercicio
         });
@@ -1273,7 +1317,9 @@ router.post('/aluno/dica-ia', async (req, res) => {
         let config = null;
 
         if (effectiveActivityId && effectiveActivityId !== 'preview') {
-            config = await ActivityConfig.findOne({ activityId: effectiveActivityId }).lean();
+            config = await ActivityConfig.findOne({ activityId: effectiveActivityId })
+                .select('listId aiSyntaxHints aiLogicHints aiLimitHintsEnabled aiMaxHintsPerExercise aiMaxWarmthLevel')
+                .lean();
         }
         const maxWarmthLevel = aiQueueService.normalizarMaxWarmthLevel(config?.aiMaxWarmthLevel);
 
@@ -1311,22 +1357,22 @@ router.post('/aluno/dica-ia', async (req, res) => {
                     exerciseId
                 });
             }
+        }
 
-            const statusCompilacao = aiQueueService.checkCompilationUnlock({
-                userId: ctx.userId,
-                activityId: effectiveActivityId,
-                exerciseId,
-                compileUnlockToken: compileUnlockToken || null
+        const statusCompilacao = aiQueueService.checkCompilationUnlock({
+            userId: ctx.userId,
+            activityId: effectiveActivityId,
+            exerciseId,
+            compileUnlockToken: compileUnlockToken || null
+        });
+        if (!statusCompilacao.allowed) {
+            return res.status(429).json({
+                success: false,
+                requiresCompilation: true,
+                error: 'A dica é liberada apenas uma vez a cada execução errada.',
+                hintsUsed,
+                maxHints
             });
-            if (!statusCompilacao.allowed) {
-                return res.status(429).json({
-                    success: false,
-                    requiresCompilation: true,
-                    error: 'Compile ou execute seu código novamente antes de solicitar uma nova dica.',
-                    hintsUsed,
-                    maxHints
-                });
-            }
         }
 
         const exercicio = await Exercise.findById(exerciseId)
@@ -1374,10 +1420,34 @@ router.post('/aluno/dica-ia', async (req, res) => {
             }))
             .digest('hex');
 
-        // 1. Deduplicação: se já existe job ativo ('queued' ou 'processing') para o mesmo código, devolve o jobId atual
+        const sanitizarQuotaAluno = (statusObj, queueObj) => (ctx.isProfessor
+            ? { ...statusObj, ...queueObj, queue: queueObj }
+            : {
+                available: !!statusObj?.available,
+                busy: !!queueObj?.busy,
+                queued: queueObj?.queued || 0,
+                totalInQueue: queueObj?.totalInQueue || 0
+            });
+
+        // 1. Controle Anti-Spam (apenas alunos): limite máximo de dicas por exercício (persistido no MongoDB)
+        if (!ctx.isProfessor && maxHints !== null && hintsUsed >= maxHints) {
+            const quota = await aiService.getQuotaStatus();
+            const queueSummary = aiQueueService.getQueueSummary();
+            return res.status(403).json({
+                success: false,
+                limitReached: true,
+                error: 'Limite máximo de dicas atingido para este exercício.',
+                hintsUsed,
+                maxHints,
+                quota: sanitizarQuotaAluno(quota, queueSummary)
+            });
+        }
+
+        // 2. Deduplicação: se já existe job ativo ('queued' ou 'processing') para o mesmo código, devolve o jobId atual
         const activeExistingJob = aiQueueService.findActiveJobForDedup(ctx.userId, cacheKey);
         if (activeExistingJob) {
             const quota = await aiService.getQuotaStatus();
+            const queueSummary = aiQueueService.getQueueSummary();
             const resumo = aiQueueService.enqueueJob({
                 userId: ctx.userId,
                 dedupKey: cacheKey
@@ -1385,35 +1455,51 @@ router.post('/aluno/dica-ia', async (req, res) => {
             return res.status(202).json({
                 success: true,
                 queued: true,
-                ...resumo,
+                jobId: resumo.jobId,
+                status: resumo.status,
+                position: resumo.position,
+                totalInQueue: resumo.totalInQueue,
                 hintsUsed,
                 maxHints,
-                quota
+                quota: sanitizarQuotaAluno(quota, queueSummary)
             });
         }
 
-        // 2. Controle Anti-Spam (apenas alunos): limite máximo de dicas por exercício (persistido no MongoDB)
-        if (!ctx.isProfessor && maxHints !== null && hintsUsed >= maxHints) {
-            const quota = await aiService.getQuotaStatus();
-            return res.status(403).json({
-                success: false,
-                limitReached: true,
-                error: 'Limite máximo de dicas atingido para este exercício.',
-                hintsUsed,
-                maxHints,
-                quota
+        // 3. Cache local de dica idêntica (responde estritamente sem vazar metadados internos)
+        const cachedHint = aiQueueService.getCachedHint(cacheKey);
+        if (cachedHint) {
+            aiQueueService.consumeCompilationUnlock({
+                userId: ctx.userId,
+                activityId: effectiveActivityId,
+                exerciseId
+            });
+            let hintsAtualizado = hintsUsed;
+            if (!ctx.isProfessor && limitHintsEnabled) {
+                hintsAtualizado = await aiQueueService.incrementHintUsage({
+                    userId: ctx.userId,
+                    activityId: effectiveActivityId,
+                    exerciseId
+                });
+            }
+            return res.json({
+                dica: cachedHint.dica || '',
+                linhas_suspeitas: Array.isArray(cachedHint.linhas_suspeitas) ? cachedHint.linhas_suspeitas : [],
+                exemplo_ou_estrutura: cachedHint.exemplo_ou_estrutura || null,
+                hintsUsed: hintsAtualizado,
+                maxHints
             });
         }
 
         const statusOllama = await aiService.getQuotaStatus();
         if (!statusOllama.available) {
+            const queueSummary = aiQueueService.getQueueSummary();
             return res.status(503).json({
                 success: false,
                 fallback: true,
                 error: 'O serviço de dicas está indisponível no momento. Utilize as saídas exibidas abaixo para depurar seu código.',
                 hintsUsed,
                 maxHints,
-                quota: statusOllama
+                quota: sanitizarQuotaAluno(statusOllama, queueSummary)
             });
         }
 
@@ -1474,6 +1560,19 @@ router.post('/aluno/dica-ia', async (req, res) => {
             }
         });
 
+        if (filaInfo.status === 'completed') {
+            const jobConcluido = await aiQueueService.getJobStatus(filaInfo.jobId, ctx.userId);
+            if (jobConcluido && jobConcluido.result) {
+                return res.json({
+                    dica: jobConcluido.result.dica || '',
+                    linhas_suspeitas: Array.isArray(jobConcluido.result.linhas_suspeitas) ? jobConcluido.result.linhas_suspeitas : [],
+                    exemplo_ou_estrutura: jobConcluido.result.exemplo_ou_estrutura || null,
+                    hintsUsed: jobConcluido.hintsUsed,
+                    maxHints: jobConcluido.maxHints
+                });
+            }
+        }
+
         const queueSummary = aiQueueService.getQueueSummary();
         return res.status(202).json({
             success: true,
@@ -1482,19 +1581,21 @@ router.post('/aluno/dica-ia', async (req, res) => {
             status: filaInfo.status,
             position: filaInfo.position,
             totalInQueue: filaInfo.totalInQueue,
-            totalQueue: filaInfo.totalInQueue,
             hintsUsed: filaInfo.hintsUsed,
             maxHints: filaInfo.maxHints,
-            quota: { ...statusOllama, ...queueSummary, queue: queueSummary }
+            quota: sanitizarQuotaAluno(statusOllama, queueSummary)
         });
     } catch (err) {
         console.warn('[IA Aluno] Erro ao enfileirar análise:', err?.message || err);
         const quota = await aiService.getQuotaStatus();
+        const queueSummary = aiQueueService.getQueueSummary();
         return res.status(503).json({
             success: false,
             fallback: true,
             error: 'Não foi possível gerar a dica neste momento. Utilize as saídas exibidas abaixo para depurar seu código.',
-            quota
+            quota: ctx.isProfessor
+                ? { ...quota, ...queueSummary, queue: queueSummary }
+                : { available: !!quota.available, busy: !!queueSummary.busy, queued: queueSummary.queued, totalInQueue: queueSummary.totalInQueue }
         });
     }
 });
@@ -1530,13 +1631,19 @@ async function handleStatusJobIA(req, res) {
         status: statusJob.status,
         position: statusJob.position,
         totalInQueue: statusJob.totalInQueue,
-        totalQueue: statusJob.totalInQueue,
         elapsedSeconds: statusJob.elapsedSeconds,
         warnThresholdReached: statusJob.warnThresholdReached,
         error: statusJob.error,
         hintsUsed: statusJob.hintsUsed,
         maxHints: statusJob.maxHints,
-        quota: statusJob.quota
+        quota: ctx.isProfessor
+            ? statusJob.quota
+            : {
+                available: !!statusJob.quota?.available,
+                busy: !!statusJob.quota?.busy,
+                queued: statusJob.quota?.queued || 0,
+                totalInQueue: statusJob.quota?.totalInQueue || 0
+            }
     };
 
     return res.json(payload);

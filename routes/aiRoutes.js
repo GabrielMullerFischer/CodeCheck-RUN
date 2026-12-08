@@ -25,6 +25,15 @@ router.get('/ai-quota', async (req, res) => {
 
     const status = await aiService.getQuotaStatus();
     const queue = aiQueueService.getQueueSummary();
+    if (!user.isProfessor) {
+        return res.json({
+            available: !!status.available,
+            busy: !!queue.busy,
+            queued: queue.queued,
+            totalInQueue: queue.totalInQueue
+        });
+    }
+
     return res.json({
         ...status,
         ...queue,
@@ -50,6 +59,16 @@ router.get('/ai-job/status/:jobId', async (req, res) => {
         });
     }
 
+    if (statusJob.status === 'completed' && statusJob.result && (statusJob.result.dica || statusJob.result.dica_didatica)) {
+        return res.json({
+            dica: statusJob.result.dica || statusJob.result.dica_didatica,
+            linhas_suspeitas: Array.isArray(statusJob.result.linhas_suspeitas) ? statusJob.result.linhas_suspeitas : [],
+            exemplo_ou_estrutura: statusJob.result.exemplo_ou_estrutura || null,
+            hintsUsed: statusJob.hintsUsed,
+            maxHints: statusJob.maxHints
+        });
+    }
+
     const payload = {
         success: statusJob.status !== 'failed' && statusJob.status !== 'cancelled',
         jobId: statusJob.jobId,
@@ -58,22 +77,22 @@ router.get('/ai-job/status/:jobId', async (req, res) => {
         totalInQueue: statusJob.totalInQueue,
         elapsedSeconds: statusJob.elapsedSeconds,
         warnThresholdReached: statusJob.warnThresholdReached,
-        result: statusJob.result,
         error: statusJob.error,
         hintsUsed: statusJob.hintsUsed,
         maxHints: statusJob.maxHints,
-        quota: statusJob.quota
+        quota: user.isProfessor
+            ? statusJob.quota
+            : {
+                available: !!statusJob.quota?.available,
+                busy: !!statusJob.quota?.busy,
+                queued: statusJob.quota?.queued || 0,
+                totalInQueue: statusJob.quota?.totalInQueue || 0
+            }
     };
 
-    if (statusJob.status === 'completed' && statusJob.result) {
-        if (Array.isArray(statusJob.result.testes)) {
-            payload.testes = statusJob.result.testes;
-        }
-        if (statusJob.result.dica || statusJob.result.dica_didatica) {
-            payload.linhas_suspeitas = statusJob.result.linhas_suspeitas;
-            payload.dica = statusJob.result.dica || statusJob.result.dica_didatica;
-            payload.exemplo_ou_estrutura = statusJob.result.exemplo_ou_estrutura || null;
-        }
+    if (statusJob.status === 'completed' && statusJob.result && Array.isArray(statusJob.result.testes)) {
+        payload.result = statusJob.result;
+        payload.testes = statusJob.result.testes;
     }
 
     return res.json(payload);

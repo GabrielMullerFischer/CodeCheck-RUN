@@ -10,7 +10,7 @@ const SubmissionSchema = new mongoose.Schema({
     logPath: { type: String, default: null },
     status: { 
         type: String, 
-        enum: ['Accepted', 'Wrong Answer', 'Compilation Error', 'Runtime Error', 'Time Limit', 'Pending'],
+        enum: ['Accepted', 'Wrong Answer', 'Compilation Error', 'Runtime Error', 'Time Limit', 'Output Limit Exceeded', 'Pending'],
         default: 'Pending'
     },
     isAccepted: { type: Boolean, default: false },

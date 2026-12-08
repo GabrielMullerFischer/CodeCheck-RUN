@@ -146,6 +146,7 @@ function consumeCompilationUnlock({ userId, activityId, exerciseId }) {
         lastHintAtMs: now,
         lastCompileAtMs: existente?.lastCompileAtMs || 0,
         compileUnlockToken: null,
+        lastCompileUnlockToken: existente?.compileUnlockToken || existente?.lastCompileUnlockToken || null,
         compileUnlocked: false,
         updatedAt: now
     });
@@ -158,7 +159,7 @@ function restoreCompilationUnlock({ userId, activityId, exerciseId }) {
     if (!entry || !entry.lastCompileAtMs) return;
     entry.compileUnlocked = true;
     if (!entry.compileUnlockToken) {
-        entry.compileUnlockToken = crypto.randomUUID();
+        entry.compileUnlockToken = entry.lastCompileUnlockToken || crypto.randomUUID();
     }
     entry.lastHintAtMs = Math.min(entry.lastHintAtMs || 0, entry.lastCompileAtMs - 1);
     entry.updatedAt = Date.now();
@@ -577,7 +578,7 @@ async function processarProximoDaFila() {
             ? 'O tempo limite de 5 minutos foi excedido. A IA foi reiniciada, tente novamente.'
             : 'O tempo limite de 5 minutos foi excedido. Tente gerar a dica novamente.';
         job.finishedAt = Date.now();
-        if (!job.isProfessor) {
+        if (job.jobType === 'student_hint') {
             restoreCompilationUnlock({
                 userId: job.userId,
                 activityId: job.activityId,
@@ -605,7 +606,7 @@ async function processarProximoDaFila() {
             }
         }
 
-        if (!job.isProfessor) {
+        if (job.jobType === 'student_hint') {
             consumeCompilationUnlock({
                 userId: job.userId,
                 activityId: job.activityId,
@@ -629,7 +630,7 @@ async function processarProximoDaFila() {
                 ? 'O tempo limite de 5 minutos foi excedido. A IA foi reiniciada, tente novamente.'
                 : 'O tempo limite de 5 minutos foi excedido. Tente gerar a dica novamente.';
             if (!job.finishedAt) job.finishedAt = Date.now();
-            if (!job.isProfessor) {
+            if (job.jobType === 'student_hint') {
                 restoreCompilationUnlock({
                     userId: job.userId,
                     activityId: job.activityId,
@@ -641,7 +642,7 @@ async function processarProximoDaFila() {
 
         console.warn('[AIQueue] Job local falhou:', err?.message || err);
         job.status = 'failed';
-        if (!job.isProfessor) {
+        if (job.jobType === 'student_hint') {
             restoreCompilationUnlock({
                 userId: job.userId,
                 activityId: job.activityId,
@@ -750,7 +751,7 @@ function enqueueJob({
         error: null
     };
 
-    if (!job.isProfessor) {
+    if (job.jobType === 'student_hint') {
         consumeCompilationUnlock({
             userId: uid,
             activityId: job.activityId,
@@ -833,7 +834,7 @@ function cancelJob(jobId, userId) {
         return false;
     }
 
-    if (!job.isProfessor) {
+    if (job.jobType === 'student_hint') {
         restoreCompilationUnlock({
             userId: uid,
             activityId: job.activityId,

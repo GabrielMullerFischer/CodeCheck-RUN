@@ -46,6 +46,10 @@ int main(int argc, char *argv[]) {
     if (child_pid == 0) {
         // Encerra imediatamente o filho caso o processo pai (runner) seja finalizado
         prctl(PR_SET_PDEATHSIG, SIGKILL);
+        struct rlimit fsize_lim = { 524288, 524288 };
+        setrlimit(RLIMIT_FSIZE, &fsize_lim);
+        struct rlimit core_lim = { 0, 0 };
+        setrlimit(RLIMIT_CORE, &core_lim);
         setgroups(0, NULL);
         if (setgid(65534) != 0 || setuid(65534) != 0) _exit(1);
         clearenv();
@@ -90,6 +94,195 @@ int main(int argc, char *argv[]) {
 
 const B64_RUNNER = Buffer.from(RUNNER_C, 'utf-8').toString('base64');
 
+const LEAK_WRAP_C = `
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <string.h>
+#include <unistd.h>
+
+void *__real_malloc(size_t size);
+void *__real_calloc(size_t nmemb, size_t size);
+void *__real_realloc(void *ptr, size_t size);
+void __real_free(void *ptr);
+
+#define __CC_GUARD_SIZE 16
+#define __CC_GUARD_BYTE 0xAB
+#define __CC_HASH_BUCKETS 1024
+
+typedef struct __cc_alloc_node {
+    void *user_ptr;
+    unsigned char *raw_ptr;
+    size_t size;
+    struct __cc_alloc_node *next;
+} __cc_alloc_node;
+
+static __cc_alloc_node *__cc_buckets[__CC_HASH_BUCKETS];
+static size_t __cc_active_blocks = 0;
+static size_t __cc_active_bytes = 0;
+static int __cc_in_exit = 0;
+
+static unsigned int __cc_hash(void *p) {
+    return (unsigned int)(((uintptr_t)p >> 4) & (__CC_HASH_BUCKETS - 1));
+}
+
+static void __cc_fill_guards(unsigned char *raw, size_t user_size) {
+    memset(raw, __CC_GUARD_BYTE, __CC_GUARD_SIZE);
+    memset(raw + __CC_GUARD_SIZE + user_size, __CC_GUARD_BYTE, __CC_GUARD_SIZE);
+}
+
+static void __cc_check_guards_or_abort(const __cc_alloc_node *node) {
+    if (!node || !node->raw_ptr) return;
+    const unsigned char *front = node->raw_ptr;
+    const unsigned char *back = node->raw_ptr + __CC_GUARD_SIZE + node->size;
+    for (size_t i = 0; i < __CC_GUARD_SIZE; i++) {
+        if (front[i] != __CC_GUARD_BYTE) {
+            fprintf(stderr, "[HEAP_OVERFLOW] type=underflow size=%zu\\n", node->size);
+            fflush(stderr);
+            _exit(43);
+        }
+    }
+    for (size_t i = 0; i < __CC_GUARD_SIZE; i++) {
+        if (back[i] != __CC_GUARD_BYTE) {
+            fprintf(stderr, "[HEAP_OVERFLOW] type=overflow size=%zu\\n", node->size);
+            fflush(stderr);
+            _exit(43);
+        }
+    }
+}
+
+static __cc_alloc_node *__cc_track_find(void *user_ptr) {
+    unsigned int h = __cc_hash(user_ptr);
+    __cc_alloc_node *curr = __cc_buckets[h];
+    while (curr) {
+        if (curr->user_ptr == user_ptr) return curr;
+        curr = curr->next;
+    }
+    return NULL;
+}
+
+static void __cc_track_add(void *user_ptr, unsigned char *raw_ptr, size_t sz) {
+    if (!user_ptr || __cc_in_exit) return;
+    __cc_alloc_node *n = (__cc_alloc_node *)__real_malloc(sizeof(__cc_alloc_node));
+    if (!n) return;
+    unsigned int h = __cc_hash(user_ptr);
+    n->user_ptr = user_ptr;
+    n->raw_ptr = raw_ptr;
+    n->size = sz;
+    n->next = __cc_buckets[h];
+    __cc_buckets[h] = n;
+    __cc_active_blocks++;
+    __cc_active_bytes += sz;
+}
+
+static __cc_alloc_node *__cc_track_detach(void *user_ptr) {
+    if (!user_ptr || __cc_in_exit) return NULL;
+    unsigned int h = __cc_hash(user_ptr);
+    __cc_alloc_node **curr = &__cc_buckets[h];
+    while (*curr) {
+        if ((*curr)->user_ptr == user_ptr) {
+            __cc_alloc_node *found = *curr;
+            *curr = found->next;
+            __cc_active_blocks--;
+            __cc_active_bytes -= found->size;
+            return found;
+        }
+        curr = &(*curr)->next;
+    }
+    return NULL;
+}
+
+__attribute__((destructor))
+static void __cc_check_leaks(void) {
+    __cc_in_exit = 1;
+    for (int i = 0; i < __CC_HASH_BUCKETS; i++) {
+        __cc_alloc_node *curr = __cc_buckets[i];
+        while (curr) {
+            __cc_check_guards_or_abort(curr);
+            curr = curr->next;
+        }
+    }
+    if (__cc_active_blocks > 0) {
+        fprintf(stderr, "[MEMORY_LEAK] blocks=%zu bytes=%zu\\n", __cc_active_blocks, __cc_active_bytes);
+        fflush(stderr);
+        _exit(42);
+    }
+}
+
+void *__wrap_malloc(size_t size) {
+    if (__cc_in_exit) return __real_malloc(size);
+    if (size > SIZE_MAX - (2 * __CC_GUARD_SIZE)) return NULL;
+    unsigned char *raw = (unsigned char *)__real_malloc(size + (2 * __CC_GUARD_SIZE));
+    if (!raw) return NULL;
+    __cc_fill_guards(raw, size);
+    void *user_ptr = (void *)(raw + __CC_GUARD_SIZE);
+    __cc_track_add(user_ptr, raw, size);
+    return user_ptr;
+}
+
+void *__wrap_calloc(size_t nmemb, size_t size) {
+    if (__cc_in_exit) return __real_calloc(nmemb, size);
+    if (nmemb != 0 && size > SIZE_MAX / nmemb) return NULL;
+    size_t total = nmemb * size;
+    if (total > SIZE_MAX - (2 * __CC_GUARD_SIZE)) return NULL;
+    unsigned char *raw = (unsigned char *)__real_malloc(total + (2 * __CC_GUARD_SIZE));
+    if (!raw) return NULL;
+    if (total > 0) memset(raw + __CC_GUARD_SIZE, 0, total);
+    __cc_fill_guards(raw, total);
+    void *user_ptr = (void *)(raw + __CC_GUARD_SIZE);
+    __cc_track_add(user_ptr, raw, total);
+    return user_ptr;
+}
+
+void *__wrap_realloc(void *ptr, size_t size) {
+    if (__cc_in_exit) return __real_realloc(ptr, size);
+    if (ptr == NULL) return __wrap_malloc(size);
+    if (size == 0) {
+        __wrap_free(ptr);
+        return NULL;
+    }
+    __cc_alloc_node *old_node = __cc_track_find(ptr);
+    if (!old_node) {
+        return __real_realloc(ptr, size);
+    }
+    __cc_check_guards_or_abort(old_node);
+    if (size > SIZE_MAX - (2 * __CC_GUARD_SIZE)) return NULL;
+    unsigned char *new_raw = (unsigned char *)__real_malloc(size + (2 * __CC_GUARD_SIZE));
+    if (!new_raw) return NULL;
+    size_t copy_len = old_node->size < size ? old_node->size : size;
+    if (copy_len > 0) memcpy(new_raw + __CC_GUARD_SIZE, old_node->user_ptr, copy_len);
+    __cc_fill_guards(new_raw, size);
+
+    __cc_alloc_node *detached = __cc_track_detach(ptr);
+    if (detached) {
+        __real_free(detached->raw_ptr);
+        __real_free(detached);
+    }
+
+    void *new_user = (void *)(new_raw + __CC_GUARD_SIZE);
+    __cc_track_add(new_user, new_raw, size);
+    return new_user;
+}
+
+void __wrap_free(void *ptr) {
+    if (!ptr) return;
+    if (__cc_in_exit) {
+        __real_free(ptr);
+        return;
+    }
+    __cc_alloc_node *node = __cc_track_detach(ptr);
+    if (node) {
+        __cc_check_guards_or_abort(node);
+        __real_free(node->raw_ptr);
+        __real_free(node);
+        return;
+    }
+    __real_free(ptr);
+}
+`;
+
+const B64_LEAK_WRAP = Buffer.from(LEAK_WRAP_C, 'utf-8').toString('base64');
+
 // Estado interno do pool em memória:
 // podMap: podName -> { name, status: 'starting' | 'idle' | 'busy', lastUsedAt, idleTimer, isExtra }
 const podMap = new Map();
@@ -119,7 +312,7 @@ chmod 555 /usr/local/bin/runner
 cd / && rm -rf /tmp/runner_build
 mkdir -p /sandbox && chmod 711 /sandbox
 chmod 755 /tmp
-touch /var/run/codecheck/runner_v6_ready /var/run/codecheck/runner_ready /var/run/codecheck/app_heartbeat
+touch /var/run/codecheck/runner_v7_ready /var/run/codecheck/runner_ready /var/run/codecheck/app_heartbeat
 while true; do
     sleep 30
     NOW=$(date +%s)
@@ -413,22 +606,42 @@ function executarComandoNoPod(podName, scriptBash, timeoutMs) {
         let stderrTamanhoBytes = 0;
         const MAX_BUFFER_OUTPUT_BYTES = 5 * 1024 * 1024; // Teto de 5 MB por execução para proteção de RAM
 
+        const abortarPorEstouroBuffer = () => {
+            if (isDone) return;
+            isDone = true;
+            clearTimeout(timer);
+            if (wsConn && typeof wsConn.close === 'function') {
+                try { wsConn.close(); } catch { }
+            }
+            resolve({
+                stdout: 'STATUS:COMPILED_OK\n---STEP---\nINDEX:0\nSTATUS:OUTPUT_LIMIT_EXCEEDED\nGOT_B64:\n',
+                stderr: '',
+                status: null
+            });
+        };
+
         const outStream = new stream.Writable({
             write(chunk, encoding, callback) {
-                if (stdoutTamanhoBytes < MAX_BUFFER_OUTPUT_BYTES) {
-                    stdoutTamanhoBytes += chunk.length;
-                    stdout += chunk.toString('utf-8');
+                if (stdoutTamanhoBytes + chunk.length > MAX_BUFFER_OUTPUT_BYTES) {
+                    abortarPorEstouroBuffer();
+                    callback();
+                    return;
                 }
+                stdoutTamanhoBytes += chunk.length;
+                stdout += chunk.toString('utf-8');
                 callback();
             }
         });
 
         const errStream = new stream.Writable({
             write(chunk, encoding, callback) {
-                if (stderrTamanhoBytes < MAX_BUFFER_OUTPUT_BYTES) {
-                    stderrTamanhoBytes += chunk.length;
-                    stderr += chunk.toString('utf-8');
+                if (stderrTamanhoBytes + chunk.length > MAX_BUFFER_OUTPUT_BYTES) {
+                    abortarPorEstouroBuffer();
+                    callback();
+                    return;
                 }
+                stderrTamanhoBytes += chunk.length;
+                stderr += chunk.toString('utf-8');
                 callback();
             }
         });
@@ -490,32 +703,46 @@ function executarComandoNoPod(podName, scriptBash, timeoutMs) {
     });
 }
 
-function montarScriptJob(code, tests, timeoutAlunoMs, jobId, useOfficialOut = false) {
-    const b64Code = Buffer.from(code, 'utf-8').toString('base64');
+const MAX_OUTPUT_BYTES = 256 * 1024; // 262.144 bytes (256 KiB)
+
+/**
+ * Gera o bloco Bash compartilhado de execução dos casos de teste (Warm Pool e Pod efêmero),
+ * aplicando isolamento de disco (ulimit -f 512), limpeza prévia/posterior de official_got.txt
+ * e validação estrita de tamanho (256 KiB) antes de ler ou copiar qualquer saída.
+ */
+function gerarBlocoTestesSandbox(tests, timeoutAlunoMs, useOfficialOut = false) {
     const limitSec = timeoutAlunoMs / 1000;
     const totalTests = Array.isArray(tests) && tests.length > 0 ? tests.length : 1;
     const firstTimeoutSec = totalTests === 1
         ? Math.max(1, Number(limitSec.toFixed(2)))
         : Math.max(1, Number((limitSec * 0.85).toFixed(2)));
     const firstTimeoutMs = Math.max(100, Math.round(firstTimeoutSec * 1000));
-    const compileTimeoutMs = Number(process.env.COMPILE_TIMEOUT) || 30000;
-    const compileTimeoutSec = Math.max(1, Math.ceil(compileTimeoutMs / 1000));
-    const safeJobId = String(jobId || Date.now()).replace(/[^a-zA-Z0-9_-]/g, '_');
     const flagOfficialOut = useOfficialOut ? '1' : '0';
 
     let scriptTestes = `
 START_TIME_MS=$(date +%s%3N)
 HAD_TIMEOUT=0
 TIMEOUT_COUNT=0
+ABORT_TESTS=0
 USE_OFFICIAL_OUT=${flagOfficialOut}
+MAX_OUT_BYTES=${MAX_OUTPUT_BYTES}
+
+stat_file_size() {
+    local f="$1"
+    if [ -f "$f" ]; then
+        stat -c %s "$f" 2>/dev/null || wc -c < "$f" 2>/dev/null || echo 0
+    else
+        echo 0
+    fi
+}
 
 format_got() {
     local f="$1"
     if [ -f "$f" ]; then
         local sz
-        sz=$(wc -c < "$f" 2>/dev/null || echo 0)
-        if [ "$sz" -gt 262144 ]; then
-            (head -c 262144 "$f"; printf "\n\n[Saída truncada ao atingir o limite de 256 KiB — verifique possíveis loops infinitos de impressão]\n") | base64 -w 0
+        sz=$(stat_file_size "$f")
+        if [ "$sz" -gt "$MAX_OUT_BYTES" ]; then
+            echo -n ""
         else
             base64 -w 0 < "$f"
         fi
@@ -529,6 +756,13 @@ run_step() {
     local b64In="$2"
     echo "---STEP---"
     echo "INDEX:\${i}"
+
+    if [ "$ABORT_TESTS" -eq 1 ]; then
+        echo "TIME:0.000000"
+        echo "STATUS:OUTPUT_LIMIT_EXCEEDED"
+        echo "GOT_B64:"
+        return
+    fi
 
     NOW_MS=$(date +%s%3N)
     ELAPSED_TOTAL=$(( NOW_MS - START_TIME_MS ))
@@ -549,13 +783,19 @@ run_step() {
             STEP_TIMEOUT_MS=${firstTimeoutMs}
         fi
 
+        rm -f "$WORK_DIR/official_got.txt"
         find "$WORK_DIR" -mindepth 1 -delete 2>/dev/null || true
         cd "$WORK_DIR"
         echo "$b64In" | base64 -d > "$CTRL_DIR/in_\${i}.txt"
 
         rm -f "$CTRL_DIR/time_\${i}.txt" "$CTRL_DIR/err_\${i}.txt" "$CTRL_DIR/got_\${i}.txt"
         STEP_START_MS=$(date +%s%3N)
-        timeout -k 0.5s $STEP_TIMEOUT stdbuf -o0 -e0 /usr/local/bin/runner "$BIN_DIR/prog" "$CTRL_DIR/time_\${i}.txt" < "$CTRL_DIR/in_\${i}.txt" > "$CTRL_DIR/got_\${i}.txt" 2> "$CTRL_DIR/err_\${i}.txt"
+        (
+            ulimit -c 0
+            ulimit -f 512
+            ulimit -u 50
+            exec timeout -k 0.5s $STEP_TIMEOUT stdbuf -o0 -e0 /usr/local/bin/runner "$BIN_DIR/prog" "$CTRL_DIR/time_\${i}.txt" < "$CTRL_DIR/in_\${i}.txt" > "$CTRL_DIR/got_\${i}.txt" 2> "$CTRL_DIR/err_\${i}.txt"
+        )
         EXIT_CODE=$?
         STEP_END_MS=$(date +%s%3N)
         STEP_ELAPSED_MS=$(( STEP_END_MS - STEP_START_MS ))
@@ -564,52 +804,74 @@ run_step() {
         pkill -9 -u 65534 2>/dev/null || true
         ipcrm -a 2>/dev/null || true
 
+        STDOUT_SZ=$(stat_file_size "$CTRL_DIR/got_\${i}.txt")
+        STDERR_SZ=$(stat_file_size "$CTRL_DIR/err_\${i}.txt")
+        OFFICIAL_SZ=0
         if [ "$USE_OFFICIAL_OUT" = "1" ]; then
+            OFFICIAL_SZ=$(stat_file_size "$WORK_DIR/official_got.txt")
+        fi
+
+        ERR_HEAD=$(head -c 4096 "$CTRL_DIR/err_\${i}.txt" 2>/dev/null || echo "")
+
+        IS_OUTPUT_LIMIT=0
+        if [ "$OFFICIAL_SZ" -gt "$MAX_OUT_BYTES" ] || [ "$STDOUT_SZ" -gt "$MAX_OUT_BYTES" ] || [ "$STDERR_SZ" -gt "$MAX_OUT_BYTES" ]; then
+            IS_OUTPUT_LIMIT=1
+        elif [ $EXIT_CODE -eq 153 ] || echo "$ERR_HEAD" | grep -qE '\\[SIGXFSZ\\]|File size limit exceeded'; then
+            IS_OUTPUT_LIMIT=1
+        fi
+
+        if [ "$IS_OUTPUT_LIMIT" -eq 0 ] && [ "$USE_OFFICIAL_OUT" = "1" ]; then
             if [ -f "$WORK_DIR/official_got.txt" ]; then
                 cp -f "$WORK_DIR/official_got.txt" "$CTRL_DIR/got_\${i}.txt"
             else
                 : > "$CTRL_DIR/got_\${i}.txt"
             fi
         fi
+
+        rm -f "$WORK_DIR/official_got.txt"
         find "$WORK_DIR" -mindepth 1 -delete 2>/dev/null || true
 
         CPUTIME=$(cat "$CTRL_DIR/time_\${i}.txt" 2>/dev/null || echo "0.000000")
         echo "TIME:$CPUTIME"
 
-        ERR_CONTENT=$(cat "$CTRL_DIR/err_\${i}.txt" 2>/dev/null || echo "")
-
-        IS_TIMEOUT=0
-        if [ $EXIT_CODE -eq 124 ]; then
-            IS_TIMEOUT=1
-        elif echo "$ERR_CONTENT" | grep -q "HARD_TIME_LIMIT"; then
-            IS_TIMEOUT=1
-        elif [ $ELAPSED_TOTAL -ge ${timeoutAlunoMs} ]; then
-            IS_TIMEOUT=1
-        elif [ $STEP_ELAPSED_MS -ge $(( STEP_TIMEOUT_MS - 250 )) ] && [ $EXIT_CODE -eq 137 ]; then
-            IS_TIMEOUT=1
-        elif [ $HAD_TIMEOUT -eq 1 ] || [ $TIMEOUT_COUNT -gt 0 ]; then
-            IS_TIMEOUT=1
-        fi
-
-        if [ $IS_TIMEOUT -eq 1 ]; then
-            HAD_TIMEOUT=1
-            TIMEOUT_COUNT=$(( TIMEOUT_COUNT + 1 ))
-            echo "STATUS:HARD_TIME_LIMIT"
-            echo "GOT_B64:$(format_got "$CTRL_DIR/got_\${i}.txt")"
-        elif [ $EXIT_CODE -eq 137 ]; then
-            echo "STATUS:RUNTIME_ERROR"
-            echo "GOT_B64:$(format_got "$CTRL_DIR/got_\${i}.txt")"
-            if ! echo "$ERR_CONTENT" | grep -q "SIGKILL"; then
-                ERR_CONTENT="Killed (process memory limit exceeded or OOM-Killer) [SIGKILL]"$'\n'"$ERR_CONTENT"
-            fi
-            echo "ERR_B64:$(echo -n "$ERR_CONTENT" | head -c 262144 | base64 -w 0)"
-        elif [ $EXIT_CODE -ne 0 ]; then
-            echo "STATUS:RUNTIME_ERROR"
-            echo "GOT_B64:$(format_got "$CTRL_DIR/got_\${i}.txt")"
-            echo "ERR_B64:$(echo -n "$ERR_CONTENT" | head -c 262144 | base64 -w 0)"
+        if [ "$IS_OUTPUT_LIMIT" -eq 1 ]; then
+            ABORT_TESTS=1
+            echo "STATUS:OUTPUT_LIMIT_EXCEEDED"
+            echo "GOT_B64:"
         else
-            echo "STATUS:OK"
-            echo "GOT_B64:$(format_got "$CTRL_DIR/got_\${i}.txt")"
+            IS_TIMEOUT=0
+            if [ $EXIT_CODE -eq 124 ]; then
+                IS_TIMEOUT=1
+            elif echo "$ERR_HEAD" | grep -q "HARD_TIME_LIMIT"; then
+                IS_TIMEOUT=1
+            elif [ $ELAPSED_TOTAL -ge ${timeoutAlunoMs} ]; then
+                IS_TIMEOUT=1
+            elif [ $STEP_ELAPSED_MS -ge $(( STEP_TIMEOUT_MS - 250 )) ] && [ $EXIT_CODE -eq 137 ]; then
+                IS_TIMEOUT=1
+            elif [ $HAD_TIMEOUT -eq 1 ] || [ $TIMEOUT_COUNT -gt 0 ]; then
+                IS_TIMEOUT=1
+            fi
+
+            if [ $IS_TIMEOUT -eq 1 ]; then
+                HAD_TIMEOUT=1
+                TIMEOUT_COUNT=$(( TIMEOUT_COUNT + 1 ))
+                echo "STATUS:HARD_TIME_LIMIT"
+                echo "GOT_B64:$(format_got "$CTRL_DIR/got_\${i}.txt")"
+            elif [ $EXIT_CODE -eq 137 ]; then
+                echo "STATUS:RUNTIME_ERROR"
+                echo "GOT_B64:$(format_got "$CTRL_DIR/got_\${i}.txt")"
+                if ! echo "$ERR_HEAD" | grep -q "SIGKILL"; then
+                    ERR_HEAD=$(printf 'Killed (process memory limit exceeded or OOM-Killer) [SIGKILL]\\n%s' "$ERR_HEAD")
+                fi
+                echo "ERR_B64:$(printf '%s' "$ERR_HEAD" | head -c "$MAX_OUT_BYTES" | base64 -w 0)"
+            elif [ $EXIT_CODE -ne 0 ]; then
+                echo "STATUS:RUNTIME_ERROR"
+                echo "GOT_B64:$(format_got "$CTRL_DIR/got_\${i}.txt")"
+                echo "ERR_B64:$(head -c "$MAX_OUT_BYTES" "$CTRL_DIR/err_\${i}.txt" 2>/dev/null | base64 -w 0)"
+            else
+                echo "STATUS:OK"
+                echo "GOT_B64:$(format_got "$CTRL_DIR/got_\${i}.txt")"
+            fi
         fi
         rm -f "$CTRL_DIR/in_\${i}.txt" "$CTRL_DIR/got_\${i}.txt" "$CTRL_DIR/err_\${i}.txt" "$CTRL_DIR/time_\${i}.txt"
     fi
@@ -620,6 +882,31 @@ run_step() {
         const b64In = Buffer.from(t.input || '', 'utf-8').toString('base64');
         scriptTestes += `run_step ${i} "${b64In}"\n`;
     });
+
+    return scriptTestes;
+}
+
+function montarScriptJob(code, tests, timeoutAlunoMs, jobId, useOfficialOut = false, options = {}) {
+    const b64Code = Buffer.from(code, 'utf-8').toString('base64');
+    const compileTimeoutMs = Number(process.env.COMPILE_TIMEOUT) || 30000;
+    const compileTimeoutSec = Math.max(1, Math.ceil(compileTimeoutMs / 1000));
+    const safeJobId = String(jobId || Date.now()).replace(/[^a-zA-Z0-9_-]/g, '_');
+    const scriptTestes = gerarBlocoTestesSandbox(tests, timeoutAlunoMs, useOfficialOut);
+    const isLeakCheck = Boolean(options && options.leakCheck);
+    const gccCmd = isLeakCheck
+        ? 'gcc -Wall main.c /usr/local/lib/cc_leak_wrap.o -o prog -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free -lm'
+        : 'gcc -Wall main.c -o prog -lm';
+    const setupLeakWrap = isLeakCheck
+        ? `
+if [ ! -f /usr/local/lib/cc_leak_wrap.o ] || [ ! -f /var/run/codecheck/leak_wrap_v2_ready ]; then
+    mkdir -p /usr/local/lib
+    echo "${B64_LEAK_WRAP}" | base64 -d > "$CTRL_DIR/leak_wrap.c"
+    gcc -O2 -c "$CTRL_DIR/leak_wrap.c" -o /usr/local/lib/cc_leak_wrap.o
+    chmod 644 /usr/local/lib/cc_leak_wrap.o
+    rm -f "$CTRL_DIR/leak_wrap.c"
+    touch /var/run/codecheck/leak_wrap_v2_ready
+fi`
+        : '';
 
     return `#!/usr/bin/env bash
 export http_proxy="http://127.0.0.1:0"
@@ -655,13 +942,14 @@ mkdir -p "$BIN_DIR" && chmod 755 "$BIN_DIR"
 mkdir -p "$WORK_DIR" && chown 65534:65534 "$WORK_DIR" && chmod 700 "$WORK_DIR"
 
 # Garante que o binário do runner esteja presente e atualizado (inclusive em Warm Pods adotados)
-if [ ! -f /usr/local/bin/runner ] || [ ! -f /var/run/codecheck/runner_v6_ready ]; then
+if [ ! -f /usr/local/bin/runner ] || [ ! -f /var/run/codecheck/runner_v7_ready ]; then
     echo "${B64_RUNNER}" | base64 -d > "$CTRL_DIR/runner.c"
     gcc -O2 "$CTRL_DIR/runner.c" -o /usr/local/bin/runner
     chmod 555 /usr/local/bin/runner
     rm -f "$CTRL_DIR/runner.c"
-    touch /var/run/codecheck/runner_v6_ready
+    touch /var/run/codecheck/runner_v7_ready
 fi
+${setupLeakWrap}
 
 cd "$WORK_DIR"
 echo "${b64Code}" | base64 -d > main.c
@@ -670,7 +958,7 @@ chmod 600 main.c
 
 set +e
 COMPILE_START_MS=$(date +%s%3N)
-COMPILE_ERR=$(timeout -k 1s ${compileTimeoutSec}s setpriv --reuid=65534 --regid=65534 --clear-groups bash -c 'export TMPDIR="'"$WORK_DIR"'"; ulimit -u 50; ulimit -f 50000; exec gcc -Wall main.c -o prog -lm' 2>&1)
+COMPILE_ERR=$(timeout -k 1s ${compileTimeoutSec}s setpriv --reuid=65534 --regid=65534 --clear-groups bash -c 'export TMPDIR="'"$WORK_DIR"'"; ulimit -u 50; ulimit -f 50000; exec ${gccCmd}' 2>&1)
 COMPILE_STATUS=$?
 
 if [ $COMPILE_STATUS -ne 0 ]; then
@@ -678,11 +966,11 @@ if [ $COMPILE_STATUS -ne 0 ]; then
         COMPILE_ERR="main.c:1:1: error: Falha na compilação: tempo limite excedido (${compileTimeoutSec}s) ou esgotamento de memória ao processar o código-fonte (verifique diretivas #include ou macros infinitas como #include </dev/zero>)."
     fi
     echo "STATUS:COMPILATION_ERROR"
-    echo "ERR_B64:$(echo -n "$COMPILE_ERR" | base64 -w 0)"
+    echo "ERR_B64:$(echo -n "$COMPILE_ERR" | head -c ${MAX_OUTPUT_BYTES} | base64 -w 0)"
     exit 0
 fi
 if [ -n "$COMPILE_ERR" ]; then
-    echo "WARN_B64:$(echo -n "$COMPILE_ERR" | base64 -w 0)"
+    echo "WARN_B64:$(echo -n "$COMPILE_ERR" | head -c ${MAX_OUTPUT_BYTES} | base64 -w 0)"
 fi
 
 echo "STATUS:COMPILED_OK"
@@ -692,22 +980,19 @@ chown 0:0 "$BIN_DIR/prog"
 chmod 555 "$BIN_DIR/prog"
 rm -f "$WORK_DIR/main.c"
 
-ulimit -u 50
-ulimit -f 50000
-
 ${scriptTestes}
 
 echo "STATUS:ALL_PASSED"
 `;
 }
 
-async function executarJobNoPool(code, tests, timeoutAlunoMs, jobId = Date.now(), tentativa = 1, useOfficialOut = false) {
+async function executarJobNoPool(code, tests, timeoutAlunoMs, jobId = Date.now(), tentativa = 1, useOfficialOut = false, options = {}) {
     const podName = await adquirirPod();
     let teveErroGrave = false;
     const inicioJobMs = Date.now();
 
     try {
-        const scriptJob = montarScriptJob(code, tests, timeoutAlunoMs, jobId, useOfficialOut);
+        const scriptJob = montarScriptJob(code, tests, timeoutAlunoMs, jobId, useOfficialOut, options);
         const b64GzScript = zlib.gzipSync(Buffer.from(scriptJob, 'utf-8')).toString('base64');
         const comando = `echo "${b64GzScript}" | base64 -d | gzip -d | /bin/bash`;
 
@@ -722,7 +1007,7 @@ async function executarJobNoPool(code, tests, timeoutAlunoMs, jobId = Date.now()
         if (!outputStr.includes('STATUS:')) {
             teveErroGrave = true;
             try {
-                const podStatus = await apiGetPod(podName);
+                const podStatus = await apiReadPodStatus(podName);
                 const isOom = podStatus?.status?.containerStatuses?.some(cs => 
                     cs.state?.terminated?.reason === 'OOMKilled' || 
                     cs.lastState?.terminated?.reason === 'OOMKilled'
@@ -764,7 +1049,7 @@ async function executarJobNoPool(code, tests, timeoutAlunoMs, jobId = Date.now()
         if (tentativa === 1) {
             console.warn(`[WarmPool] Pod ${podName} indisponível ou parado (${err.message}). Auto-recuperando e tentando novamente...`);
             liberarPod(podName, true);
-            return await executarJobNoPool(code, tests, timeoutAlunoMs, jobId, 2, useOfficialOut);
+            return await executarJobNoPool(code, tests, timeoutAlunoMs, jobId, 2, useOfficialOut, options);
         }
         throw err;
     } finally {
@@ -954,5 +1239,8 @@ module.exports = {
     executarJobNoPool,
     adquirirPod,
     liberarPod,
-    B64_RUNNER
+    gerarBlocoTestesSandbox,
+    MAX_OUTPUT_BYTES,
+    B64_RUNNER,
+    B64_LEAK_WRAP
 };

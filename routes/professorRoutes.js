@@ -143,6 +143,16 @@ function validarConfiguracaoModoExercicio(body = {}) {
                 error: "No Modo Função, declare pelo menos um parâmetro entre os parênteses da função (ex: int calcular(int n))."
             };
         }
+        if (rawTpl.trim() && /^\s*###/m.test(rawTpl)) {
+            return {
+                error: "No Modo Função, o marcador ### não é utilizado. Utilize *** para travar a linha do cabeçalho da função avaliada."
+            };
+        }
+        if (rawTpl.trim() && !extraido.isLocked) {
+            return {
+                error: "No Modo Função, é obrigatório travar com *** a linha do cabeçalho da função principal avaliada (ex: ***int somar(int a, int b) {). Isso define qual função será chamada pelo juiz e impede que o aluno altere a assinatura."
+            };
+        }
 
         let prec = parseInt(body.floatPrecision ?? body.casasDecimais, 10);
         if (isNaN(prec) || prec < 0) prec = 2;
@@ -183,6 +193,32 @@ function resolverActivityIdProfessor(req, candidateId) {
     return { activityId: candidateId ? String(candidateId) : '', courseId: ctx.courseId, rawActivityId: ctx.rawActivityId };
 }
 
+function sanitizarExercicioModoAluno(ex) {
+    if (!ex) return null;
+    const rawTests = Array.isArray(ex.tests) ? ex.tests : [];
+    let testesPublicos = [];
+    if (rawTests.length > 0) {
+        const visiveis = rawTests.filter(t => t && t.isVisible === true);
+        if (visiveis.length > 0) {
+            testesPublicos = visiveis.slice(0, 3).map(t => ({ input: t.input, output: t.output, isVisible: true }));
+        } else {
+            testesPublicos = [{ input: rawTests[0].input, output: rawTests[0].output, isVisible: true }];
+        }
+    }
+
+    return {
+        _id: ex._id,
+        title: ex.title,
+        description: ex.description || '',
+        timeLimit: ex.timeLimit || DEFAULT_TIME_LIMIT_MS,
+        exerciseMode: normalizarModoExercicio(ex.exerciseMode),
+        templateCode: ex.templateCode || null,
+        functionSignature: ex.functionSignature || null,
+        floatPrecision: typeof ex.floatPrecision === 'number' ? ex.floatPrecision : 2,
+        tests: testesPublicos
+    };
+}
+
 // Rota para consulta dos exercícios da atividade (acessível por alunos e professores)
 router.get('/atividade/exercicios', async (req, res) => {
     try {
@@ -220,7 +256,9 @@ router.get('/atividade/exercicios', async (req, res) => {
             if (!ehObjectIdValido(String(exerciseId))) {
                 return res.status(400).json({ success: false, error: "ID de exercício inválido." });
             }
-            const exercicioIndividual = await Exercise.findById(exerciseId);
+            const exercicioIndividual = await Exercise.findById(exerciseId)
+                .select('_id title description authorId isPublic timeLimit exerciseMode templateCode functionSignature floatPrecision tests')
+                .lean();
             if (exercicioIndividual) {
                 const meuId = String(ctx.userId || 'preview_user');
                 let permitido = exercicioIndividual.isPublic !== false || meuId === 'preview_user' || String(exercicioIndividual.authorId) === meuId;
@@ -232,7 +270,10 @@ router.get('/atividade/exercicios', async (req, res) => {
                     if (emListaAcessivel) permitido = true;
                 }
                 if (!permitido && ctx.activityId) {
-                    const cfgAtual = await ActivityConfig.findOne({ activityId: ctx.activityId }).populate('listId').lean();
+                    const cfgAtual = await ActivityConfig.findOne({ activityId: ctx.activityId })
+                        .select('listId')
+                        .populate({ path: 'listId', select: 'exercises' })
+                        .lean();
                     const idsVinculados = (cfgAtual?.listId?.exercises || []).map(id => String(id._id || id));
                     if (idsVinculados.includes(String(exercicioIndividual._id))) permitido = true;
                 }
@@ -243,12 +284,7 @@ router.get('/atividade/exercicios', async (req, res) => {
                     });
                 }
 
-                const exObj = exercicioIndividual.toObject ? exercicioIndividual.toObject() : JSON.parse(JSON.stringify(exercicioIndividual));
-                exObj.timeLimit = exObj.timeLimit || DEFAULT_TIME_LIMIT_MS;
-                exObj.exerciseMode = normalizarModoExercicio(exObj.exerciseMode);
-                exObj.templateCode = exObj.templateCode || null;
-                exObj.functionSignature = exObj.functionSignature || null;
-                exObj.floatPrecision = typeof exObj.floatPrecision === 'number' ? exObj.floatPrecision : 2;
+                const exObj = sanitizarExercicioModoAluno(exercicioIndividual);
                 return res.json({
                     success: true,
                     aiSyntaxHints: true,
@@ -269,7 +305,9 @@ router.get('/atividade/exercicios', async (req, res) => {
         let targetListId = isProfessor ? listId : null;
         let config = null;
         if (effectiveActivityId && effectiveActivityId !== 'preview') {
-            config = await ActivityConfig.findOne({ activityId: effectiveActivityId }).lean();
+            config = await ActivityConfig.findOne({ activityId: effectiveActivityId })
+                .select('listId hasTimeLimit timeLimitMinutes aiSyntaxHints aiLogicHints aiLimitHintsEnabled aiMaxHintsPerExercise enableSyntaxGuide')
+                .lean();
             if (!targetListId && config) {
                 targetListId = config.listId;
             }
@@ -285,7 +323,7 @@ router.get('/atividade/exercicios', async (req, res) => {
         // Se a atividade for cronometrada e o aluno ainda não iniciou a tentativa,
         // NÃO liberamos a lista com enunciados para impedir leitura antecipada via F12/Network.
         if (!isProfessor && config && config.hasTimeLimit && effectiveActivityId && effectiveActivityId !== 'preview') {
-            const attempt = await ActivityAttempt.findOne({ userId, activityId: effectiveActivityId });
+            const attempt = await ActivityAttempt.exists({ userId, activityId: effectiveActivityId });
             if (!attempt) {
                 return res.json({
                     success: true,
@@ -307,7 +345,13 @@ router.get('/atividade/exercicios', async (req, res) => {
             }
         }
 
-        const listaCompleta = await ExerciseList.findById(targetListId).populate('exercises');
+        const listaCompleta = await ExerciseList.findById(targetListId)
+            .select('_id title authorId isPublic language exercises')
+            .populate({
+                path: 'exercises',
+                select: '_id title description timeLimit exerciseMode templateCode functionSignature floatPrecision tests'
+            })
+            .lean();
         if (!listaCompleta) {
             return res.status(404).json({
                 success: false,
@@ -326,36 +370,13 @@ router.get('/atividade/exercicios', async (req, res) => {
             }
         }
 
-        const listaObj = listaCompleta.toObject ? listaCompleta.toObject() : JSON.parse(JSON.stringify(listaCompleta));
-
-        if (Array.isArray(listaObj.exercises)) {
-            listaObj.exercises = listaObj.exercises.map(ex => {
-                ex.timeLimit = ex.timeLimit || DEFAULT_TIME_LIMIT_MS;
-                ex.exerciseMode = normalizarModoExercicio(ex.exerciseMode);
-                ex.templateCode = ex.templateCode || null;
-                ex.functionSignature = ex.functionSignature || null;
-                ex.floatPrecision = typeof ex.floatPrecision === 'number' ? ex.floatPrecision : 2;
-                return ex;
-            });
-        }
-
-        // Sanitização crítica: para alunos, remove TODOS os casos de teste privados/secretos,
-        // enviando estritamente os casos de teste visíveis (máximo 3) que servem de exemplo na interface.
-        if (!isProfessor && Array.isArray(listaObj.exercises)) {
-            listaObj.exercises = listaObj.exercises.map(ex => {
-                if (Array.isArray(ex.tests) && ex.tests.length > 0) {
-                    const visiveis = ex.tests.filter(t => t.isVisible === true);
-                    if (visiveis.length > 0) {
-                        ex.tests = visiveis.slice(0, 3).map(t => ({ input: t.input, output: t.output, isVisible: true }));
-                    } else {
-                        ex.tests = [{ input: ex.tests[0].input, output: ex.tests[0].output, isVisible: true }];
-                    }
-                } else {
-                    ex.tests = [];
-                }
-                return ex;
-            });
-        }
+        const listaObj = {
+            _id: listaCompleta._id,
+            title: listaCompleta.title,
+            exercises: Array.isArray(listaCompleta.exercises)
+                ? listaCompleta.exercises.filter(Boolean).map(sanitizarExercicioModoAluno)
+                : []
+        };
 
         let aiHintsUsedByExercise = {};
         if (!isProfessor && effectiveActivityId && effectiveActivityId !== 'preview' && userId) {
@@ -380,7 +401,7 @@ router.get('/atividade/exercicios', async (req, res) => {
             aiMaxHintsPerExercise: aiLimitEnabledAluno ? aiQueueService.normalizarMaxHints(config?.aiMaxHintsPerExercise) : null,
             aiHintsUsedByExercise,
             enableSyntaxGuide: enableSyntaxGuideEfetivo,
-            language: listaObj.language || 'c',
+            language: listaCompleta.language || 'c',
             lista: listaObj
         });
     } catch (e) {
@@ -453,7 +474,7 @@ router.post('/exercicio', verificarProfessor, async (req, res) => {
 
         const tituloFormatado = (title || '').trim();
         const filtroCurso = construirFiltroDisciplina(ctx.courseId);
-        const existe = await Exercise.findOne({ title: tituloFormatado, authorId, ...filtroCurso, isArchived: { $ne: true } });
+        const existe = await Exercise.exists({ title: tituloFormatado, authorId, ...filtroCurso, isArchived: { $ne: true } });
         if (existe) {
             return res.status(400).json({ success: false, error: "Você já possui um exercício cadastrado com este título nesta disciplina." });
         }
@@ -529,7 +550,7 @@ router.post('/exercicio', verificarProfessor, async (req, res) => {
             functionSignature: configModo.functionSignature,
             floatPrecision: configModo.floatPrecision
         });
-        res.json({ success: true, exercicio });
+        res.json({ success: true, exercicio: formatarExercicioResumo(exercicio, true) });
     } catch (e) {
         console.error("❌ [Erro /atividade/exercicios]:", e?.message || e);
         res.status(500).json({ success: false, error: "Ocorreu um erro interno no servidor ao carregar os exercícios." });
@@ -634,7 +655,7 @@ router.put('/exercicio/:id', verificarProfessor, async (req, res) => {
                 { authorId: meuId, courseId: ctx.courseId, exercises: ex._id },
                 { $set: { "exercises.$": novoEx._id } }
             );
-            return res.json({ success: true, exercicio: novoEx, cloned: true });
+            return res.json({ success: true, exercicio: formatarExercicioResumo(novoEx, true), cloned: true });
         }
 
         ex.title = (title || '').trim();
@@ -649,7 +670,7 @@ router.put('/exercicio/:id', verificarProfessor, async (req, res) => {
         ex.floatPrecision = configModo.floatPrecision;
         await ex.save();
 
-        res.json({ success: true, exercicio: ex });
+        res.json({ success: true, exercicio: formatarExercicioResumo(ex, true) });
     } catch (e) {
         console.error("❌ [Erro /atividade/exercicios]:", e?.message || e);
         res.status(500).json({ success: false, error: "Ocorreu um erro interno no servidor ao carregar os exercícios." });
@@ -740,7 +761,7 @@ router.post('/lista', verificarProfessor, async (req, res) => {
 
         const tituloFormatado = (title || '').trim();
         const filtroCurso = construirFiltroDisciplina(ctx.courseId);
-        const existe = await ExerciseList.findOne({ title: tituloFormatado, authorId, ...filtroCurso });
+        const existe = await ExerciseList.exists({ title: tituloFormatado, authorId, ...filtroCurso });
         if (existe) {
             return res.status(400).json({ success: false, error: "Você já possui uma lista cadastrada com este título nesta disciplina." });
         }
@@ -844,7 +865,7 @@ router.post('/lista-ia', verificarProfessor, async (req, res) => {
             // Evita erro de duplicação de título no mesmo autor dentro da mesma disciplina
             let tituloFinal = exTitulo;
             let counter = 1;
-            while (await Exercise.findOne({ title: tituloFinal, authorId, ...filtroCurso, isArchived: { $ne: true } })) {
+            while (await Exercise.exists({ title: tituloFinal, authorId, ...filtroCurso, isArchived: { $ne: true } })) {
                 tituloFinal = `${exTitulo} (${counter})`;
                 counter++;
             }
@@ -892,7 +913,7 @@ router.post('/lista-ia', verificarProfessor, async (req, res) => {
         // Evita colisão de título na lista para o mesmo autor na mesma disciplina
         let tituloListaFinal = listaTitulo;
         let listCounter = 1;
-        while (await ExerciseList.findOne({ title: tituloListaFinal, authorId, ...filtroCurso })) {
+        while (await ExerciseList.exists({ title: tituloListaFinal, authorId, ...filtroCurso })) {
             tituloListaFinal = `${listaTitulo} (${listCounter})`;
             listCounter++;
         }
@@ -1051,7 +1072,7 @@ router.post('/atividade/vincular', verificarProfessor, async (req, res) => {
             return res.status(403).json({ success: false, error: "Sem permissão para vincular uma lista privada de outro docente." });
         }
 
-        const vinculoAtual = await ActivityConfig.findOne({ activityId });
+        const vinculoAtual = await ActivityConfig.findOne({ activityId }).select('listId').lean();
         const houveTrocaDeLista = vinculoAtual && vinculoAtual.listId && String(vinculoAtual.listId) !== String(listId);
 
         if (houveTrocaDeLista && !force) {
@@ -1157,7 +1178,7 @@ router.post('/atividade/config', verificarProfessor, async (req, res) => {
         const aiMaxWarmthInt = normalizarWarmthLevel(aiMaxWarmthLevel);
         const enableSyntaxGuideBool = normalizarEnableSyntaxGuide(enableSyntaxGuide);
 
-        const config = await ActivityConfig.findOneAndUpdate(
+        await ActivityConfig.findOneAndUpdate(
             { activityId },
             {
                 courseId: ctx.courseId || null,
@@ -1174,11 +1195,11 @@ router.post('/atividade/config', verificarProfessor, async (req, res) => {
                 enableSyntaxGuide: enableSyntaxGuideBool,
                 updatedAt: new Date()
             },
-            { upsert: true, returnDocument: 'after' }
+            { upsert: true }
         );
 
         if (temLimiteTempo && duracaoMinutos > 0) {
-            const tentativasAtivas = await ActivityAttempt.find({ activityId });
+            const tentativasAtivas = await ActivityAttempt.find({ activityId }).select('_id startedAt expiresAt');
             for (const attempt of tentativasAtivas) {
                 attempt.expiresAt = new Date(attempt.startedAt.getTime() + (duracaoMinutos * 60 * 1000));
                 await attempt.save();
@@ -1187,7 +1208,7 @@ router.post('/atividade/config', verificarProfessor, async (req, res) => {
             await ActivityAttempt.deleteMany({ activityId });
         }
 
-        res.json({ success: true, config });
+        res.json({ success: true });
     } catch (e) {
         console.error("❌ [Erro /atividade/exercicios]:", e?.message || e);
         res.status(500).json({ success: false, error: "Ocorreu um erro interno no servidor ao carregar os exercícios." });
@@ -1205,7 +1226,7 @@ async function obterIdsContextoProfessor(req, candidateActivityId) {
     const crsAtual = ctx.courseId ? String(ctx.courseId) : '';
 
     const vinculo = activityId
-        ? await ActivityConfig.findOne({ activityId }).populate({ path: 'listId', select: '_id title' }).lean()
+        ? await ActivityConfig.findOne({ activityId }).select('listId').populate({ path: 'listId', select: '_id title' }).lean()
         : null;
     const idListaVinculadaStr = vinculo && vinculo.listId ? String(vinculo.listId._id || vinculo.listId) : null;
 
@@ -1269,7 +1290,10 @@ router.get('/professor/dados', verificarProfessor, async (req, res) => {
         }
         const activityId = resolvido.activityId;
         const vinculo = activityId
-            ? await ActivityConfig.findOne({ activityId }).populate({ path: 'listId', select: '_id title' }).lean()
+            ? await ActivityConfig.findOne({ activityId })
+                .select('listId isEvaluative maxAttempts hasTimeLimit timeLimitMinutes aiSyntaxHints aiLogicHints aiLimitHintsEnabled aiMaxHintsPerExercise aiMaxWarmthLevel enableSyntaxGuide')
+                .populate({ path: 'listId', select: '_id title' })
+                .lean()
             : null;
 
         res.json({
@@ -1321,7 +1345,7 @@ router.get('/professor/meus-exercicios', verificarProfessor, async (req, res) =>
         const { meuId, crsAtual, idsExerciciosEmMinhasListas } = contexto;
 
         const docs = await Exercise.find({ authorId: meuId, isArchived: { $ne: true } })
-            .select('-tests -description -templateCode -functionSignature')
+            .select('_id title authorId authorName courseId folder isPublic timeLimit exerciseMode')
             .sort({ _id: -1 })
             .lean();
 
@@ -1353,7 +1377,7 @@ router.get('/professor/banco-exercicios', verificarProfessor, async (req, res) =
             isArchived: { $ne: true },
             $or: [{ isPublic: { $ne: false } }, { authorId: meuId }]
         })
-            .select('-tests -description -templateCode -functionSignature')
+            .select('_id title authorId authorName courseId isPublic timeLimit exerciseMode')
             .lean();
 
         const idsMeusExercicios = new Set();
@@ -1549,10 +1573,14 @@ router.get('/professor/turma-metricas', verificarProfessor, async (req, res) => 
         const activityId = resolvido.activityId;
         if (!activityId) return res.status(400).json({ success: false, error: "activityId ausente." });
 
-        const config = await ActivityConfig.findOne({ activityId }).populate({
-            path: 'listId',
-            populate: { path: 'exercises' }
-        });
+        const config = await ActivityConfig.findOne({ activityId })
+            .select('listId')
+            .populate({
+                path: 'listId',
+                select: '_id title exercises',
+                populate: { path: 'exercises', select: '_id title' }
+            })
+            .lean();
 
         if (!config || !config.listId) {
             return res.json({ success: false, semVinculo: true, message: "Vincule uma lista a esta atividade primeiro." });
@@ -1567,7 +1595,10 @@ router.get('/professor/turma-metricas', verificarProfessor, async (req, res) => 
         const submissoes = await Submission.find({
             activityId,
             userId: { $nin: ['professor_test', 'preview_user'] }
-        }).sort({ createdAt: -1 }).lean();
+        })
+            .select('_id userId userName exerciseId status isAccepted executionTime codePath createdAt')
+            .sort({ createdAt: -1 })
+            .lean();
 
         let totalGeralEnvios = 0;
         let totalGeralAceitos = 0;
@@ -1725,7 +1756,9 @@ router.post('/professor/exercicio/importar', verificarProfessor, async (req, res
             return res.status(400).json({ success: false, error: "ID de exercício inválido." });
         }
 
-        const exOriginal = await Exercise.findById(exerciseId);
+        const exOriginal = await Exercise.findById(exerciseId)
+            .select('_id title description tests folder isPublic authorId timeLimit exerciseMode templateCode functionSignature floatPrecision')
+            .lean();
         if (!exOriginal) {
             return res.status(404).json({ success: false, error: "Exercício não encontrado." });
         }
@@ -1740,7 +1773,7 @@ router.post('/professor/exercicio/importar', verificarProfessor, async (req, res
         const tituloDesejado = (customTitle || exOriginal.title).trim();
         const filtroCurso = construirFiltroDisciplina(ctx.courseId);
 
-        const exJaExiste = await Exercise.findOne({
+        const exJaExiste = await Exercise.exists({
             title: tituloDesejado,
             authorId: meuId,
             ...filtroCurso,
@@ -1778,7 +1811,7 @@ router.post('/professor/exercicio/importar', verificarProfessor, async (req, res
             floatPrecision: typeof exOriginal.floatPrecision === 'number' ? exOriginal.floatPrecision : 2
         });
 
-        res.json({ success: true, exercicio: novoExercicio });
+        res.json({ success: true, exercicio: formatarExercicioResumo(novoExercicio, true) });
     } catch (e) {
         console.error("❌ [Erro /atividade/exercicios]:", e?.message || e);
         res.status(500).json({ success: false, error: "Ocorreu um erro interno no servidor ao carregar os exercícios." });
@@ -1798,7 +1831,13 @@ router.post('/professor/lista/importar', verificarProfessor, async (req, res) =>
             return res.status(400).json({ success: false, error: "ID de lista inválido." });
         }
 
-        const listaOriginal = await ExerciseList.findById(listId).populate('exercises');
+        const listaOriginal = await ExerciseList.findById(listId)
+            .select('_id title authorId isPublic exercises')
+            .populate({
+                path: 'exercises',
+                select: '_id title description tests folder timeLimit exerciseMode templateCode functionSignature floatPrecision'
+            })
+            .lean();
         if (!listaOriginal) {
             return res.status(404).json({ success: false, error: "Lista não encontrada." });
         }
@@ -1812,7 +1851,7 @@ router.post('/professor/lista/importar', verificarProfessor, async (req, res) =>
 
         const tituloListaDesejado = (customTitle || listaOriginal.title).trim();
 
-        const listaJaExiste = await ExerciseList.findOne({ title: tituloListaDesejado, authorId: meuId, ...filtroCurso });
+        const listaJaExiste = await ExerciseList.exists({ title: tituloListaDesejado, authorId: meuId, ...filtroCurso });
         const listConflict = !!(listaJaExiste && !customTitle);
 
         if (listaJaExiste && customTitle) {
@@ -1829,7 +1868,7 @@ router.post('/professor/lista/importar', verificarProfessor, async (req, res) =>
             if (!exOriginal) continue;
             const tituloFinalEx = (mapaTitulosEx[exOriginal._id] || exOriginal.title).trim();
 
-            const exExiste = await Exercise.findOne({
+            const exExiste = await Exercise.exists({
                 title: tituloFinalEx,
                 authorId: meuId,
                 ...filtroCurso,
@@ -1938,9 +1977,13 @@ async function carregarSubmissaoProfessor(req, res, params) {
             if (!ehObjectIdValido(String(submissionId))) {
                 return res.status(400).json({ success: false, error: "submissionId inválido." });
             }
-            sub = await Submission.findById(submissionId).lean();
+            sub = await Submission.findById(submissionId)
+                .select('_id activityId codePath logPath status executionTime percentage compilationDetails')
+                .lean();
         } else if (codePath && typeof codePath === 'string') {
-            sub = await Submission.findOne({ codePath }).lean();
+            sub = await Submission.findOne({ codePath })
+                .select('_id activityId codePath logPath status executionTime percentage compilationDetails')
+                .lean();
         }
 
         // Nunca permite leitura arbitrária do MinIO sem documento Submission correspondente
@@ -1975,7 +2018,7 @@ async function carregarSubmissaoProfessor(req, res, params) {
             if (targetLog && targetLog !== 'preview') {
                 const rawLog = await minioService.lerArquivoPorPath(targetLog);
                 logResultado = JSON.parse(rawLog);
-                if (logResultado && logResultado.status === 'Time Limit') {
+                if (logResultado && (logResultado.status === 'Time Limit' || logResultado.status === 'Output Limit Exceeded')) {
                     delete logResultado.input;
                     delete logResultado.got;
                     delete logResultado.expected;
@@ -1995,8 +2038,7 @@ async function carregarSubmissaoProfessor(req, res, params) {
         return res.json({
             success: true,
             code,
-            resultado: logResultado,
-            submission: sub
+            resultado: logResultado
         });
     } catch (err) {
         console.error("[DEBUG] Erro MinIO:", err.message);

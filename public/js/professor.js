@@ -8,146 +8,219 @@ document.addEventListener('DOMContentLoaded', () => {
         return `${url}${sep}ltik=${encodeURIComponent(ltiToken)}`;
     }
 
-    const setupProfessor = document.getElementById('setup-professor');
-    const areaPreview = document.getElementById('area-preview');
-    const iframeAluno = document.getElementById('iframe-aluno');
-    const btnVoltarConfig = document.getElementById('btnVoltarConfig');
-    const containerExercicios = document.getElementById('container-exercicios-disponiveis');
-    const contadorEl = document.getElementById('contador-selecionados');
-    const containerListas = document.getElementById('container-listas-salvas');
-    const btnVincularLista = document.getElementById('btnVincularLista');
-    const btnSalvarNovaLista = document.getElementById('btnSalvarNovaLista');
-    const nomeNovaLista = document.getElementById('nome-nova-lista');
-    const modalContainerTestes = document.getElementById('modal-container-testes');
-    const modalBtnMaisTeste = document.getElementById('modalBtnMaisTeste');
-    const modalBtnCancelarEx = document.getElementById('modalBtnCancelarEx');
-    const modalBtnSalvarAoTerminar = document.getElementById('modalBtnSalvarAoTerminar');
-    const modalBtnSalvarEx = document.getElementById('modalBtnSalvarEx');
-    const bannerGeracaoBackground = document.getElementById('banner-geracao-background');
-    const textoBannerGeracaoBackground = document.getElementById('texto-banner-geracao-background');
-    const btnCancelarGeracaoBackground = document.getElementById('btnCancelarGeracaoBackground');
-    const inputBuscaLista = document.getElementById('input-busca-lista');
-    const inputBuscaExercicio = document.getElementById('input-busca-exercicio');
-    const inputBuscaBancoUniversal = document.getElementById('input-busca-banco-universal');
-    const inputBuscaBancoEx = document.getElementById('input-busca-banco-ex');
-    const btnAtualizarTurma = document.getElementById('btnAtualizarTurma');
-    const tbodyAlunosProgresso = document.getElementById('tbody-alunos-progresso');
-    const tbodyRanking = document.getElementById('tbody-ranking-turma');
-    const containerBancoUniversal = document.getElementById('container-banco-universal');
-    const containerBancoEx = document.getElementById('container-banco-exercicios-comunidade');
+    // =========================================================================
+    // 1. Estado, Constantes, Referências DOM e Utilitários Gerais
+    // =========================================================================
+    const $ = (id) => document.getElementById(id);
 
-    const chkLimiteTentativas = document.getElementById('chk-limite-tentativas');
-    const boxTentativas = document.getElementById('box-tentativas');
-    const descLimiteTentativas = document.getElementById('desc-limite-tentativas');
-    const inputMaxTentativas = document.getElementById('input-max-tentativas');
-    const chkTempoAtividade = document.getElementById('chk-tempo-atividade');
-    const boxTempoAtividade = document.getElementById('box-tempo-atividade');
-    const descTempoAtividade = document.getElementById('desc-tempo-atividade');
-    const inputTempoAtividade = document.getElementById('input-tempo-atividade');
-    const chkGuiaEstruturas = document.getElementById('chk-guia-estruturas');
-    const descGuiaEstruturas = document.getElementById('desc-guia-estruturas');
-    const chkSuporteIA = document.getElementById('chk-suporte-ia');
-    const boxSuporteIA = document.getElementById('box-suporte-ia');
-    const chkIaSyntax = document.getElementById('chk-ia-syntax');
-    const chkIaLogic = document.getElementById('chk-ia-logic');
-    const chkIaLimitHints = document.getElementById('chk-ia-limit-hints');
-    const boxIaMaxHints = document.getElementById('box-ia-max-hints');
-    const inputIaMaxHints = document.getElementById('input-ia-max-hints');
-    const selectIaMaxWarmth = document.getElementById('select-ia-max-warmth');
-    const badgeCotaIA = document.getElementById('badge-cota-ia');
+    const dom = {
+        layout: {
+            setupProfessor: $('setup-professor'),
+            areaPreview: $('area-preview'),
+            iframeAluno: $('iframe-aluno'),
+            btnVoltarConfig: $('btnVoltarConfig'),
+            tabGerenciarLink: $('tab-gerenciar-link'),
+            tabArquivosLink: $('tab-arquivos-link'),
+            subtabMinhasListasLink: $('subtab-minhas-listas-link'),
+            subtabMeusExerciciosLink: $('subtab-meus-exercicios-link')
+        },
+        arquivos: {
+            containerExercicios: $('container-exercicios-disponiveis'),
+            contadorEl: $('contador-selecionados'),
+            containerListas: $('container-listas-salvas'),
+            btnVincularLista: $('btnVincularLista'),
+            btnSalvarNovaLista: $('btnSalvarNovaLista'),
+            nomeNovaLista: $('nome-nova-lista'),
+            inputBuscaLista: $('input-busca-lista'),
+            inputBuscaExercicio: $('input-busca-exercicio'),
+            inputBuscaBancoUniversal: $('input-busca-banco-universal'),
+            inputBuscaBancoEx: $('input-busca-banco-ex'),
+            containerBancoUniversal: $('container-banco-universal'),
+            containerBancoEx: $('container-banco-exercicios-comunidade'),
+            btnIrCriarLista: $('btnIrCriarLista'),
+            barraNavegacaoPasta: $('barra-navegacao-pasta'),
+            btnVoltarPastas: $('btnVoltarPastas'),
+            tituloPastaAtiva: $('titulo-pasta-ativa'),
+            contadorPastaAtiva: $('contador-pasta-ativa'),
+            btnToggleResumoSelecionados: $('btnToggleResumoSelecionados'),
+            painelSelecionadosExpandido: $('painel-selecionados-expandido'),
+            iconeExpandirSelecionados: $('icone-expandir-selecionados'),
+            btnCancelarEdicaoLista: $('btnCancelarEdicaoLista'),
+            badgeModoEdicaoLista: $('badge-modo-edicao-lista'),
+            btnAbrirModalNovoExercicio: $('btnAbrirModalNovoExercicio')
+        },
+        regrasAtividade: {
+            chkLimiteTentativas: $('chk-limite-tentativas'),
+            boxTentativas: $('box-tentativas'),
+            inputMaxTentativas: $('input-max-tentativas'),
+            chkTempoAtividade: $('chk-tempo-atividade'),
+            boxTempoAtividade: $('box-tempo-atividade'),
+            inputTempoAtividade: $('input-tempo-atividade'),
+            chkGuiaEstruturas: $('chk-guia-estruturas'),
+            chkSuporteIA: $('chk-suporte-ia'),
+            boxSuporteIA: $('box-suporte-ia'),
+            chkIaSyntax: $('chk-ia-syntax'),
+            chkIaLogic: $('chk-ia-logic'),
+            chkIaLimitHints: $('chk-ia-limit-hints'),
+            boxIaMaxHints: $('box-ia-max-hints'),
+            inputIaMaxHints: $('input-ia-max-hints'),
+            selectIaMaxWarmth: $('select-ia-max-warmth'),
+            badgeCotaIA: $('badge-cota-ia'),
+            modalAtivChkTentativas: $('modal-ativ-chk-tentativas'),
+            modalAtivBoxTentativas: $('modal-ativ-box-tentativas'),
+            modalAtivInputTentativas: $('modal-ativ-input-tentativas'),
+            modalAtivChkTempo: $('modal-ativ-chk-tempo'),
+            modalAtivBoxTempo: $('modal-ativ-box-tempo'),
+            modalAtivInputTempo: $('modal-ativ-input-tempo'),
+            modalAtivChkGuiaEstruturas: $('modal-ativ-chk-guia-estruturas'),
+            modalAtivChkSuporteIA: $('modal-ativ-chk-suporte-ia'),
+            modalAtivBoxSuporteIA: $('modal-ativ-box-suporte-ia'),
+            modalAtivChkIaSyntax: $('modal-ativ-chk-ia-syntax'),
+            modalAtivChkIaLogic: $('modal-ativ-chk-ia-logic'),
+            modalAtivChkIaLimitHints: $('modal-ativ-chk-ia-limit-hints'),
+            modalAtivBoxIaMaxHints: $('modal-ativ-box-ia-max-hints'),
+            modalAtivInputIaMaxHints: $('modal-ativ-input-ia-max-hints'),
+            modalAtivSelectIaMaxWarmth: $('modal-ativ-select-ia-max-warmth'),
+            btnSalvarConfigAtividadeModal: $('btnSalvarConfigAtividadeModal')
+        },
+        gerenciarTurma: {
+            btnAtualizarTurma: $('btnAtualizarTurma'),
+            tbodyAlunosProgresso: $('tbody-alunos-progresso'),
+            tbodyRanking: $('tbody-ranking-turma'),
+            nomeAtividadeGerenciar: $('nome-atividade-gerenciar'),
+            btnEditarAtividadeAtiva: $('btnEditarAtividadeAtiva'),
+            btnPreview: $('btnPreview'),
+            btnDesvincularAtividade: $('btnDesvincularAtividade'),
+            circleTaxaAcerto: $('circle-taxa-acerto'),
+            gaugeTaxaAcerto: $('gauge-taxa-acerto'),
+            circleTempoMedio: $('circle-tempo-medio'),
+            selectProfExRanking: $('select-prof-ex-ranking'),
+            tbodyProfRankingEx: $('tbody-prof-ranking-exercicio'),
+            cardProfLiderEx: $('card-prof-lider-ex'),
+            profLiderNome: $('prof-lider-nome'),
+            profLiderTempo: $('prof-lider-tempo')
+        },
+        modalExercicio: {
+            modalContainerTestes: $('modal-container-testes'),
+            modalBtnMaisTeste: $('modalBtnMaisTeste'),
+            btnLimparTodosTestes: $('btnLimparTodosTestes'),
+            modalBtnCancelarEx: $('modalBtnCancelarEx'),
+            modalBtnSalvarAoTerminar: $('modalBtnSalvarAoTerminar'),
+            modalBtnSalvarEx: $('modalBtnSalvarEx'),
+            bannerGeracaoBackground: $('banner-geracao-background'),
+            textoBannerGeracaoBackground: $('texto-banner-geracao-background'),
+            btnCancelarGeracaoBackground: $('btnCancelarGeracaoBackground'),
+            inputModalPasta: $('modal-pasta'),
+            indicadorPastaExistente: $('indicador-pasta-existente'),
+            menuDropdownPastas: $('menuDropdownPastas'),
+            chkDefinirTempo: $('chk-definir-tempo-limite'),
+            boxCampoTempo: $('box-campo-tempo-limite'),
+            labelMaxTempo: $('label-max-tempo-limite'),
+            textareaTemplateMain: $('modal-template-code'),
+            textareaTemplateFunc: $('modal-function-template'),
+            inputFunctionTemplateEl: $('modal-function-template'),
+            btnCopiarModeloTemplateEl: $('btnCopiarModeloTemplate'),
+            btnRestaurarModeloTemplateEl: $('btnRestaurarModeloTemplate'),
+            btnCopiarModeloFuncaoEl: $('btnCopiarModeloFuncao'),
+            btnRestaurarModeloFuncaoEl: $('btnRestaurarModeloFuncao')
+        },
+        iaGeracao: {
+            btnAbrirModalImportarListaIA: $('btnAbrirModalImportarListaIA'),
+            btnCopiarPromptListaIA: $('btnCopiarPromptListaIA'),
+            btnGerarListaDiretaIA: $('btnGerarListaDiretaIA'),
+            badgeListaGeradaIA: $('badgeListaGeradaIA'),
+            btnConfirmarImportarListaIA: $('btnConfirmarImportarListaIA'),
+            inputImportarListaIATitulo: $('inputImportarListaIATitulo'),
+            inputImportarListaIAQtd: $('inputImportarListaIAQtd'),
+            inputImportarListaIAAssunto: $('inputImportarListaIAAssunto'),
+            txtImportarListaJSON: $('txtImportarListaJSON'),
+            btnToggleImportarTestesIA: $('btnToggleImportarTestesIA'),
+            inputQtdTestesIA: $('input-qtd-testes-ia'),
+            btnGerarTestesIA: $('btnGerarTestesIA'),
+            btnCancelarGerarTestesIA: $('btnCancelarGerarTestesIA'),
+            boxImportarTestesIA: $('box-importar-testes-ia'),
+            btnCopiarPromptTestesIA: $('btnCopiarPromptTestesIA'),
+            btnAplicarImportacaoTestes: $('btnAplicarImportacaoTestes'),
+            btnFecharImportarTestesIA: $('btnFecharImportarTestesIA'),
+            txtImportarTestesJSON: $('txtImportarTestesJSON')
+        },
+        conflitosImportacao: {
+            modalConflitosImportacao: window.jQuery('#modalResolverConflitosImportacao'),
+            boxConflitoNomeLista: $('boxConflitoNomeLista'),
+            inputConflitoNomeLista: $('inputConflitoNomeLista'),
+            boxConflitoExercicios: $('boxConflitoExercicios'),
+            containerConflitosExercicios: $('containerConflitosExercicios'),
+            btnSalvarConflitosImportacao: $('btnSalvarConflitosImportacao'),
+            modalRenomearEx: window.jQuery('#modalRenomearExercicioImportado'),
+            inputNomeExConflito: $('inputNomeExercicioConflito'),
+            btnConfirmarNovoNomeEx: $('btnConfirmarNovoNomeExercicio'),
+            msgConflitoEx: $('msgConflitoExercicio')
+        },
+        inspecaoAluno: {
+            textareaInspecao: $('modalInspecionarEditor'),
+            selectTemaProf: $('select-tema-editor-prof'),
+            btnCopiarCodigoAluno: $('btnCopiarCodigoAluno')
+        }
+    };
 
-    const tabGerenciarLink = document.getElementById('tab-gerenciar-link');
-    const tabArquivosLink = document.getElementById('tab-arquivos-link');
-    const subtabMinhasListasLink = document.getElementById('subtab-minhas-listas-link');
-    const subtabMeusExerciciosLink = document.getElementById('subtab-meus-exercicios-link');
-    const btnIrCriarLista = document.getElementById('btnIrCriarLista');
-    const barraNavegacaoPasta = document.getElementById('barra-navegacao-pasta');
-    const btnVoltarPastas = document.getElementById('btnVoltarPastas');
-    const tituloPastaAtiva = document.getElementById('titulo-pasta-ativa');
-    const contadorPastaAtiva = document.getElementById('contador-pasta-ativa');
-    const btnToggleResumoSelecionados = document.getElementById('btnToggleResumoSelecionados');
-    const painelSelecionadosExpandido = document.getElementById('painel-selecionados-expandido');
-    const iconeExpandirSelecionados = document.getElementById('icone-expandir-selecionados');
-    const btnCancelarEdicaoLista = document.getElementById('btnCancelarEdicaoLista');
-    const badgeModoEdicaoLista = document.getElementById('badge-modo-edicao-lista');
-    const inputModalPasta = document.getElementById('modal-pasta');
-    const indicadorPastaExistente = document.getElementById('indicador-pasta-existente');
-    const menuDropdownPastas = document.getElementById('menuDropdownPastas');
-    const nomeAtividadeGerenciar = document.getElementById('nome-atividade-gerenciar');
-    const btnEditarAtividadeAtiva = document.getElementById('btnEditarAtividadeAtiva');
-    const btnPreview = document.getElementById('btnPreview');
-    const btnDesvincularAtividade = document.getElementById('btnDesvincularAtividade');
-    const circleTaxaAcerto = document.getElementById('circle-taxa-acerto');
-    const gaugeTaxaAcerto = document.getElementById('gauge-taxa-acerto');
-    const circleTempoMedio = document.getElementById('circle-tempo-medio');
+    const {
+        setupProfessor, areaPreview, iframeAluno, btnVoltarConfig,
+        tabGerenciarLink, tabArquivosLink, subtabMinhasListasLink, subtabMeusExerciciosLink
+    } = dom.layout;
+    const {
+        containerExercicios, contadorEl, containerListas, btnVincularLista,
+        btnSalvarNovaLista, nomeNovaLista, inputBuscaLista, inputBuscaExercicio,
+        inputBuscaBancoUniversal, inputBuscaBancoEx, containerBancoUniversal,
+        containerBancoEx, btnIrCriarLista, barraNavegacaoPasta, btnVoltarPastas,
+        tituloPastaAtiva, contadorPastaAtiva, btnToggleResumoSelecionados,
+        painelSelecionadosExpandido, iconeExpandirSelecionados,
+        btnCancelarEdicaoLista, badgeModoEdicaoLista, btnAbrirModalNovoExercicio
+    } = dom.arquivos;
+    const {
+        chkLimiteTentativas, boxTentativas, inputMaxTentativas, chkTempoAtividade,
+        boxTempoAtividade, inputTempoAtividade, chkGuiaEstruturas, chkSuporteIA,
+        boxSuporteIA, chkIaSyntax, chkIaLogic, chkIaLimitHints, boxIaMaxHints,
+        inputIaMaxHints, selectIaMaxWarmth, badgeCotaIA, modalAtivChkTentativas,
+        modalAtivBoxTentativas, modalAtivInputTentativas, modalAtivChkTempo,
+        modalAtivBoxTempo, modalAtivInputTempo, modalAtivChkGuiaEstruturas,
+        modalAtivChkSuporteIA, modalAtivBoxSuporteIA, modalAtivChkIaSyntax,
+        modalAtivChkIaLogic, modalAtivChkIaLimitHints, modalAtivBoxIaMaxHints,
+        modalAtivInputIaMaxHints, modalAtivSelectIaMaxWarmth, btnSalvarConfigAtividadeModal
+    } = dom.regrasAtividade;
+    const {
+        btnAtualizarTurma, tbodyAlunosProgresso, tbodyRanking, nomeAtividadeGerenciar,
+        btnEditarAtividadeAtiva, btnPreview, btnDesvincularAtividade, circleTaxaAcerto,
+        gaugeTaxaAcerto, circleTempoMedio, selectProfExRanking, tbodyProfRankingEx,
+        cardProfLiderEx, profLiderNome, profLiderTempo
+    } = dom.gerenciarTurma;
+    const {
+        modalContainerTestes, modalBtnMaisTeste, btnLimparTodosTestes,
+        modalBtnCancelarEx, modalBtnSalvarAoTerminar, modalBtnSalvarEx,
+        bannerGeracaoBackground, textoBannerGeracaoBackground,
+        btnCancelarGeracaoBackground, inputModalPasta, indicadorPastaExistente,
+        menuDropdownPastas, chkDefinirTempo, boxCampoTempo, labelMaxTempo,
+        textareaTemplateMain, textareaTemplateFunc, inputFunctionTemplateEl,
+        btnCopiarModeloTemplateEl, btnRestaurarModeloTemplateEl,
+        btnCopiarModeloFuncaoEl, btnRestaurarModeloFuncaoEl
+    } = dom.modalExercicio;
+    const {
+        btnAbrirModalImportarListaIA, btnCopiarPromptListaIA, btnGerarListaDiretaIA,
+        badgeListaGeradaIA, btnConfirmarImportarListaIA, inputImportarListaIATitulo,
+        inputImportarListaIAQtd, inputImportarListaIAAssunto, txtImportarListaJSON,
+        btnToggleImportarTestesIA, inputQtdTestesIA, btnGerarTestesIA,
+        btnCancelarGerarTestesIA, boxImportarTestesIA, btnCopiarPromptTestesIA,
+        btnAplicarImportacaoTestes, btnFecharImportarTestesIA, txtImportarTestesJSON
+    } = dom.iaGeracao;
+    const {
+        modalConflitosImportacao, boxConflitoNomeLista, inputConflitoNomeLista,
+        boxConflitoExercicios, containerConflitosExercicios,
+        btnSalvarConflitosImportacao, modalRenomearEx, inputNomeExConflito,
+        btnConfirmarNovoNomeEx, msgConflitoEx
+    } = dom.conflitosImportacao;
+    const { textareaInspecao, selectTemaProf, btnCopiarCodigoAluno } = dom.inspecaoAluno;
 
-    const selectProfExRanking = document.getElementById('select-prof-ex-ranking');
-    const tbodyProfRankingEx = document.getElementById('tbody-prof-ranking-exercicio');
-    const cardProfLiderEx = document.getElementById('card-prof-lider-ex');
-    const profLiderNome = document.getElementById('prof-lider-nome');
-    const profLiderTempo = document.getElementById('prof-lider-tempo');
-
-    const btnAbrirModalNovoExercicio = document.getElementById('btnAbrirModalNovoExercicio');
-    const chkDefinirTempo = document.getElementById('chk-definir-tempo-limite');
-    const boxCampoTempo = document.getElementById('box-campo-tempo-limite');
-    const labelMaxTempo = document.getElementById('label-max-tempo-limite');
-
-    const btnAbrirModalImportarListaIA = document.getElementById('btnAbrirModalImportarListaIA');
-    const btnCopiarPromptListaIA = document.getElementById('btnCopiarPromptListaIA');
-    const btnGerarListaDiretaIA = document.getElementById('btnGerarListaDiretaIA');
-    const badgeListaGeradaIA = document.getElementById('badgeListaGeradaIA');
-    const btnConfirmarImportarListaIA = document.getElementById('btnConfirmarImportarListaIA');
-    const inputImportarListaIATitulo = document.getElementById('inputImportarListaIATitulo');
-    const inputImportarListaIAQtd = document.getElementById('inputImportarListaIAQtd');
-    const inputImportarListaIAAssunto = document.getElementById('inputImportarListaIAAssunto');
-    const txtImportarListaJSON = document.getElementById('txtImportarListaJSON');
-
-    const btnToggleImportarTestesIA = document.getElementById('btnToggleImportarTestesIA');
-    const inputQtdTestesIA = document.getElementById('input-qtd-testes-ia');
-    const btnGerarTestesIA = document.getElementById('btnGerarTestesIA');
-    const btnCancelarGerarTestesIA = document.getElementById('btnCancelarGerarTestesIA');
-    const boxImportarTestesIA = document.getElementById('box-importar-testes-ia');
-    const btnCopiarPromptTestesIA = document.getElementById('btnCopiarPromptTestesIA');
-    const btnAplicarImportacaoTestes = document.getElementById('btnAplicarImportacaoTestes');
-    const btnFecharImportarTestesIA = document.getElementById('btnFecharImportarTestesIA');
-    const txtImportarTestesJSON = document.getElementById('txtImportarTestesJSON');
-
-    const modalBtnSalvarEdicaoLista = document.getElementById('modalBtnSalvarEdicaoLista');
-
-    const modalAtivChkTentativas = document.getElementById('modal-ativ-chk-tentativas');
-    const modalAtivBoxTentativas = document.getElementById('modal-ativ-box-tentativas');
-    const modalAtivDescTentativas = document.getElementById('modal-ativ-desc-tentativas');
-    const modalAtivInputTentativas = document.getElementById('modal-ativ-input-tentativas');
-    const modalAtivChkTempo = document.getElementById('modal-ativ-chk-tempo');
-    const modalAtivBoxTempo = document.getElementById('modal-ativ-box-tempo');
-    const modalAtivDescTempo = document.getElementById('modal-ativ-desc-tempo');
-    const modalAtivInputTempo = document.getElementById('modal-ativ-input-tempo');
-    const modalAtivChkGuiaEstruturas = document.getElementById('modal-ativ-chk-guia-estruturas');
-    const modalAtivDescGuiaEstruturas = document.getElementById('modal-ativ-desc-guia-estruturas');
-    const modalAtivChkSuporteIA = document.getElementById('modal-ativ-chk-suporte-ia');
-    const modalAtivBoxSuporteIA = document.getElementById('modal-ativ-box-suporte-ia');
-    const modalAtivChkIaSyntax = document.getElementById('modal-ativ-chk-ia-syntax');
-    const modalAtivChkIaLogic = document.getElementById('modal-ativ-chk-ia-logic');
-    const modalAtivChkIaLimitHints = document.getElementById('modal-ativ-chk-ia-limit-hints');
-    const modalAtivBoxIaMaxHints = document.getElementById('modal-ativ-box-ia-max-hints');
-    const modalAtivInputIaMaxHints = document.getElementById('modal-ativ-input-ia-max-hints');
-    const modalAtivSelectIaMaxWarmth = document.getElementById('modal-ativ-select-ia-max-warmth');
-    const btnSalvarConfigAtividadeModal = document.getElementById('btnSalvarConfigAtividadeModal');
-
-    const modalConflitosImportacao = $('#modalResolverConflitosImportacao');
-    const boxConflitoNomeLista = document.getElementById('boxConflitoNomeLista');
-    const inputConflitoNomeLista = document.getElementById('inputConflitoNomeLista');
-    const boxConflitoExercicios = document.getElementById('boxConflitoExercicios');
-    const containerConflitosExercicios = document.getElementById('containerConflitosExercicios');
-    const btnSalvarConflitosImportacao = document.getElementById('btnSalvarConflitosImportacao');
     let listaIdConflitoAtual = null;
-
-    const modalRenomearEx = $('#modalRenomearExercicioImportado');
-    const inputNomeExConflito = document.getElementById('inputNomeExercicioConflito');
-    const btnConfirmarNovoNomeEx = document.getElementById('btnConfirmarNovoNomeExercicio');
-    const msgConflitoEx = document.getElementById('msgConflitoExercicio');
     let exIdPendenteRenomear = null;
-
     window.todosMeusExerciciosCache = window.todosMeusExerciciosCache || [];
     window.exerciciosComunidadeCache = window.exerciciosComunidadeCache || [];
     window.listasComunidadeCache = window.listasComunidadeCache || [];
@@ -176,15 +249,258 @@ document.addEventListener('DOMContentLoaded', () => {
     let geradosExecucaoAtual = 0;
 
     let exerciciosSelecionadosNovaLista = [];
-    let exerciciosEdicaoOrdem = [];
     let pastaAtivaExercicios = null;
     let resumoSelecionadosExpandido = false;
     let listaEmEdicaoId = null;
+    let idListaAtivaVinculada = null;
+    let listaAtivaObjeto = null;
+    let dadosTurmaCarregados = [];
+    let rankingPorExercicioCarregado = {};
+    let submissaoAtivaParaCompilar = null;
+    let alunoSelecionado = null;
+    let listaExerciciosModal = [];
+    let indiceExercicioModal = 0;
+    let metricasGlobaisExercicios = [];
+    let totalExerciciosAtividade = 0;
+    let maxExecutionTimeLimitMs = 120000;
+    let maxSubmissionHistory = 100;
+    let modalOrigemRetorno = null;
+    const AI_FETCH_TIMEOUT_MS = 185000;
+    let sincronizandoStatusIA = false;
+    let loteTestesIaAtual = 0;
+    let gerandoTestesIaEmAndamento = false;
+    let controllerGeracaoTestesIA = null;
+    let jobGerarTestesIaAtivo = null;
+    let avisoCancelamentoTestesExibido = false;
+    let animTaxaAcertoFrame = null;
 
-    const textareaInspecao = document.getElementById('modalInspecionarEditor');
-    const selectTemaProf = document.getElementById('select-tema-editor-prof');
-    const btnCopiarCodigoAluno = document.getElementById('btnCopiarCodigoAluno');
+    const TEMPLATE_PADRAO_MAIN_CUSTOM = `#include <stdio.h>
 
+int main() {
+    int resultado = 0;
+    // Espaco livre para o aluno programar
+    
+###    printf("%d\\n", resultado);
+***    return 0;
+}`;
+
+    const TEMPLATE_PADRAO_MODO_FUNCAO = `***int somar(int a, int b) {
+    int resultado = 0;
+    // Espaco livre para o aluno programar
+    
+***    return resultado;
+***}`;
+
+    function formatarTextoTempoMaximo(ms) {
+        if (!ms) return '';
+        if (ms >= 3600000) {
+            const h = (ms / 3600000).toFixed(1).replace('.0', '');
+            return `Máximo permitido: ${ms.toLocaleString()} ms - equivalente a ${h} ${h === '1' ? 'hora' : 'horas'}`;
+        } else if (ms >= 60000) {
+            const m = (ms / 60000).toFixed(1).replace('.0', '');
+            return `Máximo permitido: ${ms.toLocaleString()} ms - equivalente a ${m} ${m === '1' ? 'minuto' : 'minutos'}`;
+        } else {
+            const s = (ms / 1000).toFixed(1).replace('.0', '');
+            return `Máximo permitido: ${ms.toLocaleString()} ms - equivalente a ${s} segundos`;
+        }
+    }
+
+    function formatarTempo(ms) {
+        if (ms === null || ms === undefined || ms === '') return '-';
+        const num = Number(ms);
+        if (isNaN(num) || num < 0) return '-';
+        if (num >= 1000) {
+            const seg = num / 1000;
+            return (seg < 10 ? seg.toFixed(2) : seg.toFixed(1)) + ' s';
+        }
+        if (num >= 100) {
+            return Math.round(num) + ' ms';
+        }
+        if (num >= 10) {
+            return num.toFixed(1) + ' ms';
+        }
+        return num.toFixed(2) + ' ms';
+    }
+
+    document.addEventListener('wheel', (e) => {
+        if (document.activeElement.type === 'number') {
+            document.activeElement.blur();
+        }
+    });
+
+    function mostrarToast(mensagem, tipo = 'success', duracao = 3500) {
+        const container = $('toast-container');
+        if (!container) return;
+
+        const icones = {
+            success: 'fa-check-circle',
+            danger: 'fa-times-circle',
+            warning: 'fa-exclamation-triangle',
+            info: 'fa-info-circle'
+        };
+
+        const toast = document.createElement('div');
+        toast.className = `toast-custom toast-${tipo}`;
+        toast.innerHTML = `
+            <div class="d-flex align-items-center">
+                <i class="fas ${icones[tipo] || 'fa-info-circle'} mr-2" style="font-size: 1.15rem;"></i>
+                <span>${escapeHtml(mensagem)}</span>
+            </div>
+            <button type="button" style="background: none; border: none; color: inherit; opacity: 0.65; font-size: 1.3rem; cursor: pointer; line-height: 1; padding-left: 14px;">&times;</button>
+        `;
+
+        const fechar = () => {
+            toast.style.animation = 'fadeOutToast 0.25s ease forwards';
+            setTimeout(() => toast.remove(), 250);
+        };
+
+        toast.querySelector('button').onclick = fechar;
+        container.appendChild(toast);
+        setTimeout(fechar, duracao);
+    }
+
+    function confirmarAcao({
+        titulo = 'Você tem certeza?',
+        mensagem = 'Esta ação não poderá ser desfeita.',
+        textoConfirmar = 'Confirmar',
+        corConfirmar = 'btn-danger',
+        icone = 'fa-exclamation-triangle text-danger'
+    } = {}) {
+        return new Promise((resolve) => {
+            const modalEl = window.jQuery('#modalConfirmacaoGenerica');
+            $('modalConfirmTitulo').innerText = titulo;
+            $('modalConfirmMensagem').innerText = mensagem;
+            $('modalConfirmIcone').innerHTML = `<i class="fas ${icone}"></i>`;
+
+            const btnAcao = $('btnModalConfirmAcao');
+            btnAcao.className = `btn ${corConfirmar} px-4 font-weight-bold shadow-sm`;
+            btnAcao.innerText = textoConfirmar;
+
+            let confirmou = false;
+
+            btnAcao.onclick = () => {
+                confirmou = true;
+                modalEl.modal('hide');
+            };
+
+            modalEl.off('hidden.bs.modal').on('hidden.bs.modal', () => {
+                if (window.jQuery('.modal.show').length > 0) {
+                    window.jQuery('body').addClass('modal-open');
+                }
+                resolve(confirmou);
+            });
+
+            modalEl.modal('show');
+        });
+    }
+
+    function escapeHtml(str) {
+        if (!str && str !== 0) return '';
+        return String(str)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#039;");
+    }
+
+    function normalizarTextoBusca(str) {
+        return String(str || '')
+            .trim()
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '');
+    }
+
+    function normalizarNomePastaCliente(raw) {
+        if (typeof raw !== 'string') return 'Outros';
+        const limpo = raw.trim().slice(0, 80);
+        return limpo || 'Outros';
+    }
+
+    function extrairJSONLeniente(texto) {
+        if (!texto || typeof texto !== 'string') return null;
+        let limpo = texto.trim();
+        const matchBloco = limpo.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+        if (matchBloco && matchBloco[1]) {
+            limpo = matchBloco[1].trim();
+        }
+        const primeiroColchete = limpo.indexOf('[');
+        const primeiraChave = limpo.indexOf('{');
+        let inicio = -1;
+        let fim = -1;
+        if (primeiroColchete !== -1 && (primeiraChave === -1 || primeiroColchete < primeiraChave)) {
+            inicio = primeiroColchete;
+            fim = limpo.lastIndexOf(']');
+        } else if (primeiraChave !== -1) {
+            inicio = primeiraChave;
+            fim = limpo.lastIndexOf('}');
+        }
+        if (inicio !== -1 && fim !== -1 && fim >= inicio) {
+            limpo = limpo.substring(inicio, fim + 1);
+        }
+        return JSON.parse(limpo);
+    }
+
+    async function copiarParaAreaTransferencia(texto, mensagemSucesso = "Copiado para a área de transferência!") {
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(texto);
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = texto;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.focus();
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+            }
+            mostrarToast(mensagemSucesso, 'success');
+        } catch (e) {
+            console.error("Erro ao copiar para clipboard:", e);
+            mostrarToast("Não foi possível copiar automaticamente. Selecione e copie manualmente.", "warning");
+        }
+    }
+
+    function aguardarComAbort(ms, signal) {
+        return new Promise((resolve, reject) => {
+            if (signal && signal.aborted) {
+                const err = new Error('Operação cancelada.');
+                err.cancelled = true;
+                reject(err);
+                return;
+            }
+            const timer = setTimeout(() => {
+                if (signal) signal.removeEventListener('abort', onAbort);
+                resolve();
+            }, ms);
+            const onAbort = () => {
+                clearTimeout(timer);
+                const err = new Error('Operação cancelada.');
+                err.cancelled = true;
+                reject(err);
+            };
+            if (signal) {
+                signal.addEventListener('abort', onAbort, { once: true });
+            }
+        });
+    }
+
+    async function fetchComTimeout(url, options = {}, timeoutMs = AI_FETCH_TIMEOUT_MS) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+            return await fetch(url, { ...options, signal: controller.signal });
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    // =========================================================================
+    // 2. Editores CodeMirror (Inspeção e Templates) e Visualização de Exercícios
+    // =========================================================================
     const temaProfSalvo = localStorage.getItem('codecheck_prof_editor_theme') || 'dracula';
     if (selectTemaProf) selectTemaProf.value = temaProfSalvo;
     document.querySelectorAll('.select-tema-template-cm').forEach(sel => {
@@ -227,8 +543,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    const textareaTemplateMain = document.getElementById('modal-template-code');
-    const textareaTemplateFunc = document.getElementById('modal-function-template');
     let editorTemplateMainCM = null;
     let editorTemplateFuncCM = null;
 
@@ -351,139 +665,20 @@ document.addEventListener('DOMContentLoaded', () => {
         };
     }
 
-    $('#modalHistoricoAluno').on('shown.bs.modal', () => {
+    window.jQuery('#modalHistoricoAluno').on('shown.bs.modal', () => {
         if (editorInspecaoCM) {
             editorInspecaoCM.refresh();
         }
     });
 
-    let idListaAtivaVinculada = null;
-    let listaAtivaObjeto = null;
-    let dadosTurmaCarregados = [];
-    let rankingPorExercicioCarregado = {};
-    let submissaoAtivaParaCompilar = null;
-    let alunoSelecionado = null;
-    let listaExerciciosModal = [];
-    let indiceExercicioModal = 0;
-    let metricasGlobaisExercicios = [];
-    let totalExerciciosAtividade = 0;
-    let idExercicioParaExcluir = null;
-    let maxExecutionTimeLimitMs = 120000;
-    let maxSubmissionHistory = 100;
-
-    function formatarTextoTempoMaximo(ms) {
-        if (!ms) return '';
-        if (ms >= 3600000) {
-            const h = (ms / 3600000).toFixed(1).replace('.0', '');
-            return `Máximo permitido: ${ms.toLocaleString()} ms - equivalente a ${h} ${h === '1' ? 'hora' : 'horas'}`;
-        } else if (ms >= 60000) {
-            const m = (ms / 60000).toFixed(1).replace('.0', '');
-            return `Máximo permitido: ${ms.toLocaleString()} ms - equivalente a ${m} ${m === '1' ? 'minuto' : 'minutos'}`;
-        } else {
-            const s = (ms / 1000).toFixed(1).replace('.0', '');
-            return `Máximo permitido: ${ms.toLocaleString()} ms - equivalente a ${s} segundos`;
-        }
-    }
-
-    function formatarTempo(ms) {
-        if (ms === null || ms === undefined || ms === '') return '-';
-        const num = Number(ms);
-        if (isNaN(num) || num < 0) return '-';
-        if (num >= 1000) {
-            const seg = num / 1000;
-            return (seg < 10 ? seg.toFixed(2) : seg.toFixed(1)) + ' s';
-        }
-        if (num >= 100) {
-            return Math.round(num) + ' ms';
-        }
-        if (num >= 10) {
-            return num.toFixed(1) + ' ms';
-        }
-        return num.toFixed(2) + ' ms';
-    }
-
-    document.addEventListener('wheel', (e) => {
-        if (document.activeElement.type === 'number') {
-            document.activeElement.blur();
-        }
-    });
-
-    function mostrarToast(mensagem, tipo = 'success', duracao = 3500) {
-        const container = document.getElementById('toast-container');
-        if (!container) return;
-
-        const icones = {
-            success: 'fa-check-circle',
-            danger: 'fa-times-circle',
-            warning: 'fa-exclamation-triangle',
-            info: 'fa-info-circle'
-        };
-
-        const toast = document.createElement('div');
-        toast.className = `toast-custom toast-${tipo}`;
-        toast.innerHTML = `
-            <div class="d-flex align-items-center">
-                <i class="fas ${icones[tipo] || 'fa-info-circle'} mr-2" style="font-size: 1.15rem;"></i>
-                <span>${escapeHtml(mensagem)}</span>
-            </div>
-            <button type="button" style="background: none; border: none; color: inherit; opacity: 0.65; font-size: 1.3rem; cursor: pointer; line-height: 1; padding-left: 14px;">&times;</button>
-        `;
-
-        const fechar = () => {
-            toast.style.animation = 'fadeOutToast 0.25s ease forwards';
-            setTimeout(() => toast.remove(), 250);
-        };
-
-        toast.querySelector('button').onclick = fechar;
-        container.appendChild(toast);
-        setTimeout(fechar, duracao);
-    }
-
-    function confirmarAcao({
-        titulo = 'Você tem certeza?',
-        mensagem = 'Esta ação não poderá ser desfeita.',
-        textoConfirmar = 'Confirmar',
-        corConfirmar = 'btn-danger',
-        icone = 'fa-exclamation-triangle text-danger'
-    } = {}) {
-        return new Promise((resolve) => {
-            const modalEl = $('#modalConfirmacaoGenerica');
-            document.getElementById('modalConfirmTitulo').innerText = titulo;
-            document.getElementById('modalConfirmMensagem').innerText = mensagem;
-            document.getElementById('modalConfirmIcone').innerHTML = `<i class="fas ${icone}"></i>`;
-
-            const btnAcao = document.getElementById('btnModalConfirmAcao');
-            btnAcao.className = `btn ${corConfirmar} px-4 font-weight-bold shadow-sm`;
-            btnAcao.innerText = textoConfirmar;
-
-            let confirmou = false;
-
-            btnAcao.onclick = () => {
-                confirmou = true;
-                modalEl.modal('hide');
-            };
-
-            modalEl.off('hidden.bs.modal').on('hidden.bs.modal', () => {
-                if ($('.modal.show').length > 0) {
-                    $('body').addClass('modal-open');
-                }
-                resolve(confirmou);
-            });
-
-            modalEl.modal('show');
-        });
-    }
-
-    let modalOrigemRetorno = null;
-
     function prepararModalVerExercicioCarregando(showImportButton, isRetornoParaLista) {
-        const tituloEl = document.getElementById('modalVerExTitulo');
-        const descEl = document.getElementById('modalVerExDescricao');
-        const tempoEl = document.getElementById('modalVerExTempoLimite');
-        const testeEl = document.getElementById('modalVerExTeste');
-        const btnFechar = document.getElementById('btnFecharModalVerEx');
-        const btnTestar = document.getElementById('modalBtnTestarExAberto');
-        const btnImportar = document.getElementById('modalBtnCopiarExAberto');
+        const tituloEl = $('modalVerExTitulo');
+        const descEl = $('modalVerExDescricao');
+        const tempoEl = $('modalVerExTempoLimite');
+        const testeEl = $('modalVerExTeste');
+        const btnFechar = $('btnFecharModalVerEx');
+        const btnTestar = $('modalBtnTestarExAberto');
+        const btnImportar = $('modalBtnCopiarExAberto');
 
         if (tituloEl) {
             tituloEl.innerHTML = '<i class="fas fa-file-code text-primary mr-2"></i> Carregando...';
@@ -516,10 +711,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function mostrarErroModalVerExercicio(mensagem) {
-        const tituloEl = document.getElementById('modalVerExTitulo');
-        const descEl = document.getElementById('modalVerExDescricao');
-        const tempoEl = document.getElementById('modalVerExTempoLimite');
-        const testeEl = document.getElementById('modalVerExTeste');
+        const tituloEl = $('modalVerExTitulo');
+        const descEl = $('modalVerExDescricao');
+        const tempoEl = $('modalVerExTempoLimite');
+        const testeEl = $('modalVerExTeste');
 
         if (tituloEl) {
             tituloEl.innerHTML = '<i class="fas fa-file-code text-primary mr-2"></i> Erro ao carregar exercício';
@@ -539,12 +734,12 @@ document.addEventListener('DOMContentLoaded', () => {
     async function exibirDetalhesExercicioModal(exerciseId, showImportButton = false, modalOrigem = null) {
         if (!exerciseId) return;
         const seq = ++reqInspecaoExercicioSeq;
-        const isRetornoParaLista = !!(modalOrigem && $(modalOrigem).hasClass('show'));
+        const isRetornoParaLista = !!(modalOrigem && window.jQuery(modalOrigem).hasClass('show'));
 
         if (isRetornoParaLista) {
             modalOrigemRetorno = modalOrigem;
             await new Promise(resolve => {
-                $(modalOrigem).one('hidden.bs.modal', resolve).modal('hide');
+                window.jQuery(modalOrigem).one('hidden.bs.modal', resolve).modal('hide');
             });
         } else {
             modalOrigemRetorno = null;
@@ -553,7 +748,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (seq !== reqInspecaoExercicioSeq) return;
 
         prepararModalVerExercicioCarregando(showImportButton, isRetornoParaLista);
-        $('#modalVerExercicioIndividual').modal('show');
+        window.jQuery('#modalVerExercicioIndividual').modal('show');
 
         try {
             const res = await fetch(comLtik(`/judge/professor/exercicios/${encodeURIComponent(exerciseId)}?mode=inspect`));
@@ -576,23 +771,6 @@ document.addEventListener('DOMContentLoaded', () => {
             mostrarErroModalVerExercicio('Erro de conexão ao buscar exercício no banco de dados.');
         }
     }
-
-    const TEMPLATE_PADRAO_MAIN_CUSTOM = `#include <stdio.h>
-
-int main() {
-    int resultado = 0;
-    // Espaco livre para o aluno programar
-    
-###    printf("%d\\n", resultado);
-***    return 0;
-}`;
-
-    const TEMPLATE_PADRAO_MODO_FUNCAO = `***int somar(int a, int b) {
-    int resultado = 0;
-    // Espaco livre para o aluno programar
-    
-***    return resultado;
-***}`;
 
     function normalizarModoExercicio(modo) {
         if (modo === 'main_custom' || modo === 'function') return modo;
@@ -625,16 +803,16 @@ int main() {
         });
     }
 
-    habilitarTabEmTextarea(document.getElementById('modal-template-code'));
-    habilitarTabEmTextarea(document.getElementById('modal-function-template'));
-    habilitarTabEmTextarea(document.getElementById('modal-desc'));
+    habilitarTabEmTextarea($('modal-template-code'));
+    habilitarTabEmTextarea($('modal-function-template'));
+    habilitarTabEmTextarea($('modal-desc'));
 
     function abrirModalUnificado(ex, showImportButton, isRetornoParaLista) {
-        document.getElementById('modalVerExTitulo').innerHTML = `<i class="fas fa-file-code text-primary mr-2"></i> ${escapeHtml(ex.title)} ${obterBadgeModoExercicio(ex)}`;
-        document.getElementById('modalVerExDescricao').innerText = ex.description || 'Sem descrição cadastrada.';
-        document.getElementById('modalVerExTempoLimite').innerText = `${ex.timeLimit || 5000} ms`;
+        $('modalVerExTitulo').innerHTML = `<i class="fas fa-file-code text-primary mr-2"></i> ${escapeHtml(ex.title)} ${obterBadgeModoExercicio(ex)}`;
+        $('modalVerExDescricao').innerText = ex.description || 'Sem descrição cadastrada.';
+        $('modalVerExTempoLimite').innerText = `${ex.timeLimit || 5000} ms`;
 
-        const containerTeste = document.getElementById('modalVerExTeste');
+        const containerTeste = $('modalVerExTeste');
         if (ex.tests && ex.tests.length > 0) {
             const t = ex.tests[0];
             const modoEx = normalizarModoExercicio(ex.exerciseMode);
@@ -674,7 +852,7 @@ int main() {
             containerTeste.innerHTML = '<span class="text-muted">Nenhum caso de teste disponível para exibição.</span>';
         }
 
-        const btnFechar = document.getElementById('btnFecharModalVerEx');
+        const btnFechar = $('btnFecharModalVerEx');
         if (btnFechar) {
             if (isRetornoParaLista) {
                 btnFechar.innerHTML = '<i class="fas fa-arrow-left mr-1"></i> Voltar';
@@ -683,44 +861,47 @@ int main() {
             }
         }
 
-        const btnTestar = document.getElementById('modalBtnTestarExAberto');
+        const btnTestar = $('modalBtnTestarExAberto');
         if (btnTestar) {
             btnTestar.disabled = false;
             btnTestar.onclick = () => {
                 modalOrigemRetorno = null;
-                $('#modalVerExercicioIndividual').modal('hide');
+                window.jQuery('#modalVerExercicioIndividual').modal('hide');
                 abrirVisualizadorAluno(`exerciseId=${ex._id}`);
             };
         }
 
-        const btnImportar = document.getElementById('modalBtnCopiarExAberto');
+        const btnImportar = $('modalBtnCopiarExAberto');
         if (btnImportar) {
             btnImportar.style.display = showImportButton ? 'inline-block' : 'none';
             btnImportar.disabled = !showImportButton;
             if (showImportButton) {
                 btnImportar.onclick = () => {
                     modalOrigemRetorno = null;
-                    $('#modalVerExercicioIndividual').modal('hide');
+                    window.jQuery('#modalVerExercicioIndividual').modal('hide');
                     executarImportacaoExercicio(ex._id);
                 };
             }
         }
 
-        if (!$('#modalVerExercicioIndividual').hasClass('show')) {
-            $('#modalVerExercicioIndividual').modal('show');
+        if (!window.jQuery('#modalVerExercicioIndividual').hasClass('show')) {
+            window.jQuery('#modalVerExercicioIndividual').modal('show');
         }
     }
 
-    $('#modalVerExercicioIndividual').on('hidden.bs.modal', function () {
+    window.jQuery('#modalVerExercicioIndividual').on('hidden.bs.modal', function () {
         if (modalOrigemRetorno) {
             const destino = modalOrigemRetorno;
             modalOrigemRetorno = null;
             setTimeout(() => {
-                $(destino).modal('show');
+                window.jQuery(destino).modal('show');
             }, 50);
         }
     });
 
+    // =========================================================================
+    // 3. Configuração de Regras da Atividade e Status da IA Local
+    // =========================================================================
     function atualizarEstadoBotaoExplicacao(btn, aberto) {
         if (!btn) return;
         btn.setAttribute('aria-expanded', aberto ? 'true' : 'false');
@@ -823,20 +1004,6 @@ int main() {
     configurarToggleSuporteIA(chkSuporteIA, boxSuporteIA, chkIaSyntax, chkIaLogic, chkIaLimitHints, boxIaMaxHints, inputIaMaxHints, selectIaMaxWarmth);
     configurarToggleSuporteIA(modalAtivChkSuporteIA, modalAtivBoxSuporteIA, modalAtivChkIaSyntax, modalAtivChkIaLogic, modalAtivChkIaLimitHints, modalAtivBoxIaMaxHints, modalAtivInputIaMaxHints, modalAtivSelectIaMaxWarmth);
 
-    const AI_FETCH_TIMEOUT_MS = 185000;
-    let sincronizandoStatusIA = false;
-    let loteTestesIaAtual = 0;
-
-    async function fetchComTimeout(url, options = {}, timeoutMs = AI_FETCH_TIMEOUT_MS) {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), timeoutMs);
-        try {
-            return await fetch(url, { ...options, signal: controller.signal });
-        } finally {
-            clearTimeout(timer);
-        }
-    }
-
     function aplicarBadgeStatusIA(data) {
         if (!badgeCotaIA) return;
         const disponivel = !!(data && data.available);
@@ -847,7 +1014,6 @@ int main() {
         const aguardando = typeof data?.queued === 'number'
             ? data.queued
             : (typeof data?.queue?.queued === 'number' ? data.queue.queued : 0);
-        const emUso = !!(data?.busy || totalFila > 0);
 
         let textoBadge;
         let badgeClasses;
@@ -870,8 +1036,8 @@ int main() {
         badgeCotaIA.className = badgeClasses;
         badgeCotaIA.setAttribute('data-content', textoPopover);
 
-        if (window.$ && typeof $(badgeCotaIA).popover === 'function') {
-            const popoverInst = $(badgeCotaIA).data('bs.popover');
+        if (window.jQuery && typeof window.jQuery(badgeCotaIA).popover === 'function') {
+            const popoverInst = window.jQuery(badgeCotaIA).data('bs.popover');
             if (popoverInst) {
                 popoverInst.config.title = 'IA Local (Ollama)';
                 popoverInst.config.content = textoPopover;
@@ -880,7 +1046,7 @@ int main() {
                     if (bodyEl) bodyEl.textContent = textoPopover;
                 }
             } else {
-                $(badgeCotaIA).popover({
+                window.jQuery(badgeCotaIA).popover({
                     trigger: 'hover focus click',
                     placement: 'left',
                     title: 'IA Local (Ollama)',
@@ -912,26 +1078,210 @@ int main() {
         chkDefinirTempo.addEventListener('change', () => {
             boxCampoTempo.style.display = chkDefinirTempo.checked ? 'block' : 'none';
             if (chkDefinirTempo.checked) {
-                const inputTempo = document.getElementById('modal-tempo-limite');
+                const inputTempo = $('modal-tempo-limite');
                 if (inputTempo && !inputTempo.value) inputTempo.value = '5000';
             }
         });
     }
 
-    function normalizarTextoBusca(str) {
-        return String(str || '')
-            .trim()
-            .toLowerCase()
-            .normalize('NFD')
-            .replace(/[\u0300-\u036f]/g, '');
+    if (btnEditarAtividadeAtiva) {
+        btnEditarAtividadeAtiva.onclick = () => {
+            if (!idListaAtivaVinculada) {
+                mostrarToast("Nenhuma atividade vinculada no momento.", "warning");
+                return;
+            }
+
+            const cfg = window.atividadeAtivaConfig || {};
+            if (modalAtivChkTentativas) {
+                modalAtivChkTentativas.checked = !!cfg.isEvaluative;
+                modalAtivBoxTentativas.style.display = cfg.isEvaluative ? 'flex' : 'none';
+                modalAtivInputTentativas.value = cfg.maxAttempts || 3;
+            }
+
+            if (modalAtivChkTempo) {
+                modalAtivChkTempo.checked = !!cfg.hasTimeLimit;
+                modalAtivBoxTempo.style.display = cfg.hasTimeLimit ? 'flex' : 'none';
+                modalAtivInputTempo.value = cfg.timeLimitMinutes || 60;
+            }
+
+            if (modalAtivChkGuiaEstruturas) {
+                modalAtivChkGuiaEstruturas.checked = cfg.enableSyntaxGuide !== false;
+            }
+
+            recolherExplicacoesRegras($('modalEditarAtividade'));
+
+            const suporteAtivoModal = !!(cfg.aiSyntaxHints || cfg.aiLogicHints);
+            if (modalAtivChkSuporteIA) {
+                modalAtivChkSuporteIA.checked = suporteAtivoModal;
+                if (modalAtivBoxSuporteIA) modalAtivBoxSuporteIA.style.display = suporteAtivoModal ? 'block' : 'none';
+            }
+            if (modalAtivChkIaSyntax) modalAtivChkIaSyntax.checked = !!cfg.aiSyntaxHints;
+            if (modalAtivChkIaLogic) modalAtivChkIaLogic.checked = !!cfg.aiLogicHints;
+            if (modalAtivChkIaLimitHints) {
+                modalAtivChkIaLimitHints.checked = suporteAtivoModal && !!cfg.aiLimitHintsEnabled;
+                if (modalAtivBoxIaMaxHints) modalAtivBoxIaMaxHints.style.display = modalAtivChkIaLimitHints.checked ? 'flex' : 'none';
+            }
+            if (modalAtivInputIaMaxHints) modalAtivInputIaMaxHints.value = cfg.aiMaxHintsPerExercise || 5;
+            if (modalAtivSelectIaMaxWarmth) modalAtivSelectIaMaxWarmth.value = String(normalizarWarmthProf(cfg.aiMaxWarmthLevel));
+
+            window.jQuery('#modalEditarAtividade').modal('show');
+        };
     }
 
-    function normalizarNomePastaCliente(raw) {
-        if (typeof raw !== 'string') return 'Outros';
-        const limpo = raw.trim().slice(0, 80);
-        return limpo || 'Outros';
+    if (btnSalvarConfigAtividadeModal) {
+        btnSalvarConfigAtividadeModal.onclick = async () => {
+            const activityIdMeta = document.querySelector('meta[name="activity-id"]');
+            const activityId = activityIdMeta ? activityIdMeta.content.trim() : '';
+            if (!activityId) return;
+
+            const isEvaluativeModal = !!(modalAtivChkTentativas && modalAtivChkTentativas.checked);
+            const maxAttemptsModal = parseInt(modalAtivInputTentativas?.value, 10) || 3;
+            const suporteAtivo = !!(modalAtivChkSuporteIA && modalAtivChkSuporteIA.checked);
+            const aiSyntaxModal = suporteAtivo && !!(modalAtivChkIaSyntax && modalAtivChkIaSyntax.checked);
+            const aiLogicModal = suporteAtivo && !!(modalAtivChkIaLogic && modalAtivChkIaLogic.checked);
+            const aiLimitHintsModal = (aiSyntaxModal || aiLogicModal) && !!(modalAtivChkIaLimitHints && modalAtivChkIaLimitHints.checked);
+            const aiMaxHintsModal = parseInt(modalAtivInputIaMaxHints?.value, 10) || 5;
+            const aiMaxWarmthModal = normalizarWarmthProf(modalAtivSelectIaMaxWarmth?.value);
+
+            if ((isEvaluativeModal && maxAttemptsModal > 200) || (aiLimitHintsModal && aiMaxHintsModal > 200)) {
+                mostrarToast("O teto máximo quando o limite de tentativas está ativo é 200.", "danger");
+                return;
+            }
+
+            btnSalvarConfigAtividadeModal.disabled = true;
+            btnSalvarConfigAtividadeModal.innerText = "Salvando...";
+
+            try {
+                const res = await fetch(comLtik('/judge/atividade/config'), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        activityId,
+                        isEvaluative: isEvaluativeModal,
+                        maxAttempts: maxAttemptsModal,
+                        hasTimeLimit: modalAtivChkTempo.checked,
+                        timeLimitMinutes: parseInt(modalAtivInputTempo.value, 10) || 0,
+                        aiSyntaxHints: aiSyntaxModal,
+                        aiLogicHints: aiLogicModal,
+                        aiLimitHintsEnabled: aiLimitHintsModal,
+                        aiMaxHintsPerExercise: Math.max(aiMaxHintsModal, 1),
+                        aiMaxWarmthLevel: aiMaxWarmthModal,
+                        enableSyntaxGuide: !!(modalAtivChkGuiaEstruturas && modalAtivChkGuiaEstruturas.checked)
+                    })
+                });
+
+                let data = {};
+                try {
+                    data = await res.json();
+                } catch (_) {
+                    data = { error: await res.text() };
+                }
+                if (res.ok && data.success) {
+                    window.jQuery('#modalEditarAtividade').modal('hide');
+                    mostrarToast("Regras da atividade salvas com sucesso!", "success");
+                    await carregarEstadoInicial();
+                } else {
+                    mostrarToast(data.error || "Erro ao salvar regras.", "danger");
+                }
+            } catch (err) {
+                mostrarToast("Erro de conexão ao salvar regras.", "danger");
+            } finally {
+                btnSalvarConfigAtividadeModal.disabled = false;
+                btnSalvarConfigAtividadeModal.innerText = "Salvar Regras da Atividade";
+            }
+        };
     }
 
+    if (btnVincularLista) {
+        btnVincularLista.onclick = async () => {
+            const rad = document.querySelector('input[name="listaSelecionada"]:checked');
+            const activityIdMeta = document.querySelector('meta[name="activity-id"]');
+            const activityId = activityIdMeta ? activityIdMeta.content.trim() : '';
+            if (!rad) {
+                mostrarToast("Selecione uma lista de atividades primeiro.", "warning");
+                return;
+            }
+
+            const isEvaluative = chkLimiteTentativas ? chkLimiteTentativas.checked : false;
+            const maxAttempts = inputMaxTentativas ? parseInt(inputMaxTentativas.value, 10) || 3 : 3;
+            const hasTimeLimit = chkTempoAtividade ? chkTempoAtividade.checked : false;
+            const timeLimitMinutes = inputTempoAtividade ? parseInt(inputTempoAtividade.value, 10) || 0 : 0;
+            const suporteIaAtivo = !!(chkSuporteIA && chkSuporteIA.checked);
+            const aiSyntaxHints = suporteIaAtivo && !!(chkIaSyntax && chkIaSyntax.checked);
+            const aiLogicHints = suporteIaAtivo && !!(chkIaLogic && chkIaLogic.checked);
+            const aiLimitHintsEnabled = (aiSyntaxHints || aiLogicHints) && !!(chkIaLimitHints && chkIaLimitHints.checked);
+            const aiMaxHintsPerExercise = Math.max(parseInt(inputIaMaxHints?.value, 10) || 5, 1);
+            const aiMaxWarmthLevel = normalizarWarmthProf(selectIaMaxWarmth?.value);
+            const enableSyntaxGuide = chkGuiaEstruturas ? chkGuiaEstruturas.checked : true;
+
+            if ((isEvaluative && maxAttempts > 200) || (aiLimitHintsEnabled && aiMaxHintsPerExercise > 200)) {
+                mostrarToast("O teto máximo quando o limite de tentativas está ativo é 200.", "danger");
+                return;
+            }
+
+            async function executarVinculo(forcar = false) {
+                btnVincularLista.disabled = true;
+                btnVincularLista.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Submetendo...';
+                try {
+                    const res = await fetch(comLtik('/judge/atividade/vincular'), {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            activityId,
+                            listId: rad.value,
+                            isEvaluative,
+                            maxAttempts,
+                            hasTimeLimit,
+                            timeLimitMinutes,
+                            aiSyntaxHints,
+                            aiLogicHints,
+                            aiLimitHintsEnabled,
+                            aiMaxHintsPerExercise,
+                            aiMaxWarmthLevel,
+                            enableSyntaxGuide,
+                            force: forcar
+                        })
+                    });
+                    let data = {};
+                    try {
+                        data = await res.json();
+                    } catch (_) {
+                        data = { error: await res.text() };
+                    }
+                    if (data.requiresConfirmation) {
+                        const confirmou = await confirmarAcao({
+                            titulo: 'Substituição de Lista Ativa',
+                            mensagem: data.message,
+                            textoConfirmar: 'Sim, Trocar Lista',
+                            corConfirmar: 'btn-warning text-dark',
+                            icone: 'fa-exclamation-triangle text-warning'
+                        });
+
+                        if (confirmou) {
+                            await executarVinculo(true);
+                        }
+                        return;
+                    }
+                    if (res.ok && data.success) {
+                        mostrarToast("Lista de atividades submetida com sucesso!", "success");
+                        await carregarEstadoInicial();
+                    } else {
+                        mostrarToast(data.error || "Não autorizado", "danger");
+                    }
+                } catch (err) {
+                    mostrarToast("Erro de conexão ao vincular atividade.", "danger");
+                } finally {
+                    btnVincularLista.disabled = false;
+                    btnVincularLista.innerHTML = '<i class="fas fa-check-circle mr-2"></i> Submeter Lista de Atividades';
+                }
+            }
+            await executarVinculo(false);
+        };
+    }
+
+    // =========================================================================
+    // 4. Biblioteca de Arquivos, Pastas, Listas e Importação da Comunidade
+    // =========================================================================
     function obterPastasExistentes() {
         const mapa = new Map();
         const lista = window.todosMeusExerciciosCache || [];
@@ -997,16 +1347,16 @@ int main() {
     }
 
     function irParaMeusArquivos(subaba = 'listas') {
-        if (window.$ && tabArquivosLink) {
-            $(tabArquivosLink).tab('show');
+        if (window.jQuery && tabArquivosLink) {
+            window.jQuery(tabArquivosLink).tab('show');
         }
-        if (window.$) {
+        if (window.jQuery) {
             if (subaba === 'exercicios' && subtabMeusExerciciosLink) {
-                $(subtabMeusExerciciosLink).tab('show');
-                const pillMeusEx = document.getElementById('pill-meus-ex');
-                if (pillMeusEx) $(pillMeusEx).tab('show');
+                window.jQuery(subtabMeusExerciciosLink).tab('show');
+                const pillMeusEx = $('pill-meus-ex');
+                if (pillMeusEx) window.jQuery(pillMeusEx).tab('show');
             } else if (subtabMinhasListasLink) {
-                $(subtabMinhasListasLink).tab('show');
+                window.jQuery(subtabMinhasListasLink).tab('show');
             }
         }
     }
@@ -1014,7 +1364,7 @@ int main() {
     function sairModoEdicaoLista() {
         listaEmEdicaoId = null;
         if (nomeNovaLista) nomeNovaLista.value = '';
-        const chkPriv = document.getElementById('chk-lista-privada');
+        const chkPriv = $('chk-lista-privada');
         if (chkPriv) chkPriv.checked = false;
         exerciciosSelecionadosNovaLista = [];
         if (badgeModoEdicaoLista) {
@@ -1042,7 +1392,7 @@ int main() {
 
         listaEmEdicaoId = String(lista._id);
         if (nomeNovaLista) nomeNovaLista.value = lista.title || '';
-        const chkPriv = document.getElementById('chk-lista-privada');
+        const chkPriv = $('chk-lista-privada');
         if (chkPriv) chkPriv.checked = (lista.isPublic === false);
         exerciciosSelecionadosNovaLista = Array.isArray(lista.exercises)
             ? lista.exercises.map(ex => String(ex._id || ex))
@@ -1104,8 +1454,8 @@ int main() {
                 inputModalPasta.value = pastaAtivaExercicios;
             }
             validarVisualPastaModal();
-            document.getElementById('modalExercicioTituloCabecalho').textContent = 'Cadastrar Novo Exercício';
-            $('#modalNovoExercicio').modal('show');
+            $('modalExercicioTituloCabecalho').textContent = 'Cadastrar Novo Exercício';
+            window.jQuery('#modalNovoExercicio').modal('show');
         };
     }
 
@@ -1490,17 +1840,17 @@ int main() {
     }
 
     async function sincronizarAbaArquivosVisivel(force = false) {
-        const tabArquivos = document.getElementById('tab-arquivos');
+        const tabArquivos = $('tab-arquivos');
         if (!tabArquivos || !tabArquivos.classList.contains('active')) return;
 
-        const paneMinhasListas = document.getElementById('pane-minhas-listas');
-        const tabBancoUniversal = document.getElementById('tab-banco-universal');
-        const paneMeusExercicios = document.getElementById('pane-meus-exercicios');
-        const tabMeusExercicios = document.getElementById('tab-meus-exercicios');
-        const tabBancoExercicios = document.getElementById('tab-banco-exercicios');
+        const paneMinhasListas = $('pane-minhas-listas');
+        const tabBancoUniversal = $('tab-banco-universal');
+        const paneMeusExercicios = $('pane-meus-exercicios');
+        const tabMeusExercicios = $('tab-meus-exercicios');
+        const tabBancoExercicios = $('tab-banco-exercicios');
 
         if (paneMinhasListas && paneMinhasListas.classList.contains('active')) {
-            const tabMinhasListas = document.getElementById('tab-minhas-listas');
+            const tabMinhasListas = $('tab-minhas-listas');
             if (tabMinhasListas && tabMinhasListas.classList.contains('active')) {
                 await garantirMinhasListasCarregadas(force);
             } else if (tabBancoUniversal && tabBancoUniversal.classList.contains('active')) {
@@ -1532,7 +1882,7 @@ int main() {
                 if (labelMaxTempo) {
                     labelMaxTempo.innerText = formatarTextoTempoMaximo(maxExecutionTimeLimitMs);
                 }
-                const inputTempoEl = document.getElementById('modal-tempo-limite');
+                const inputTempoEl = $('modal-tempo-limite');
                 if (inputTempoEl) {
                     inputTempoEl.max = maxExecutionTimeLimitMs;
                 }
@@ -1599,8 +1949,8 @@ int main() {
                     nomeAtividadeGerenciar.innerText = listaAtivaObjeto.title || 'Lista Vinculada';
                 }
 
-                if (isInitialLoad && window.$ && tabGerenciarLink) {
-                    $(tabGerenciarLink).tab('show');
+                if (isInitialLoad && window.jQuery && tabGerenciarLink) {
+                    window.jQuery(tabGerenciarLink).tab('show');
                 }
 
                 const abaGerenciarAtiva = tabGerenciarLink && tabGerenciarLink.classList.contains('active');
@@ -1613,8 +1963,8 @@ int main() {
                     tabGerenciarLink.setAttribute('title', 'Vincule uma lista primeiro para liberar esta aba');
                 }
 
-                if (isInitialLoad && window.$ && tabArquivosLink) {
-                    $(tabArquivosLink).tab('show');
+                if (isInitialLoad && window.jQuery && tabArquivosLink) {
+                    window.jQuery(tabArquivosLink).tab('show');
                 }
             }
 
@@ -2138,10 +2488,10 @@ int main() {
         const seq = ++reqInspecaoListaSeq;
         const listaResumo = (window.listasComunidadeCache || []).find(l => String(l._id) === String(listId)) || null;
 
-        const tituloModalEl = document.getElementById('modalVerListaTitulo');
-        const autorModalEl = document.getElementById('modalVerListaAutor');
-        const qtdModalEl = document.getElementById('modalVerListaQtd');
-        const containerConteudo = document.getElementById('modalVerListaConteudo');
+        const tituloModalEl = $('modalVerListaTitulo');
+        const autorModalEl = $('modalVerListaAutor');
+        const qtdModalEl = $('modalVerListaQtd');
+        const containerConteudo = $('modalVerListaConteudo');
 
         if (tituloModalEl) {
             tituloModalEl.innerHTML = `<i class="fas fa-list-alt text-primary mr-2"></i> ${escapeHtml(listaResumo ? listaResumo.title : 'Carregando...')}`;
@@ -2157,24 +2507,24 @@ int main() {
             containerConteudo.innerHTML = '<div class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin mr-2"></i>Carregando exercícios da lista...</div>';
         }
 
-        const btnTestarModal = document.getElementById('modalBtnTestarListaAberta');
+        const btnTestarModal = $('modalBtnTestarListaAberta');
         if (btnTestarModal) {
             btnTestarModal.onclick = () => {
-                $('#modalVerExerciciosLista').modal('hide');
+                window.jQuery('#modalVerExerciciosLista').modal('hide');
                 abrirVisualizadorAluno(`listId=${listId}`);
             };
         }
 
-        const btnImportarModal = document.getElementById('modalBtnImportarListaAberta');
+        const btnImportarModal = $('modalBtnImportarListaAberta');
         if (btnImportarModal) {
             btnImportarModal.onclick = () => {
-                $('#modalVerExerciciosLista').modal('hide');
+                window.jQuery('#modalVerExerciciosLista').modal('hide');
                 const btnOriginal = containerBancoUniversal.querySelector(`.btn-importar-lista[data-listid="${listId}"]`);
                 if (btnOriginal) btnOriginal.click();
             };
         }
 
-        $('#modalVerExerciciosLista').modal('show');
+        window.jQuery('#modalVerExerciciosLista').modal('show');
 
         try {
             const res = await fetch(comLtik(`/judge/professor/lista/${encodeURIComponent(listId)}/detalhes`));
@@ -2233,7 +2583,7 @@ int main() {
 
                 containerConteudo.querySelectorAll('.btn-testar-ex-modal').forEach(btn => {
                     btn.onclick = () => {
-                        $('#modalVerExerciciosLista').modal('hide');
+                        window.jQuery('#modalVerExerciciosLista').modal('hide');
                         abrirVisualizadorAluno(`exerciseId=${btn.dataset.exid}`);
                     };
                 });
@@ -2244,191 +2594,6 @@ int main() {
                 containerConteudo.innerHTML = '<p class="text-danger text-center py-3">Erro de conexão ao carregar exercícios da lista.</p>';
             }
         }
-    }
-
-    async function abrirModalEditarLista(listId) {
-        await garantirMinhasListasCarregadas(false);
-        const lista = (window.minhasListasCache || []).find(l => String(l._id) === String(listId));
-        if (!lista) return;
-
-        document.getElementById('modal-edit-lista-id').value = lista._id;
-        document.getElementById('modal-edit-lista-titulo').value = lista.title;
-        document.getElementById('modal-edit-lista-privada').checked = (lista.isPublic === false);
-
-        const containerExs = document.getElementById('modal-edit-lista-exercicios');
-        const inputBusca = document.getElementById('modal-edit-lista-busca');
-        const contadorEl = document.getElementById('modal-edit-lista-contador');
-        if (inputBusca) inputBusca.value = '';
-
-        // Preserva e reflete a ordem sequencial dos exercícios salvos na lista
-        exerciciosEdicaoOrdem = (lista.exercises || []).map(e => String(e._id || e));
-
-        $('#modalEditarLista').modal('show');
-        if (!meusExerciciosCarregados) {
-            containerExs.innerHTML = '<div class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin mr-2"></i>Carregando exercícios...</div>';
-            await garantirMeusExerciciosCarregados(false);
-        }
-        containerExs.innerHTML = '';
-
-        const todosExs = [...(window.todosMeusExerciciosCache || [])].sort((a, b) =>
-            (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' })
-        );
-
-        function atualizarBadgesEdicaoLista() {
-            if (contadorEl) {
-                const totalSel = exerciciosEdicaoOrdem.length;
-                contadorEl.innerHTML = `<i class="fas fa-check-square mr-1 text-primary"></i> ${totalSel} de ${todosExs.length} selecionados`;
-            }
-
-            containerExs.querySelectorAll('.item-edit-lista-ex').forEach(item => {
-                const id = item.dataset.exid;
-                const badge = item.querySelector('.badge-ordem-selecao');
-                const chk = item.querySelector('.chk-edit-lista-ex');
-                const idx = exerciciosEdicaoOrdem.indexOf(id);
-                if (idx !== -1) {
-                    const num = idx + 1;
-                    item.classList.add('item-exercicio-selecionado');
-                    if (badge) {
-                        badge.classList.add('selecionado');
-                        badge.innerText = num;
-                        badge.setAttribute('title', `${num}º exercício na lista (clique para remover)`);
-                    }
-                    if (chk) chk.checked = true;
-                } else {
-                    item.classList.remove('item-exercicio-selecionado');
-                    if (badge) {
-                        badge.classList.remove('selecionado');
-                        badge.innerText = '';
-                        badge.setAttribute('title', 'Clique para adicionar à lista');
-                    }
-                    if (chk) chk.checked = false;
-                }
-            });
-        }
-
-        todosExs.forEach(ex => {
-            const exIdSafe = escapeHtml(ex._id);
-            const div = document.createElement('div');
-            div.className = 'd-flex justify-content-between align-items-center border-bottom py-2 px-2 item-edit-lista-ex';
-            div.dataset.exid = String(ex._id);
-            div.dataset.titulo = (ex.title || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-            div.innerHTML = `
-                <div class="d-flex align-items-center mr-2 cursor-pointer btn-toggle-edit-ex" data-exid="${exIdSafe}" style="flex-grow: 1; min-width: 0; user-select: none; overflow: visible; padding: 2px 0;">
-                    <input type="checkbox" class="chk-edit-lista-ex d-none" id="edit_ex_${exIdSafe}" value="${exIdSafe}">
-                    <span class="badge-ordem-selecao" id="badge_edit_${exIdSafe}" title="Clique para adicionar à lista"></span>
-                    <label class="cursor-pointer mb-0 text-truncate ml-1" style="cursor: pointer; min-width: 0;">
-                        <strong>${escapeHtml(ex.title)}</strong>
-                        <span class="badge badge-light border ml-1 font-weight-normal">${escapeHtml(ex.timeLimit || 5000)} ms</span>
-                    </label>
-                </div>
-                <button type="button" class="btn btn-outline-info btn-action-compact btn-ver-ex-modal shadow-sm" data-exid="${exIdSafe}" title="Ver enunciado do exercício">
-                    <i class="fas fa-eye"></i>
-                </button>
-            `;
-            containerExs.appendChild(div);
-        });
-
-        containerExs.querySelectorAll('.btn-toggle-edit-ex').forEach(item => {
-            item.onclick = (e) => {
-                e.preventDefault();
-                const idStr = String(item.dataset.exid);
-                const idx = exerciciosEdicaoOrdem.indexOf(idStr);
-                if (idx !== -1) {
-                    exerciciosEdicaoOrdem.splice(idx, 1);
-                } else {
-                    exerciciosEdicaoOrdem.push(idStr);
-                }
-                atualizarBadgesEdicaoLista();
-            };
-        });
-
-        atualizarBadgesEdicaoLista();
-
-        if (inputBusca) {
-            inputBusca.oninput = () => {
-                const termo = (inputBusca.value || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-                const itens = containerExs.querySelectorAll('.item-edit-lista-ex');
-                let visiveis = 0;
-                itens.forEach(item => {
-                    const titulo = item.dataset.titulo || '';
-                    if (!termo || titulo.includes(termo)) {
-                        item.style.setProperty('display', 'flex', 'important');
-                        visiveis++;
-                    } else {
-                        item.style.setProperty('display', 'none', 'important');
-                    }
-                });
-
-                let avisoVazio = document.getElementById('aviso-busca-edit-lista');
-                if (visiveis === 0) {
-                    if (!avisoVazio) {
-                        avisoVazio = document.createElement('div');
-                        avisoVazio.id = 'aviso-busca-edit-lista';
-                        avisoVazio.className = 'text-center text-muted p-3 small';
-                        avisoVazio.innerHTML = '<i class="fas fa-search mr-1"></i> Nenhum exercício encontrado para a pesquisa.';
-                        containerExs.appendChild(avisoVazio);
-                    }
-                } else if (avisoVazio) {
-                    avisoVazio.remove();
-                }
-            };
-        }
-
-        containerExs.querySelectorAll('.btn-ver-ex-modal').forEach(btn => {
-            btn.onclick = (e) => {
-                e.stopPropagation();
-                exibirDetalhesExercicioModal(btn.dataset.exid, false, '#modalEditarLista');
-            };
-        });
-
-        $('#modalEditarLista').modal('show');
-    }
-
-    if (modalBtnSalvarEdicaoLista) {
-        modalBtnSalvarEdicaoLista.onclick = async () => {
-            const listId = document.getElementById('modal-edit-lista-id').value;
-            const title = document.getElementById('modal-edit-lista-titulo').value.trim();
-            const isPrivate = document.getElementById('modal-edit-lista-privada').checked;
-            const exercises = [...exerciciosEdicaoOrdem];
-
-            if (!title) {
-                mostrarToast("Informe um nome para a lista.", "warning");
-                return;
-            }
-            if (exercises.length === 0) {
-                mostrarToast("Selecione pelo menos um exercício.", "warning");
-                return;
-            }
-
-            modalBtnSalvarEdicaoLista.disabled = true;
-            modalBtnSalvarEdicaoLista.innerText = "Salvando...";
-
-            try {
-                const res = await fetch(comLtik(`/judge/lista/${listId}`), {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ title, exercises, isPrivate })
-                });
-                let data = {};
-                try {
-                    data = await res.json();
-                } catch (_) {
-                    data = { error: await res.text() };
-                }
-                if (res.ok && data.success) {
-                    $('#modalEditarLista').modal('hide');
-                    mostrarToast("Lista atualizada com sucesso!", "success");
-                    await carregarEstadoInicial(false);
-                } else {
-                    mostrarToast(data.error || "Erro ao atualizar lista.", "danger");
-                }
-            } catch (e) {
-                mostrarToast("Erro de conexão ao salvar lista.", "danger");
-            } finally {
-                modalBtnSalvarEdicaoLista.disabled = false;
-                modalBtnSalvarEdicaoLista.innerText = "Salvar Alterações";
-            }
-        };
     }
 
     async function excluirLista(listId) {
@@ -2498,32 +2663,32 @@ int main() {
 
         limparModalNovoExercicio();
 
-        document.getElementById('modalExercicioTituloCabecalho').textContent = 'Editar Exercício';
-        document.getElementById('modal-exercicio-id').value = ex._id;
-        document.getElementById('modal-titulo').value = ex.title || '';
+        $('modalExercicioTituloCabecalho').textContent = 'Editar Exercício';
+        $('modal-exercicio-id').value = ex._id;
+        $('modal-titulo').value = ex.title || '';
         if (inputModalPasta) {
             inputModalPasta.value = normalizarNomePastaCliente(ex.folder);
             atualizarDropdownPastasModal();
             validarVisualPastaModal();
         }
-        document.getElementById('modal-desc').value = ex.description || '';
-        document.getElementById('modal-exercicio-privado').checked = (ex.isPublic === false);
+        $('modal-desc').value = ex.description || '';
+        $('modal-exercicio-privado').checked = (ex.isPublic === false);
 
         if (ex.timeLimit && Number(ex.timeLimit) !== 5000) {
-            document.getElementById('chk-definir-tempo-limite').checked = true;
-            document.getElementById('box-campo-tempo-limite').style.display = 'block';
-            document.getElementById('modal-tempo-limite').value = ex.timeLimit;
+            $('chk-definir-tempo-limite').checked = true;
+            $('box-campo-tempo-limite').style.display = 'block';
+            $('modal-tempo-limite').value = ex.timeLimit;
         } else {
-            document.getElementById('chk-definir-tempo-limite').checked = false;
-            document.getElementById('box-campo-tempo-limite').style.display = 'none';
-            document.getElementById('modal-tempo-limite').value = '5000';
+            $('chk-definir-tempo-limite').checked = false;
+            $('box-campo-tempo-limite').style.display = 'none';
+            $('modal-tempo-limite').value = '5000';
         }
 
         const modoEx = normalizarModoExercicio(ex.exerciseMode);
-        const inputTemplate = document.getElementById('modal-template-code');
-        const inputFuncTemplate = document.getElementById('modal-function-template');
-        const inputFuncSig = document.getElementById('modal-function-signature');
-        const inputFloatPrec = document.getElementById('modal-float-precision');
+        const inputTemplate = $('modal-template-code');
+        const inputFuncTemplate = $('modal-function-template');
+        const inputFuncSig = $('modal-function-signature');
+        const inputFloatPrec = $('modal-float-precision');
 
         if (modoEx === 'function') {
             definirValorTemplateMain('');
@@ -2542,7 +2707,7 @@ int main() {
 
         alternarModoExercicioModal(modoEx);
 
-        const containerTestes = document.getElementById('modal-container-testes');
+        const containerTestes = $('modal-container-testes');
         containerTestes.innerHTML = '';
         if (ex.tests && ex.tests.length > 0) {
             const hasAnyVisible = ex.tests.some(t => t.isVisible === true);
@@ -2558,7 +2723,7 @@ int main() {
         atualizarContadorTestesVisiveis();
         atualizarTodosItensTesteModo();
 
-        $('#modalNovoExercicio').modal('show');
+        window.jQuery('#modalNovoExercicio').modal('show');
     }
 
     async function solicitarExclusaoExercicio(exerciseId) {
@@ -2608,114 +2773,6 @@ int main() {
         }
     }
 
-    if (btnEditarAtividadeAtiva) {
-        btnEditarAtividadeAtiva.onclick = () => {
-            if (!idListaAtivaVinculada) {
-                mostrarToast("Nenhuma atividade vinculada no momento.", "warning");
-                return;
-            }
-
-            const cfg = window.atividadeAtivaConfig || {};
-            if (modalAtivChkTentativas) {
-                modalAtivChkTentativas.checked = !!cfg.isEvaluative;
-                modalAtivBoxTentativas.style.display = cfg.isEvaluative ? 'flex' : 'none';
-                modalAtivInputTentativas.value = cfg.maxAttempts || 3;
-            }
-
-            if (modalAtivChkTempo) {
-                modalAtivChkTempo.checked = !!cfg.hasTimeLimit;
-                modalAtivBoxTempo.style.display = cfg.hasTimeLimit ? 'flex' : 'none';
-                modalAtivInputTempo.value = cfg.timeLimitMinutes || 60;
-            }
-
-            if (modalAtivChkGuiaEstruturas) {
-                modalAtivChkGuiaEstruturas.checked = cfg.enableSyntaxGuide !== false;
-            }
-
-            recolherExplicacoesRegras(document.getElementById('modalEditarAtividade'));
-
-            const suporteAtivoModal = !!(cfg.aiSyntaxHints || cfg.aiLogicHints);
-            if (modalAtivChkSuporteIA) {
-                modalAtivChkSuporteIA.checked = suporteAtivoModal;
-                if (modalAtivBoxSuporteIA) modalAtivBoxSuporteIA.style.display = suporteAtivoModal ? 'block' : 'none';
-            }
-            if (modalAtivChkIaSyntax) modalAtivChkIaSyntax.checked = !!cfg.aiSyntaxHints;
-            if (modalAtivChkIaLogic) modalAtivChkIaLogic.checked = !!cfg.aiLogicHints;
-            if (modalAtivChkIaLimitHints) {
-                modalAtivChkIaLimitHints.checked = suporteAtivoModal && !!cfg.aiLimitHintsEnabled;
-                if (modalAtivBoxIaMaxHints) modalAtivBoxIaMaxHints.style.display = modalAtivChkIaLimitHints.checked ? 'flex' : 'none';
-            }
-            if (modalAtivInputIaMaxHints) modalAtivInputIaMaxHints.value = cfg.aiMaxHintsPerExercise || 5;
-            if (modalAtivSelectIaMaxWarmth) modalAtivSelectIaMaxWarmth.value = String(normalizarWarmthProf(cfg.aiMaxWarmthLevel));
-
-            $('#modalEditarAtividade').modal('show');
-        };
-    }
-
-    if (btnSalvarConfigAtividadeModal) {
-        btnSalvarConfigAtividadeModal.onclick = async () => {
-            const activityIdMeta = document.querySelector('meta[name="activity-id"]');
-            const activityId = activityIdMeta ? activityIdMeta.content.trim() : '';
-            if (!activityId) return;
-
-            const isEvaluativeModal = !!(modalAtivChkTentativas && modalAtivChkTentativas.checked);
-            const maxAttemptsModal = parseInt(modalAtivInputTentativas?.value, 10) || 3;
-            const suporteAtivo = !!(modalAtivChkSuporteIA && modalAtivChkSuporteIA.checked);
-            const aiSyntaxModal = suporteAtivo && !!(modalAtivChkIaSyntax && modalAtivChkIaSyntax.checked);
-            const aiLogicModal = suporteAtivo && !!(modalAtivChkIaLogic && modalAtivChkIaLogic.checked);
-            const aiLimitHintsModal = (aiSyntaxModal || aiLogicModal) && !!(modalAtivChkIaLimitHints && modalAtivChkIaLimitHints.checked);
-            const aiMaxHintsModal = parseInt(modalAtivInputIaMaxHints?.value, 10) || 5;
-            const aiMaxWarmthModal = normalizarWarmthProf(modalAtivSelectIaMaxWarmth?.value);
-
-            if ((isEvaluativeModal && maxAttemptsModal > 200) || (aiLimitHintsModal && aiMaxHintsModal > 200)) {
-                mostrarToast("O teto máximo quando o limite de tentativas está ativo é 200.", "danger");
-                return;
-            }
-
-            btnSalvarConfigAtividadeModal.disabled = true;
-            btnSalvarConfigAtividadeModal.innerText = "Salvando...";
-
-            try {
-                const res = await fetch(comLtik('/judge/atividade/config'), {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        activityId,
-                        isEvaluative: isEvaluativeModal,
-                        maxAttempts: maxAttemptsModal,
-                        hasTimeLimit: modalAtivChkTempo.checked,
-                        timeLimitMinutes: parseInt(modalAtivInputTempo.value, 10) || 0,
-                        aiSyntaxHints: aiSyntaxModal,
-                        aiLogicHints: aiLogicModal,
-                        aiLimitHintsEnabled: aiLimitHintsModal,
-                        aiMaxHintsPerExercise: Math.max(aiMaxHintsModal, 1),
-                        aiMaxWarmthLevel: aiMaxWarmthModal,
-                        enableSyntaxGuide: !!(modalAtivChkGuiaEstruturas && modalAtivChkGuiaEstruturas.checked)
-                    })
-                });
-
-                let data = {};
-                try {
-                    data = await res.json();
-                } catch (_) {
-                    data = { error: await res.text() };
-                }
-                if (res.ok && data.success) {
-                    $('#modalEditarAtividade').modal('hide');
-                    mostrarToast("Regras da atividade salvas com sucesso!", "success");
-                    await carregarEstadoInicial();
-                } else {
-                    mostrarToast(data.error || "Erro ao salvar regras.", "danger");
-                }
-            } catch (err) {
-                mostrarToast("Erro de conexão ao salvar regras.", "danger");
-            } finally {
-                btnSalvarConfigAtividadeModal.disabled = false;
-                btnSalvarConfigAtividadeModal.innerText = "Salvar Regras da Atividade";
-            }
-        };
-    }
-
     if (btnPreview) {
         btnPreview.onclick = () => {
             if (!idListaAtivaVinculada) {
@@ -2741,21 +2798,126 @@ int main() {
         });
     }
 
-    function escapeHtml(str) {
-        if (!str && str !== 0) return '';
-        return String(str)
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;")
-            .replace(/'/g, "&#039;");
+    if (btnSalvarNovaLista) {
+        btnSalvarNovaLista.onclick = async () => {
+            const title = nomeNovaLista?.value.trim();
+            const selecionados = [...exerciciosSelecionadosNovaLista];
+            const isPrivate = $('chk-lista-privada')?.checked || false;
+            const editandoId = listaEmEdicaoId;
+
+            if (!title) {
+                mostrarToast("Informe um nome para a lista.", "warning");
+                return;
+            }
+            if (selecionados.length === 0) {
+                mostrarToast("Selecione pelo menos um exercício para compor a lista.", "warning");
+                return;
+            }
+            btnSalvarNovaLista.disabled = true;
+            btnSalvarNovaLista.innerText = "Salvando Lista...";
+            try {
+                const url = editandoId ? `/judge/lista/${encodeURIComponent(editandoId)}` : '/judge/lista';
+                const method = editandoId ? 'PUT' : 'POST';
+                const res = await fetch(comLtik(url), {
+                    method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ title, exercises: selecionados, isPrivate })
+                });
+                let data = {};
+                try {
+                    data = await res.json();
+                } catch (_) {
+                    data = { error: await res.text() };
+                }
+                if (res.ok && data.success) {
+                    mostrarToast(editandoId ? "Lista atualizada com sucesso!" : "Lista criada com sucesso!", "success");
+                    sairModoEdicaoLista();
+                    await carregarEstadoInicial(false);
+                    irParaMeusArquivos('listas');
+                } else {
+                    mostrarToast(data.error || "Não autorizado", "danger");
+                }
+            } catch (err) {
+                mostrarToast("Erro de conexão ao salvar lista.", "danger");
+            } finally {
+                btnSalvarNovaLista.disabled = false;
+                btnSalvarNovaLista.innerText = listaEmEdicaoId ? "Salvar Alterações" : "Salvar Nova Lista";
+            }
+        };
     }
 
+    function configurarBuscaComFiltro(inputEl, containerEl, seletorItens, mensagemVazia, onFiltroConcluido) {
+        if (!inputEl || !containerEl) return;
+
+        inputEl.addEventListener('input', () => {
+            const termo = normalizarTextoBusca(inputEl.value);
+            const itens = containerEl.querySelectorAll(seletorItens);
+            let visiveis = 0;
+
+            itens.forEach(item => {
+                const texto = normalizarTextoBusca(item.textContent);
+                const bateu = !termo || texto.includes(termo);
+                item.style.setProperty('display', bateu ? 'flex' : 'none', 'important');
+                if (bateu) visiveis++;
+            });
+
+            let avisoVazio = containerEl.querySelector('.aviso-busca-sem-resultado');
+            if (visiveis === 0 && itens.length > 0) {
+                if (!avisoVazio) {
+                    avisoVazio = document.createElement('div');
+                    avisoVazio.className = 'aviso-busca-sem-resultado text-center text-muted p-4 small w-100';
+                    avisoVazio.innerHTML = `<i class="fas fa-search mr-2"></i>${mensagemVazia || 'Nenhum resultado encontrado para a pesquisa.'}`;
+                    containerEl.appendChild(avisoVazio);
+                }
+            } else if (avisoVazio) {
+                avisoVazio.remove();
+            }
+
+            if (typeof onFiltroConcluido === 'function') {
+                onFiltroConcluido(visiveis, itens.length, termo);
+            }
+        });
+    }
+
+    // 1. Busca em "Minhas Listas"
+    configurarBuscaComFiltro(
+        inputBuscaLista,
+        containerListas,
+        '.list-group-item:not(.aviso-busca-sem-resultado)',
+        'Nenhuma lista encontrada para esta pesquisa.'
+    );
+
+    // 2. Busca global em todas as pastas de "Meus Exercícios"
+    if (inputBuscaExercicio) {
+        inputBuscaExercicio.addEventListener('input', () => {
+            renderizarMeusExercicios(window.todosMeusExerciciosCache || []);
+        });
+    }
+
+    // 3. Busca no "Banco de Listas da Comunidade"
+    configurarBuscaComFiltro(
+        inputBuscaBancoUniversal,
+        containerBancoUniversal,
+        '.list-group-item:not(.aviso-busca-sem-resultado)',
+        'Nenhuma lista da comunidade encontrada para esta pesquisa.'
+    );
+
+    // 4. Busca no "Banco de Exercícios da Comunidade"
+    configurarBuscaComFiltro(
+        inputBuscaBancoEx,
+        containerBancoEx,
+        '.border-bottom:not(.aviso-busca-sem-resultado)',
+        'Nenhum exercício da comunidade encontrado para esta pesquisa.'
+    );
+
+    // =========================================================================
+    // 5. Modal de Exercício, Casos de Teste e Execução em Segundo Plano
+    // =========================================================================
     function atualizarContadorTestesVisiveis() {
         const checkboxes = document.querySelectorAll('#modal-container-testes .chk-teste-visivel');
         const checkedCount = Array.from(checkboxes).filter(chk => chk.checked).length;
-        const numSpan = document.getElementById('num-testes-visiveis');
-        const badge = document.getElementById('badge-contador-testes-visiveis');
+        const numSpan = $('num-testes-visiveis');
+        const badge = $('badge-contador-testes-visiveis');
         if (numSpan) numSpan.innerText = checkedCount;
 
         if (badge) {
@@ -2778,13 +2940,13 @@ int main() {
     }
 
     function obterModoExercicioModalAtual() {
-        const el = document.getElementById('modal-exercise-mode');
+        const el = $('modal-exercise-mode');
         return normalizarModoExercicio(el ? el.value : 'main_default');
     }
 
     function obterAssinaturaExtraidaModoFuncao() {
-        const txtFunc = document.getElementById('modal-function-template');
-        const sigInput = document.getElementById('modal-function-signature');
+        const txtFunc = $('modal-function-template');
+        const sigInput = $('modal-function-signature');
         const fonte = (txtFunc && txtFunc.value.trim()) ? txtFunc.value : (sigInput ? sigInput.value : '');
         const parsed = parsearAssinaturaFuncao(fonte);
         if (sigInput) {
@@ -2794,8 +2956,8 @@ int main() {
     }
 
     function atualizarVisibilidadeFloatPrecision() {
-        const boxFloat = document.getElementById('box-float-precision');
-        const labelIdentificada = document.getElementById('label-funcao-identificada');
+        const boxFloat = $('box-float-precision');
+        const labelIdentificada = $('label-funcao-identificada');
         const parsed = obterAssinaturaExtraidaModoFuncao();
 
         if (labelIdentificada) {
@@ -2932,8 +3094,8 @@ int main() {
     }
 
     function atualizarTodosItensTesteModo() {
-        const alertDica = document.getElementById('alert-dica-casos-teste');
-        const alertDicaVetores = document.getElementById('alert-dica-vetores-matrizes');
+        const alertDica = $('alert-dica-casos-teste');
+        const alertDicaVetores = $('alert-dica-vetores-matrizes');
         const modo = obterModoExercicioModalAtual();
         const parsed = (modo === 'function') ? obterAssinaturaExtraidaModoFuncao() : null;
 
@@ -2960,7 +3122,7 @@ int main() {
 
     function alternarModoExercicioModal(modo) {
         const modoNorm = normalizarModoExercicio(modo);
-        const inputMode = document.getElementById('modal-exercise-mode');
+        const inputMode = $('modal-exercise-mode');
         if (inputMode) inputMode.value = modoNorm;
 
         document.querySelectorAll('.mode-selector-btn').forEach(btn => {
@@ -2971,23 +3133,23 @@ int main() {
             }
         });
 
-        const boxMainDefault = document.getElementById('box-info-modo-main-default');
-        const boxMainCustom = document.getElementById('box-config-modo-main-custom');
-        const boxFunction = document.getElementById('box-config-modo-function');
+        const boxMainDefault = $('box-info-modo-main-default');
+        const boxMainCustom = $('box-config-modo-main-custom');
+        const boxFunction = $('box-config-modo-function');
 
         if (boxMainDefault) boxMainDefault.style.display = (modoNorm === 'main_default') ? 'block' : 'none';
         if (boxMainCustom) boxMainCustom.style.display = (modoNorm === 'main_custom') ? 'block' : 'none';
         if (boxFunction) boxFunction.style.display = (modoNorm === 'function') ? 'block' : 'none';
 
         if (modoNorm === 'main_custom') {
-            const txtTemplate = document.getElementById('modal-template-code');
+            const txtTemplate = $('modal-template-code');
             if (txtTemplate && !txtTemplate.value.trim()) {
                 definirValorTemplateMain(TEMPLATE_PADRAO_MAIN_CUSTOM);
             } else if (editorTemplateMainCM) {
                 setTimeout(() => editorTemplateMainCM.refresh(), 20);
             }
         } else if (modoNorm === 'function') {
-            const txtFuncTemplate = document.getElementById('modal-function-template');
+            const txtFuncTemplate = $('modal-function-template');
             if (txtFuncTemplate && !txtFuncTemplate.value.trim()) {
                 definirValorTemplateFuncao(TEMPLATE_PADRAO_MODO_FUNCAO);
             } else if (editorTemplateFuncCM) {
@@ -3005,16 +3167,14 @@ int main() {
         });
     });
 
-    const btnCopiarModeloTemplateEl = document.getElementById('btnCopiarModeloTemplate');
     if (btnCopiarModeloTemplateEl) {
         btnCopiarModeloTemplateEl.addEventListener('click', () => {
-            const txtTemplate = document.getElementById('modal-template-code');
+            const txtTemplate = $('modal-template-code');
             const conteudo = (txtTemplate && txtTemplate.value.trim()) ? txtTemplate.value : TEMPLATE_PADRAO_MAIN_CUSTOM;
             copiarParaAreaTransferencia(conteudo, "Modelo de código copiado para a área de transferência!");
         });
     }
 
-    const btnRestaurarModeloTemplateEl = document.getElementById('btnRestaurarModeloTemplate');
     if (btnRestaurarModeloTemplateEl) {
         btnRestaurarModeloTemplateEl.addEventListener('click', () => {
             definirValorTemplateMain(TEMPLATE_PADRAO_MAIN_CUSTOM);
@@ -3023,16 +3183,14 @@ int main() {
         });
     }
 
-    const btnCopiarModeloFuncaoEl = document.getElementById('btnCopiarModeloFuncao');
     if (btnCopiarModeloFuncaoEl) {
         btnCopiarModeloFuncaoEl.addEventListener('click', () => {
-            const txtFunc = document.getElementById('modal-function-template');
+            const txtFunc = $('modal-function-template');
             const conteudo = (txtFunc && txtFunc.value.trim()) ? txtFunc.value : TEMPLATE_PADRAO_MODO_FUNCAO;
             copiarParaAreaTransferencia(conteudo, "Modelo da função copiado para a área de transferência!");
         });
     }
 
-    const btnRestaurarModeloFuncaoEl = document.getElementById('btnRestaurarModeloFuncao');
     if (btnRestaurarModeloFuncaoEl) {
         btnRestaurarModeloFuncaoEl.addEventListener('click', () => {
             definirValorTemplateFuncao(TEMPLATE_PADRAO_MODO_FUNCAO);
@@ -3043,7 +3201,6 @@ int main() {
         });
     }
 
-    const inputFunctionTemplateEl = document.getElementById('modal-function-template');
     if (inputFunctionTemplateEl) {
         inputFunctionTemplateEl.addEventListener('input', () => {
             atualizarVisibilidadeFloatPrecision();
@@ -3133,7 +3290,6 @@ int main() {
         };
     }
 
-    const btnLimparTodosTestes = document.getElementById('btnLimparTodosTestes');
     if (btnLimparTodosTestes) {
         btnLimparTodosTestes.onclick = async () => {
             const confirmou = await confirmarAcao({
@@ -3206,15 +3362,15 @@ int main() {
 
     function formularioExercicioTemAlteracoes() {
         if (gerandoTestesIaEmAndamento && !execucaoAtualEmBackground) return true;
-        const titulo = document.getElementById('modal-titulo')?.value.trim() || '';
-        const desc = document.getElementById('modal-desc')?.value.trim() || '';
+        const titulo = $('modal-titulo')?.value.trim() || '';
+        const desc = $('modal-desc')?.value.trim() || '';
         if (titulo || desc) return true;
 
         const modoAtual = obterModoExercicioModalAtual();
-        if (modoAtual === 'main_custom' && (document.getElementById('modal-template-code')?.value || '').trim()) {
+        if (modoAtual === 'main_custom' && ($('modal-template-code')?.value || '').trim()) {
             return true;
         }
-        if (modoAtual === 'function' && (document.getElementById('modal-function-template')?.value || '').trim()) {
+        if (modoAtual === 'function' && ($('modal-function-template')?.value || '').trim()) {
             return true;
         }
 
@@ -3228,17 +3384,17 @@ int main() {
     }
 
     function coletarEValidarFormularioExercicio({ exigirTestes = true } = {}) {
-        const editId = document.getElementById('modal-exercicio-id')?.value || '';
-        const title = document.getElementById('modal-titulo')?.value.trim() || '';
+        const editId = $('modal-exercicio-id')?.value || '';
+        const title = $('modal-titulo')?.value.trim() || '';
         const folder = normalizarNomePastaCliente(inputModalPasta?.value);
-        const description = document.getElementById('modal-desc')?.value.trim() || '';
-        const isPrivate = document.getElementById('modal-exercicio-privado')?.checked || false;
-        const chkDefinirTempoEl = document.getElementById('chk-definir-tempo-limite');
+        const description = $('modal-desc')?.value.trim() || '';
+        const isPrivate = $('modal-exercicio-privado')?.checked || false;
+        const chkDefinirTempoEl = $('chk-definir-tempo-limite');
         const exerciseMode = obterModoExercicioModalAtual();
 
         let timeLimit = 5000;
         if (chkDefinirTempoEl && chkDefinirTempoEl.checked) {
-            const val = parseInt(document.getElementById('modal-tempo-limite')?.value, 10);
+            const val = parseInt($('modal-tempo-limite')?.value, 10);
             if (isNaN(val) || val < 100) {
                 mostrarToast("Informe um tempo limite válido (mínimo de 100 ms).", "warning");
                 return null;
@@ -3260,10 +3416,10 @@ int main() {
         let floatPrecision = 2;
 
         if (exerciseMode === 'main_custom') {
-            const rawTemplate = document.getElementById('modal-template-code')?.value || '';
+            const rawTemplate = $('modal-template-code')?.value || '';
             if (!rawTemplate.trim()) {
                 mostrarToast("Preencha o código-base (template) para o modo Main Personalizada.", "warning");
-                document.getElementById('modal-template-code')?.focus();
+                $('modal-template-code')?.focus();
                 return null;
             }
             const linhasTemplate = rawTemplate.replace(/\r\n/g, '\n').split('\n');
@@ -3271,18 +3427,18 @@ int main() {
             const temPrintOficial = linhasComHash.some(l => /\bprintf\s*\(/.test(l));
             if (!temPrintOficial) {
                 mostrarToast("No modo Main Personalizada, é obrigatório incluir pelo menos uma linha iniciada com ### contendo printf.", "warning");
-                document.getElementById('modal-template-code')?.focus();
+                $('modal-template-code')?.focus();
                 return null;
             }
             const hashSemPrintf = linhasComHash.find(l => !/\bprintf\s*\(/.test(l));
             if (hashSemPrintf) {
                 mostrarToast(`O marcador ### é exclusivo para comandos printf de avaliação. A linha "${hashSemPrintf.trim()}" não possui printf. Use *** para travar outras linhas.`, "warning");
-                document.getElementById('modal-template-code')?.focus();
+                $('modal-template-code')?.focus();
                 return null;
             }
             templateCode = rawTemplate;
         } else if (exerciseMode === 'function') {
-            const rawFuncTpl = document.getElementById('modal-function-template')?.value || '';
+            const rawFuncTpl = $('modal-function-template')?.value || '';
             const parsedSig = obterAssinaturaExtraidaModoFuncao();
             if (!parsedSig || !parsedSig.valido) {
                 if (parsedSig && parsedSig.isVoid) {
@@ -3290,19 +3446,29 @@ int main() {
                 } else {
                     mostrarToast("Não foi possível identificar o cabeçalho da função no código-base (ex: int somar(int a, int b)).", "warning");
                 }
-                document.getElementById('modal-function-template')?.focus();
+                $('modal-function-template')?.focus();
                 return null;
             }
             if (parsedSig.params.length === 0) {
                 mostrarToast("No Modo Função, declare pelo menos um parâmetro entre os parênteses da função (ex: int calcular(int n)).", "warning");
-                document.getElementById('modal-function-template')?.focus();
+                $('modal-function-template')?.focus();
+                return null;
+            }
+            if (rawFuncTpl.trim() && /^\s*###/m.test(rawFuncTpl)) {
+                mostrarToast("No Modo Função, o marcador ### não é utilizado. Use *** para travar o cabeçalho da função avaliada.", "warning");
+                $('modal-function-template')?.focus();
+                return null;
+            }
+            if (rawFuncTpl.trim() && !parsedSig.isLocked) {
+                mostrarToast("No Modo Função, é obrigatório travar com *** a linha do cabeçalho da função principal avaliada (ex: ***int somar(int a, int b) {).", "warning");
+                $('modal-function-template')?.focus();
                 return null;
             }
             templateCode = rawFuncTpl.trim()
                 ? rawFuncTpl
                 : `***${parsedSig.cleanSignature} {\n    int resultado = 0;\n    // Espaco livre para o aluno programar\n    \n***    return resultado;\n***}`;
             functionSignature = parsedSig.cleanSignature;
-            const precVal = parseInt(document.getElementById('modal-float-precision')?.value, 10);
+            const precVal = parseInt($('modal-float-precision')?.value, 10);
             if (!isNaN(precVal) && precVal >= 0 && precVal <= 10) {
                 floatPrecision = precVal;
             }
@@ -3360,27 +3526,27 @@ int main() {
         if (!snapshot) return;
         limparModalNovoExercicio();
 
-        document.getElementById('modalExercicioTituloCabecalho').textContent = snapshot.editId
+        $('modalExercicioTituloCabecalho').textContent = snapshot.editId
             ? 'Editar Exercício'
             : 'Cadastrar Novo Exercício';
-        document.getElementById('modal-exercicio-id').value = snapshot.editId || '';
-        document.getElementById('modal-titulo').value = snapshot.title || '';
+        $('modal-exercicio-id').value = snapshot.editId || '';
+        $('modal-titulo').value = snapshot.title || '';
         if (inputModalPasta) {
             inputModalPasta.value = normalizarNomePastaCliente(snapshot.folder);
             atualizarDropdownPastasModal();
             validarVisualPastaModal();
         }
-        document.getElementById('modal-desc').value = snapshot.description || '';
-        document.getElementById('modal-exercicio-privado').checked = !!snapshot.isPrivate;
+        $('modal-desc').value = snapshot.description || '';
+        $('modal-exercicio-privado').checked = !!snapshot.isPrivate;
 
         if (snapshot.timeLimit && Number(snapshot.timeLimit) !== 5000) {
-            document.getElementById('chk-definir-tempo-limite').checked = true;
-            document.getElementById('box-campo-tempo-limite').style.display = 'block';
-            document.getElementById('modal-tempo-limite').value = snapshot.timeLimit;
+            $('chk-definir-tempo-limite').checked = true;
+            $('box-campo-tempo-limite').style.display = 'block';
+            $('modal-tempo-limite').value = snapshot.timeLimit;
         } else {
-            document.getElementById('chk-definir-tempo-limite').checked = false;
-            document.getElementById('box-campo-tempo-limite').style.display = 'none';
-            document.getElementById('modal-tempo-limite').value = '5000';
+            $('chk-definir-tempo-limite').checked = false;
+            $('box-campo-tempo-limite').style.display = 'none';
+            $('modal-tempo-limite').value = '5000';
         }
 
         const modoEx = normalizarModoExercicio(snapshot.exerciseMode);
@@ -3391,13 +3557,13 @@ int main() {
             definirValorTemplateMain(snapshot.templateCode || '');
             definirValorTemplateFuncao('');
         }
-        const inputFuncSig = document.getElementById('modal-function-signature');
-        const inputFloatPrec = document.getElementById('modal-float-precision');
+        const inputFuncSig = $('modal-function-signature');
+        const inputFloatPrec = $('modal-float-precision');
         if (inputFuncSig) inputFuncSig.value = snapshot.functionSignature || '';
         if (inputFloatPrec) inputFloatPrec.value = (typeof snapshot.floatPrecision === 'number') ? snapshot.floatPrecision : 2;
         alternarModoExercicioModal(modoEx);
 
-        const containerTestes = document.getElementById('modal-container-testes');
+        const containerTestes = $('modal-container-testes');
         containerTestes.innerHTML = '';
         if (Array.isArray(snapshot.tests) && snapshot.tests.length > 0) {
             const hasAnyVisible = snapshot.tests.some(t => t.isVisible === true);
@@ -3410,7 +3576,7 @@ int main() {
         }
         atualizarContadorTestesVisiveis();
         atualizarTodosItensTesteModo();
-        $('#modalNovoExercicio').modal('show');
+        window.jQuery('#modalNovoExercicio').modal('show');
     }
 
     async function salvarExercicioEmSegundoPlano(estadoBg) {
@@ -3497,7 +3663,7 @@ int main() {
             execucaoAtualEmBackground = true;
             minimizandoParaBackground = true;
             atualizarBannerBackground();
-            $('#modalNovoExercicio').modal('hide');
+            window.jQuery('#modalNovoExercicio').modal('hide');
             mostrarToast(`Geração de "${dadosForm.title}" movida para segundo plano. O exercício será salvo automaticamente ao concluir.`, "info");
         };
     }
@@ -3518,7 +3684,7 @@ int main() {
                 avisoCancelamentoTestesExibido = true;
                 cancelarGeracaoTestesIA(true);
             }
-            $('#modalNovoExercicio').modal('hide');
+            window.jQuery('#modalNovoExercicio').modal('hide');
             limparModalNovoExercicio();
         };
     }
@@ -3560,22 +3726,22 @@ int main() {
                 }
 
                 if (res.ok && data.success) {
-                    $('#modalNovoExercicio').modal('hide');
+                    window.jQuery('#modalNovoExercicio').modal('hide');
                     limparModalNovoExercicio();
                     await carregarEstadoInicial(false);
 
                     if (!editId && data.exercicio && data.exercicio._id) {
-                        const labelTitulo = document.getElementById('modalSucessoTituloExercicio');
+                        const labelTitulo = $('modalSucessoTituloExercicio');
                         if (labelTitulo) labelTitulo.innerText = `"${data.exercicio.title}" salvo com sucesso!`;
 
-                        const btnModalTestar = document.getElementById('btnModalSucessoTestarEx');
+                        const btnModalTestar = $('btnModalSucessoTestarEx');
                         if (btnModalTestar) {
                             btnModalTestar.onclick = () => {
-                                $('#modalSucessoExercicio').modal('hide');
+                                window.jQuery('#modalSucessoExercicio').modal('hide');
                                 abrirVisualizadorAluno(`exerciseId=${data.exercicio._id}`);
                             };
                         }
-                        $('#modalSucessoExercicio').modal('show');
+                        window.jQuery('#modalSucessoExercicio').modal('show');
                     } else {
                         mostrarToast("Exercício atualizado com sucesso!", "success");
                     }
@@ -3591,12 +3757,12 @@ int main() {
         };
     }
 
-    $('#modalNovoExercicio').on('shown.bs.modal', () => {
+    window.jQuery('#modalNovoExercicio').on('shown.bs.modal', () => {
         if (editorTemplateMainCM) editorTemplateMainCM.refresh();
         if (editorTemplateFuncCM) editorTemplateFuncCM.refresh();
     });
 
-    $('#modalNovoExercicio').on('hidden.bs.modal', () => {
+    window.jQuery('#modalNovoExercicio').on('hidden.bs.modal', () => {
         if (minimizandoParaBackground) {
             minimizandoParaBackground = false;
             limparModalNovoExercicio();
@@ -3610,100 +3776,58 @@ int main() {
         limparModalNovoExercicio();
     });
 
-    if (btnSalvarNovaLista) {
-        btnSalvarNovaLista.onclick = async () => {
-            const title = nomeNovaLista?.value.trim();
-            const selecionados = [...exerciciosSelecionadosNovaLista];
-            const isPrivate = document.getElementById('chk-lista-privada')?.checked || false;
-            const editandoId = listaEmEdicaoId;
+    function limparModalNovoExercicio() {
+        const inputId = $('modal-exercicio-id');
+        const inputTitulo = $('modal-titulo');
+        const inputDesc = $('modal-desc');
+        const inputTempo = $('modal-tempo-limite');
+        const containerTestes = $('modal-container-testes');
+        const chkPrivado = $('modal-exercicio-privado');
+        const chkDefinirTempoEl = $('chk-definir-tempo-limite');
+        const boxCampoTempoEl = $('box-campo-tempo-limite');
+        const inputTemplate = $('modal-template-code');
+        const inputFuncTemplate = $('modal-function-template');
+        const inputFuncSig = $('modal-function-signature');
+        const inputFloatPrec = $('modal-float-precision');
 
-            if (!title) {
-                mostrarToast("Informe um nome para a lista.", "warning");
-                return;
-            }
-            if (selecionados.length === 0) {
-                mostrarToast("Selecione pelo menos um exercício para compor a lista.", "warning");
-                return;
-            }
-            btnSalvarNovaLista.disabled = true;
-            btnSalvarNovaLista.innerText = "Salvando Lista...";
-            try {
-                const url = editandoId ? `/judge/lista/${encodeURIComponent(editandoId)}` : '/judge/lista';
-                const method = editandoId ? 'PUT' : 'POST';
-                const res = await fetch(comLtik(url), {
-                    method,
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ title, exercises: selecionados, isPrivate })
-                });
-                let data = {};
-                try {
-                    data = await res.json();
-                } catch (_) {
-                    data = { error: await res.text() };
-                }
-                if (res.ok && data.success) {
-                    mostrarToast(editandoId ? "Lista atualizada com sucesso!" : "Lista criada com sucesso!", "success");
-                    sairModoEdicaoLista();
-                    await carregarEstadoInicial(false);
-                    irParaMeusArquivos('listas');
-                } else {
-                    mostrarToast(data.error || "Não autorizado", "danger");
-                }
-            } catch (err) {
-                mostrarToast("Erro de conexão ao salvar lista.", "danger");
-            } finally {
-                btnSalvarNovaLista.disabled = false;
-                btnSalvarNovaLista.innerText = listaEmEdicaoId ? "Salvar Alterações" : "Salvar Nova Lista";
-            }
-        };
-    }
+        if (inputId) inputId.value = '';
+        if (inputTitulo) inputTitulo.value = '';
+        if (inputModalPasta) {
+            inputModalPasta.value = '';
+            inputModalPasta.classList.remove('pasta-input-encontrada');
+        }
+        if (indicadorPastaExistente) indicadorPastaExistente.style.display = 'none';
+        if (inputDesc) inputDesc.value = '';
+        if (inputTempo) inputTempo.value = '5000';
+        if (chkPrivado) chkPrivado.checked = false;
+        if (chkDefinirTempoEl) chkDefinirTempoEl.checked = false;
+        if (boxCampoTempoEl) boxCampoTempoEl.style.display = 'none';
+        definirValorTemplateMain('');
+        definirValorTemplateFuncao('');
+        if (inputFuncSig) inputFuncSig.value = '';
+        if (inputFloatPrec) inputFloatPrec.value = '2';
 
-    function extrairJSONLeniente(texto) {
-        if (!texto || typeof texto !== 'string') return null;
-        let limpo = texto.trim();
-        const matchBloco = limpo.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
-        if (matchBloco && matchBloco[1]) {
-            limpo = matchBloco[1].trim();
-        }
-        const primeiroColchete = limpo.indexOf('[');
-        const primeiraChave = limpo.indexOf('{');
-        let inicio = -1;
-        let fim = -1;
-        if (primeiroColchete !== -1 && (primeiraChave === -1 || primeiroColchete < primeiraChave)) {
-            inicio = primeiroColchete;
-            fim = limpo.lastIndexOf(']');
-        } else if (primeiraChave !== -1) {
-            inicio = primeiraChave;
-            fim = limpo.lastIndexOf('}');
-        }
-        if (inicio !== -1 && fim !== -1 && fim >= inicio) {
-            limpo = limpo.substring(inicio, fim + 1);
-        }
-        return JSON.parse(limpo);
-    }
+        alternarModoExercicioModal('main_default');
 
-    async function copiarParaAreaTransferencia(texto, mensagemSucesso = "Copiado para a área de transferência!") {
-        try {
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                await navigator.clipboard.writeText(texto);
-            } else {
-                const ta = document.createElement('textarea');
-                ta.value = texto;
-                ta.style.position = 'fixed';
-                ta.style.opacity = '0';
-                document.body.appendChild(ta);
-                ta.focus();
-                ta.select();
-                document.execCommand('copy');
-                document.body.removeChild(ta);
-            }
-            mostrarToast(mensagemSucesso, 'success');
-        } catch (e) {
-            console.error("Erro ao copiar para clipboard:", e);
-            mostrarToast("Não foi possível copiar automaticamente. Selecione e copie manualmente.", "warning");
+        if (boxImportarTestesIA) boxImportarTestesIA.style.display = 'none';
+        if (txtImportarTestesJSON) txtImportarTestesJSON.value = '';
+        if (inputQtdTestesIA) {
+            inputQtdTestesIA.value = '50';
+            inputQtdTestesIA.disabled = false;
+        }
+        restaurarBotaoGerarTestesIA();
+
+        if (containerTestes) {
+            containerTestes.innerHTML = '';
+            const div = criarItemTesteHTML(1, '', '', true);
+            containerTestes.appendChild(div);
+            atualizarContadorTestesVisiveis();
         }
     }
 
+    // =========================================================================
+    // 6. Geração e Importação de Testes e Listas com IA
+    // =========================================================================
     function obterQuantidadeCasosTesteConfigurada() {
         const qtd = parseInt(inputQtdTestesIA?.value, 10);
         if (isNaN(qtd) || qtd < 1 || qtd > 500) {
@@ -3715,19 +3839,19 @@ int main() {
     }
 
     function gerarPromptTestesIA() {
-        const titulo = document.getElementById('modal-titulo')?.value.trim();
-        const desc = document.getElementById('modal-desc')?.value.trim();
+        const titulo = $('modal-titulo')?.value.trim();
+        const desc = $('modal-desc')?.value.trim();
         const modoAtual = obterModoExercicioModalAtual();
 
         if (!titulo) {
             mostrarToast("O Título do exercício é obrigatório para copiar o prompt.", "warning");
-            document.getElementById('modal-titulo')?.focus();
+            $('modal-titulo')?.focus();
             return null;
         }
 
         if (!desc) {
             mostrarToast("A Descrição da atividade é obrigatória para copiar o prompt.", "warning");
-            document.getElementById('modal-desc')?.focus();
+            $('modal-desc')?.focus();
             return null;
         }
 
@@ -3736,10 +3860,10 @@ int main() {
 
         let contextoModoPrompt = '';
         if (modoAtual === 'main_custom') {
-            const tpl = document.getElementById('modal-template-code')?.value || '';
+            const tpl = $('modal-template-code')?.value || '';
             if (!tpl.trim()) {
                 mostrarToast("Preencha o Código-Base (Template) antes de copiar o prompt no modo Main Personalizada.", "warning");
-                document.getElementById('modal-template-code')?.focus();
+                $('modal-template-code')?.focus();
                 return null;
             }
             contextoModoPrompt = `
@@ -3755,7 +3879,7 @@ Regras específicas deste modo:
 - Portanto, o campo "saida" de cada caso de teste deve corresponder EXATAMENTE à saída formatada pelos printf marcados com "###" no template acima.
 - Comentários com "//" podem ser usados nas entradas dos casos de teste para identificar o que cada entrada representa para o aluno, pois o sistema os remove antes do scanf.`;
         } else if (modoAtual === 'function') {
-            const tplFunc = document.getElementById('modal-function-template')?.value || '';
+            const tplFunc = $('modal-function-template')?.value || '';
             const parsed = obterAssinaturaExtraidaModoFuncao();
             if (!parsed || !parsed.valido) {
                 if (parsed && parsed.isVoid) {
@@ -3763,15 +3887,15 @@ Regras específicas deste modo:
                 } else {
                     mostrarToast("Defina o cabeçalho da função com pelo menos um parâmetro no código-base antes de copiar o prompt.", "warning");
                 }
-                document.getElementById('modal-function-template')?.focus();
+                $('modal-function-template')?.focus();
                 return null;
             }
             if (parsed.params.length === 0) {
                 mostrarToast("Defina o cabeçalho da função com pelo menos um parâmetro no código-base antes de copiar o prompt.", "warning");
-                document.getElementById('modal-function-template')?.focus();
+                $('modal-function-template')?.focus();
                 return null;
             }
-            const prec = parseInt(document.getElementById('modal-float-precision')?.value, 10);
+            const prec = parseInt($('modal-float-precision')?.value, 10);
             const precFinal = (!isNaN(prec) && prec >= 0 && prec <= 10) ? prec : 2;
             const listaParams = parsed.params.map((p, i) => {
                 let desc = `${i + 1}ª linha da entrada: parâmetro "${p.name}" (tipo ${p.type})`;
@@ -4050,7 +4174,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
             }
 
             if (res.ok && data.success) {
-                if (window.$) $('#modalImportarListaIA').modal('hide');
+                if (window.jQuery) window.jQuery('#modalImportarListaIA').modal('hide');
                 if (txtImportarListaJSON) txtImportarListaJSON.value = '';
                 if (inputImportarListaIATitulo) inputImportarListaIATitulo.value = '';
                 if (inputImportarListaIAAssunto) inputImportarListaIAAssunto.value = '';
@@ -4089,8 +4213,8 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
             const estaVisivel = boxImportarTestesIA.style.display !== 'none';
             boxImportarTestesIA.style.display = estaVisivel ? 'none' : 'block';
             if (!estaVisivel) {
-                const titulo = document.getElementById('modal-titulo')?.value.trim();
-                const desc = document.getElementById('modal-desc')?.value.trim();
+                const titulo = $('modal-titulo')?.value.trim();
+                const desc = $('modal-desc')?.value.trim();
                 if (!titulo || !desc) {
                     mostrarToast("Dica: Preencha o Título e a Descrição (obrigatórios) e, para saídas mais precisas, insira alguns casos de teste abaixo para servir de base.", "info", 5000);
                 }
@@ -4124,11 +4248,6 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
             aplicarImportacaoTestes(txtImportarTestesJSON?.value);
         };
     }
-
-    let gerandoTestesIaEmAndamento = false;
-    let controllerGeracaoTestesIA = null;
-    let jobGerarTestesIaAtivo = null;
-    let avisoCancelamentoTestesExibido = false;
 
     function restaurarBotaoGerarTestesIA() {
         if (btnCancelarGerarTestesIA) {
@@ -4172,30 +4291,6 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
             cancelarGeracaoTestesIA(true);
             mostrarToast("Geração de casos de teste cancelada. Os casos já gerados foram mantidos.", "info");
         };
-    }
-
-    function aguardarComAbort(ms, signal) {
-        return new Promise((resolve, reject) => {
-            if (signal && signal.aborted) {
-                const err = new Error('Operação cancelada.');
-                err.cancelled = true;
-                reject(err);
-                return;
-            }
-            const timer = setTimeout(() => {
-                if (signal) signal.removeEventListener('abort', onAbort);
-                resolve();
-            }, ms);
-            const onAbort = () => {
-                clearTimeout(timer);
-                const err = new Error('Operação cancelada.');
-                err.cancelled = true;
-                reject(err);
-            };
-            if (signal) {
-                signal.addEventListener('abort', onAbort, { once: true });
-            }
-        });
     }
 
     async function executarRequisicaoLoteIA(payloadLote, signal, atualizarRotuloFila) {
@@ -4338,18 +4433,18 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
         btnGerarTestesIA.onclick = async () => {
             if (gerandoTestesIaEmAndamento) return;
 
-            const titulo = document.getElementById('modal-titulo')?.value.trim() || '';
-            const desc = document.getElementById('modal-desc')?.value.trim() || '';
+            const titulo = $('modal-titulo')?.value.trim() || '';
+            const desc = $('modal-desc')?.value.trim() || '';
             const modoAtual = obterModoExercicioModalAtual();
 
             if (!titulo) {
                 mostrarToast("Informe o Título do exercício antes de gerar casos de teste com IA.", "warning");
-                document.getElementById('modal-titulo')?.focus();
+                $('modal-titulo')?.focus();
                 return;
             }
             if (!desc) {
                 mostrarToast("Informe a Descrição do exercício antes de gerar casos de teste com IA.", "warning");
-                document.getElementById('modal-desc')?.focus();
+                $('modal-desc')?.focus();
                 return;
             }
 
@@ -4358,21 +4453,21 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
 
             let templateCode = '';
             let assinatura = '';
-            const floatPrecision = parseInt(document.getElementById('modal-float-precision')?.value, 10);
+            const floatPrecision = parseInt($('modal-float-precision')?.value, 10);
 
             if (modoAtual === 'main_custom') {
-                templateCode = document.getElementById('modal-template-code')?.value || '';
+                templateCode = $('modal-template-code')?.value || '';
                 if (!templateCode.trim()) {
                     mostrarToast("Preencha o Código-Base (Template) antes de gerar testes no modo Main Personalizada.", "warning");
-                    document.getElementById('modal-template-code')?.focus();
+                    $('modal-template-code')?.focus();
                     return;
                 }
             } else if (modoAtual === 'function') {
-                templateCode = document.getElementById('modal-function-template')?.value || '';
+                templateCode = $('modal-function-template')?.value || '';
                 const parsed = obterAssinaturaExtraidaModoFuncao();
                 if (!parsed || !parsed.valido || !parsed.params || parsed.params.length === 0) {
                     mostrarToast("Defina uma assinatura de função válida com pelo menos um parâmetro antes de gerar testes.", "warning");
-                    document.getElementById('modal-function-template')?.focus();
+                    $('modal-function-template')?.focus();
                     return;
                 }
                 assinatura = parsed.cleanSignature;
@@ -4566,7 +4661,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
 
     if (btnAbrirModalImportarListaIA) {
         btnAbrirModalImportarListaIA.onclick = () => {
-            if (window.$) $('#modalImportarListaIA').modal('show');
+            if (window.jQuery) window.jQuery('#modalImportarListaIA').modal('show');
         };
     }
 
@@ -4674,8 +4769,8 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
         });
     }
 
-    if (window.$) {
-        $('#modalImportarListaIA').on('hidden.bs.modal', () => {
+    if (window.jQuery) {
+        window.jQuery('#modalImportarListaIA').on('hidden.bs.modal', () => {
             if (txtImportarListaJSON) txtImportarListaJSON.value = '';
             if (inputImportarListaIATitulo) inputImportarListaIATitulo.value = '';
             if (inputImportarListaIAAssunto) inputImportarListaIAAssunto.value = '';
@@ -4684,167 +4779,13 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
         });
     }
 
-    if (btnVincularLista) {
-        btnVincularLista.onclick = async () => {
-            const rad = document.querySelector('input[name="listaSelecionada"]:checked');
-            const activityIdMeta = document.querySelector('meta[name="activity-id"]');
-            const activityId = activityIdMeta ? activityIdMeta.content.trim() : '';
-            if (!rad) {
-                mostrarToast("Selecione uma lista de atividades primeiro.", "warning");
-                return;
-            }
-
-            const isEvaluative = chkLimiteTentativas ? chkLimiteTentativas.checked : false;
-            const maxAttempts = inputMaxTentativas ? parseInt(inputMaxTentativas.value, 10) || 3 : 3;
-            const hasTimeLimit = chkTempoAtividade ? chkTempoAtividade.checked : false;
-            const timeLimitMinutes = inputTempoAtividade ? parseInt(inputTempoAtividade.value, 10) || 0 : 0;
-            const suporteIaAtivo = !!(chkSuporteIA && chkSuporteIA.checked);
-            const aiSyntaxHints = suporteIaAtivo && !!(chkIaSyntax && chkIaSyntax.checked);
-            const aiLogicHints = suporteIaAtivo && !!(chkIaLogic && chkIaLogic.checked);
-            const aiLimitHintsEnabled = (aiSyntaxHints || aiLogicHints) && !!(chkIaLimitHints && chkIaLimitHints.checked);
-            const aiMaxHintsPerExercise = Math.max(parseInt(inputIaMaxHints?.value, 10) || 5, 1);
-            const aiMaxWarmthLevel = normalizarWarmthProf(selectIaMaxWarmth?.value);
-            const enableSyntaxGuide = chkGuiaEstruturas ? chkGuiaEstruturas.checked : true;
-
-            if ((isEvaluative && maxAttempts > 200) || (aiLimitHintsEnabled && aiMaxHintsPerExercise > 200)) {
-                mostrarToast("O teto máximo quando o limite de tentativas está ativo é 200.", "danger");
-                return;
-            }
-
-            async function executarVinculo(forcar = false) {
-                btnVincularLista.disabled = true;
-                btnVincularLista.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Submetendo...';
-                try {
-                    const res = await fetch(comLtik('/judge/atividade/vincular'), {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            activityId,
-                            listId: rad.value,
-                            isEvaluative,
-                            maxAttempts,
-                            hasTimeLimit,
-                            timeLimitMinutes,
-                            aiSyntaxHints,
-                            aiLogicHints,
-                            aiLimitHintsEnabled,
-                            aiMaxHintsPerExercise,
-                            aiMaxWarmthLevel,
-                            enableSyntaxGuide,
-                            force: forcar
-                        })
-                    });
-                    let data = {};
-                    try {
-                        data = await res.json();
-                    } catch (_) {
-                        data = { error: await res.text() };
-                    }
-                    if (data.requiresConfirmation) {
-                        const confirmou = await confirmarAcao({
-                            titulo: 'Substituição de Lista Ativa',
-                            mensagem: data.message,
-                            textoConfirmar: 'Sim, Trocar Lista',
-                            corConfirmar: 'btn-warning text-dark',
-                            icone: 'fa-exclamation-triangle text-warning'
-                        });
-
-                        if (confirmou) {
-                            await executarVinculo(true);
-                        }
-                        return;
-                    }
-                    if (res.ok && data.success) {
-                        mostrarToast("Lista de atividades submetida com sucesso!", "success");
-                        await carregarEstadoInicial();
-                    } else {
-                        mostrarToast(data.error || "Não autorizado", "danger");
-                    }
-                } catch (err) {
-                    mostrarToast("Erro de conexão ao vincular atividade.", "danger");
-                } finally {
-                    btnVincularLista.disabled = false;
-                    btnVincularLista.innerHTML = '<i class="fas fa-check-circle mr-2"></i> Submeter Lista de Atividades';
-                }
-            }
-            await executarVinculo(false);
-        };
-    }
-
-    function normalizarTextoBusca(txt) {
-        return (txt || '').toString().trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    }
-
-    function configurarBuscaComFiltro(inputEl, containerEl, seletorItens, mensagemVazia, onFiltroConcluido) {
-        if (!inputEl || !containerEl) return;
-
-        inputEl.addEventListener('input', () => {
-            const termo = normalizarTextoBusca(inputEl.value);
-            const itens = containerEl.querySelectorAll(seletorItens);
-            let visiveis = 0;
-
-            itens.forEach(item => {
-                const texto = normalizarTextoBusca(item.textContent);
-                const bateu = !termo || texto.includes(termo);
-                item.style.setProperty('display', bateu ? 'flex' : 'none', 'important');
-                if (bateu) visiveis++;
-            });
-
-            let avisoVazio = containerEl.querySelector('.aviso-busca-sem-resultado');
-            if (visiveis === 0 && itens.length > 0) {
-                if (!avisoVazio) {
-                    avisoVazio = document.createElement('div');
-                    avisoVazio.className = 'aviso-busca-sem-resultado text-center text-muted p-4 small w-100';
-                    avisoVazio.innerHTML = `<i class="fas fa-search mr-2"></i>${mensagemVazia || 'Nenhum resultado encontrado para a pesquisa.'}`;
-                    containerEl.appendChild(avisoVazio);
-                }
-            } else if (avisoVazio) {
-                avisoVazio.remove();
-            }
-
-            if (typeof onFiltroConcluido === 'function') {
-                onFiltroConcluido(visiveis, itens.length, termo);
-            }
-        });
-    }
-
-    // 1. Busca em "Minhas Listas"
-    configurarBuscaComFiltro(
-        inputBuscaLista,
-        containerListas,
-        '.list-group-item:not(.aviso-busca-sem-resultado)',
-        'Nenhuma lista encontrada para esta pesquisa.'
-    );
-
-    // 2. Busca global em todas as pastas de "Meus Exercícios"
-    if (inputBuscaExercicio) {
-        inputBuscaExercicio.addEventListener('input', () => {
-            renderizarMeusExercicios(window.todosMeusExerciciosCache || []);
-        });
-    }
-
-    // 3. Busca no "Banco de Listas da Comunidade"
-    configurarBuscaComFiltro(
-        inputBuscaBancoUniversal,
-        containerBancoUniversal,
-        '.list-group-item:not(.aviso-busca-sem-resultado)',
-        'Nenhuma lista da comunidade encontrada para esta pesquisa.'
-    );
-
-    // 4. Busca no "Banco de Exercícios da Comunidade"
-    configurarBuscaComFiltro(
-        inputBuscaBancoEx,
-        containerBancoEx,
-        '.border-bottom:not(.aviso-busca-sem-resultado)',
-        'Nenhum exercício da comunidade encontrado para esta pesquisa.'
-    );
-
-    let animTaxaAcertoFrame = null;
-
+    // =========================================================================
+    // 7. Painel da Turma, Ranking, Dossiê do Aluno, Diff e Inicialização
+    // =========================================================================
     function renderizarTaxaAcertoAnimada(taxaAlvo) {
         const alvo = Math.max(0, Math.min(100, Math.round(Number(taxaAlvo) || 0)));
-        const circle = circleTaxaAcerto || document.getElementById('circle-taxa-acerto');
-        const gauge = gaugeTaxaAcerto || document.getElementById('gauge-taxa-acerto');
+        const circle = circleTaxaAcerto || $('circle-taxa-acerto');
+        const gauge = gaugeTaxaAcerto || $('gauge-taxa-acerto');
         if (!circle) return;
 
         // Determina a cor com base na faixa:
@@ -5046,7 +4987,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
         alunoSelecionado = dadosTurmaCarregados.find(a => a.userId === userId);
         if (!alunoSelecionado) return;
 
-        document.getElementById('modalAlunoTitulo').innerHTML = `
+        $('modalAlunoTitulo').innerHTML = `
             <i class="fas fa-user-graduate mr-2 text-primary"></i> Submissões de: <strong>${escapeHtml(alunoSelecionado.userName)}</strong>
         `;
 
@@ -5056,13 +4997,13 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
         montarNavegacaoModal();
         carregarExercicioNoModal(0);
 
-        const btnRecompilar = document.getElementById('btnRecompilarCodigoAluno');
+        const btnRecompilar = $('btnRecompilarCodigoAluno');
         if (btnRecompilar) {
             btnRecompilar.onclick = async () => {
                 if (!submissaoAtivaParaCompilar) return;
 
-                const code = editorInspecaoCM ? editorInspecaoCM.getValue() : document.getElementById('modalInspecionarEditor').value;
-                const divResultado = document.getElementById('modalInspecionarResultado');
+                const code = editorInspecaoCM ? editorInspecaoCM.getValue() : $('modalInspecionarEditor').value;
+                const divResultado = $('modalInspecionarResultado');
                 const activityIdMeta = document.querySelector('meta[name="activity-id"]');
                 const activityId = activityIdMeta ? activityIdMeta.content.trim() : '';
 
@@ -5109,7 +5050,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
             };
         }
 
-        $('#modalHistoricoAluno').modal('show');
+        window.jQuery('#modalHistoricoAluno').modal('show');
     }
 
     function normalizarParaLaranjaDiff(str) {
@@ -5127,15 +5068,25 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
             .replace(/\[Saída truncada ao atingir o limite de 256 KiB[^\]]*\]/gi, '')
             .replace(/\r\n/g, '\n')
             .replace(/\r/g, '\n');
-        const trimmed = s.endsWith('\n') ? s.slice(0, -1) : s;
-        if (trimmed === '') return [];
-        return trimmed.split('\n').map(line => {
+
+        const lines = s.split('\n').map(line => {
             let l = line.trimEnd();
             if (l.includes('{') || l.includes('}')) {
                 l = l.replace(/\{\s*/g, '{').replace(/\s*\}/g, '}').replace(/\s*,\s*/g, ', ');
             }
             return l;
         });
+
+        // Remove linhas em branco apenas no início e no fim (alinhado ao .trim() do normalize() no backend),
+        // preservando integralmente linhas em branco entre mensagens.
+        while (lines.length > 0 && lines[0] === '') lines.shift();
+        while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+
+        if (lines.length > 0) {
+            lines[0] = lines[0].trimStart();
+        }
+
+        return lines;
     }
 
     function renderizarDiffVisualSaida(gotRaw, expectedRaw) {
@@ -5387,7 +5338,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
     }
 
     function renderizarFeedbackModalProfessor(data) {
-        const divResultado = document.getElementById('modalInspecionarResultado');
+        const divResultado = $('modalInspecionarResultado');
         if (!divResultado) return;
         if (!data || !data.status) {
             divResultado.innerHTML = '';
@@ -5416,7 +5367,6 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
         const pct = typeof data.percentage === 'number' ? data.percentage : (data.status === 'Accepted' ? 100 : 0);
         const passed = typeof data.passedCount === 'number' ? data.passedCount : (data.status === 'Accepted' ? data.totalCount : 0);
         const total = typeof data.totalCount === 'number' ? data.totalCount : 0;
-        const testNum = (typeof data.testIndex === 'number') ? (data.testIndex + 1) : null;
 
         let badgeTestes = '';
         if (total > 0) {
@@ -5530,10 +5480,10 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
     }
 
     async function carregarCodigoESubmissaoModal(codePath, exId, exTitle, subId) {
-        const labelArquivo = document.getElementById('labelInspecaoArquivo');
-        const divResultado = document.getElementById('modalInspecionarResultado');
-        const btnCompilar = document.getElementById('btnRecompilarCodigoAluno');
-        const btnCopiar = document.getElementById('btnCopiarCodigoAluno');
+        const labelArquivo = $('labelInspecaoArquivo');
+        const divResultado = $('modalInspecionarResultado');
+        const btnCompilar = $('btnRecompilarCodigoAluno');
+        const btnCopiar = $('btnCopiarCodigoAluno');
 
         if (labelArquivo) {
             labelArquivo.innerHTML = `<i class="fas fa-code mr-1"></i> Inspecionando: <strong>${escapeHtml(exTitle)}</strong>`;
@@ -5541,7 +5491,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
         if (editorInspecaoCM) {
             editorInspecaoCM.setValue("// Carregando código e log do MinIO...");
         } else {
-            document.getElementById('modalInspecionarEditor').value = "// Carregando código e log do MinIO...";
+            $('modalInspecionarEditor').value = "// Carregando código e log do MinIO...";
         }
         if (divResultado) {
             divResultado.innerHTML = '<div class="alert alert-light py-2 small border text-muted shadow-sm"><i class="fas fa-spinner fa-spin mr-1"></i> Carregando log da execução...</div>';
@@ -5560,7 +5510,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                     editorInspecaoCM.setValue(d.code || '// Sem código gravado.');
                     editorInspecaoCM.refresh();
                 } else {
-                    document.getElementById('modalInspecionarEditor').value = d.code || '// Sem código gravado.';
+                    $('modalInspecionarEditor').value = d.code || '// Sem código gravado.';
                 }
                 if (btnCompilar) btnCompilar.disabled = false;
                 if (btnCopiar) btnCopiar.disabled = false;
@@ -5571,7 +5521,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                 if (editorInspecaoCM) {
                     editorInspecaoCM.setValue(msgErro);
                 } else {
-                    document.getElementById('modalInspecionarEditor').value = msgErro;
+                    $('modalInspecionarEditor').value = msgErro;
                 }
                 if (btnCompilar) btnCompilar.disabled = true;
                 if (btnCopiar) btnCopiar.disabled = true;
@@ -5583,7 +5533,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
             if (editorInspecaoCM) {
                 editorInspecaoCM.setValue("// Erro de conexão ao buscar arquivo no MinIO.");
             } else {
-                document.getElementById('modalInspecionarEditor').value = "// Erro de conexão ao buscar arquivo no MinIO.";
+                $('modalInspecionarEditor').value = "// Erro de conexão ao buscar arquivo no MinIO.";
             }
             if (btnCompilar) btnCompilar.disabled = true;
             if (btnCopiar) btnCopiar.disabled = true;
@@ -5594,7 +5544,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
     }
 
     function montarNavegacaoModal() {
-        const container = document.getElementById('modalContainerNavExercicios');
+        const container = $('modalContainerNavExercicios');
         if (!container) return;
         container.innerHTML = '';
 
@@ -5653,8 +5603,8 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
             container.appendChild(btn);
         });
 
-        const btnAnt = document.getElementById('modalBtnExAnterior');
-        const btnProx = document.getElementById('modalBtnExProximo');
+        const btnAnt = $('modalBtnExAnterior');
+        const btnProx = $('modalBtnExProximo');
         if (btnAnt) {
             btnAnt.disabled = (indiceExercicioModal === 0);
             btnAnt.onclick = () => carregarExercicioNoModal(indiceExercicioModal - 1);
@@ -5672,8 +5622,8 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
         const exAtual = listaExerciciosModal[indiceExercicioModal];
         montarNavegacaoModal();
 
-        const tituloEl = document.getElementById('modalTituloExercicioAtivo');
-        const badgeStatus = document.getElementById('modalBadgeStatusExercicio');
+        const tituloEl = $('modalTituloExercicioAtivo');
+        const badgeStatus = $('modalBadgeStatusExercicio');
         if (tituloEl) tituloEl.innerText = `Exercício ${index + 1}: ${exAtual.title}`;
 
         const acertosEx = alunoSelecionado.submissoesAcertos ? alunoSelecionado.submissoesAcertos.filter(s => String(s.exerciseId) === String(exAtual.exerciseId)) : [];
@@ -5692,14 +5642,10 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
             }
         }
 
-        const countAcertosEl = document.getElementById('count-acertos');
-        const countErrosEl = document.getElementById('count-erros');
-        if (countAcertosEl) countAcertosEl.innerText = acertosEx.length;
-        if (countErrosEl) countErrosEl.innerText = errosEx.length;
 
-        const boxPlacarAcertos = document.getElementById('box-placar-acertos');
-        const boxPlacarErros = document.getElementById('box-placar-erros');
-        const boxPlacarTaxa = document.getElementById('box-placar-taxa');
+        const boxPlacarAcertos = $('box-placar-acertos');
+        const boxPlacarErros = $('box-placar-erros');
+        const boxPlacarTaxa = $('box-placar-taxa');
         if (boxPlacarAcertos) boxPlacarAcertos.innerText = acertosEx.length;
         if (boxPlacarErros) boxPlacarErros.innerText = errosEx.length;
 
@@ -5715,14 +5661,14 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
             }
         }
 
-        const labelArquivo = document.getElementById('labelInspecaoArquivo');
-        const divResultado = document.getElementById('modalInspecionarResultado');
-        const btnCompilar = document.getElementById('btnRecompilarCodigoAluno');
+        const labelArquivo = $('labelInspecaoArquivo');
+        const divResultado = $('modalInspecionarResultado');
+        const btnCompilar = $('btnRecompilarCodigoAluno');
 
         if (editorInspecaoCM) {
             editorInspecaoCM.setValue('// Selecione um envio acima para carregar o código...');
         } else {
-            document.getElementById('modalInspecionarEditor').value = '// Selecione um envio acima para carregar o código...';
+            $('modalInspecionarEditor').value = '// Selecione um envio acima para carregar o código...';
         }
 
         divResultado.innerHTML = '';
@@ -5747,7 +5693,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
         todasSubmissoesEx.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         const enviosEx = todasSubmissoesEx.slice(0, maxSubmissionHistory);
 
-        const tbodySubmissoes = document.getElementById('tbody-modal-submissoes');
+        const tbodySubmissoes = $('tbody-modal-submissoes');
         if (tbodySubmissoes) {
             tbodySubmissoes.innerHTML = '';
             if (enviosEx.length === 0) {
@@ -5783,19 +5729,19 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
             }
         }
 
-        $('#modalHistoricoAluno').find('.btn-carregar-codigo').off('click').on('click', function () {
+        window.jQuery('#modalHistoricoAluno').find('.btn-carregar-codigo').off('click').on('click', function () {
             const codePath = this.dataset.codepath;
             const exId = this.dataset.ex;
             const exTitle = this.dataset.title;
             const subId = this.dataset.subid;
 
-            $('#modalHistoricoAluno tr').removeClass('table-active');
-            $(this).closest('tr').addClass('table-active');
+            window.jQuery('#modalHistoricoAluno tr').removeClass('table-active');
+            window.jQuery(this).closest('tr').addClass('table-active');
 
             carregarCodigoESubmissaoModal(codePath, exId, exTitle, subId);
         });
 
-        const primeiroBotao = $('#modalHistoricoAluno #tbody-modal-submissoes .btn-carregar-codigo').first();
+        const primeiroBotao = window.jQuery('#modalHistoricoAluno #tbody-modal-submissoes .btn-carregar-codigo').first();
         if (primeiroBotao.length > 0) {
             primeiroBotao.closest('tr').addClass('table-active');
             const codePath = primeiroBotao.data('codepath');
@@ -5810,61 +5756,12 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
             if (editorInspecaoCM) {
                 editorInspecaoCM.setValue('// Este aluno ainda não enviou código para este exercício.');
             } else {
-                document.getElementById('modalInspecionarEditor').value = '// Este aluno ainda não enviou código para este exercício.';
+                $('modalInspecionarEditor').value = '// Este aluno ainda não enviou código para este exercício.';
             }
             divResultado.innerHTML = '';
             btnCompilar.disabled = true;
             if (btnCopiarCodigoAluno) btnCopiarCodigoAluno.disabled = true;
             submissaoAtivaParaCompilar = null;
-        }
-    }
-
-    function limparModalNovoExercicio() {
-        const inputId = document.getElementById('modal-exercicio-id');
-        const inputTitulo = document.getElementById('modal-titulo');
-        const inputDesc = document.getElementById('modal-desc');
-        const inputTempo = document.getElementById('modal-tempo-limite');
-        const containerTestes = document.getElementById('modal-container-testes');
-        const chkPrivado = document.getElementById('modal-exercicio-privado');
-        const chkDefinirTempoEl = document.getElementById('chk-definir-tempo-limite');
-        const boxCampoTempoEl = document.getElementById('box-campo-tempo-limite');
-        const inputTemplate = document.getElementById('modal-template-code');
-        const inputFuncTemplate = document.getElementById('modal-function-template');
-        const inputFuncSig = document.getElementById('modal-function-signature');
-        const inputFloatPrec = document.getElementById('modal-float-precision');
-
-        if (inputId) inputId.value = '';
-        if (inputTitulo) inputTitulo.value = '';
-        if (inputModalPasta) {
-            inputModalPasta.value = '';
-            inputModalPasta.classList.remove('pasta-input-encontrada');
-        }
-        if (indicadorPastaExistente) indicadorPastaExistente.style.display = 'none';
-        if (inputDesc) inputDesc.value = '';
-        if (inputTempo) inputTempo.value = '5000';
-        if (chkPrivado) chkPrivado.checked = false;
-        if (chkDefinirTempoEl) chkDefinirTempoEl.checked = false;
-        if (boxCampoTempoEl) boxCampoTempoEl.style.display = 'none';
-        definirValorTemplateMain('');
-        definirValorTemplateFuncao('');
-        if (inputFuncSig) inputFuncSig.value = '';
-        if (inputFloatPrec) inputFloatPrec.value = '2';
-
-        alternarModoExercicioModal('main_default');
-
-        if (boxImportarTestesIA) boxImportarTestesIA.style.display = 'none';
-        if (txtImportarTestesJSON) txtImportarTestesJSON.value = '';
-        if (inputQtdTestesIA) {
-            inputQtdTestesIA.value = '50';
-            inputQtdTestesIA.disabled = false;
-        }
-        restaurarBotaoGerarTestesIA();
-
-        if (containerTestes) {
-            containerTestes.innerHTML = '';
-            const div = criarItemTesteHTML(1, '', '', true);
-            containerTestes.appendChild(div);
-            atualizarContadorTestesVisiveis();
         }
     }
 
@@ -5900,7 +5797,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                         tabGerenciarLink.classList.add('disabled');
                         tabGerenciarLink.setAttribute('title', 'Vincule uma lista primeiro para liberar esta aba');
                     }
-                    if (window.$ && tabArquivosLink) {
+                    if (window.jQuery && tabArquivosLink) {
                         irParaMeusArquivos('listas');
                     }
                     await carregarEstadoInicial(false);
@@ -5916,7 +5813,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
         };
     }
 
-    if (window.$) {
+    if (window.jQuery) {
         const abasLazyIds = new Set([
             'tab-arquivos-link',
             'subtab-minhas-listas-link',
@@ -5926,7 +5823,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
             'pill-meus-ex',
             'pill-comunidade-ex'
         ]);
-        $('a[data-toggle="tab"], a[data-toggle="pill"]').on('shown.bs.tab', function (e) {
+        window.jQuery('a[data-toggle="tab"], a[data-toggle="pill"]').on('shown.bs.tab', function (e) {
             const targetId = e && e.target ? e.target.id : '';
             if (targetId === 'tab-gerenciar-link' && idListaAtivaVinculada) {
                 carregarMetricasTurma();
