@@ -1,4 +1,5 @@
 const Minio = require('minio');
+const infraHealth = require('./infraHealthService');
 
 const minioClient = new Minio.Client({
     endPoint: process.env.MINIO_ENDPOINT || 'localhost',
@@ -11,16 +12,32 @@ const minioClient = new Minio.Client({
 const MAX_SUBMISSION_HISTORY = parseInt(process.env.MAX_SUBMISSION_HISTORY, 10) || 100;
 const BUCKET_NAME = process.env.MINIO_NAME || 'arquivos-alunos';
 
+async function executarMinio(operacao, fn) {
+    try {
+        const res = await fn();
+        infraHealth.registrarSucessoServico('minio');
+        return res;
+    } catch (err) {
+        if (err && !infraHealth.isErroMinioNaoEncontrado(err)) {
+            err.infraService = 'minio';
+            infraHealth.registrarFalhaServico('minio', `minio.${operacao}`, err);
+        }
+        throw err;
+    }
+}
+
 async function initMinio() {
     try {
-        console.log("Verificando bucket no MinIO...");
-        const exists = await minioClient.bucketExists(BUCKET_NAME);
-        if (!exists) {
-            await minioClient.makeBucket(BUCKET_NAME, 'us-east-1');
-            console.log(`Bucket '${BUCKET_NAME}' criado com sucesso.`);
-        } else {
-            console.log(`Bucket '${BUCKET_NAME}' já existe.`);
-        }
+        return await executarMinio('initMinio', async () => {
+            console.log("Verificando bucket no MinIO...");
+            const exists = await minioClient.bucketExists(BUCKET_NAME);
+            if (!exists) {
+                await minioClient.makeBucket(BUCKET_NAME, 'us-east-1');
+                console.log(`Bucket '${BUCKET_NAME}' criado com sucesso.`);
+            } else {
+                console.log(`Bucket '${BUCKET_NAME}' já existe.`);
+            }
+        });
     } catch (err) {
         console.error("Erro de conexão com o MinIO:", err.message);
         throw err;
@@ -51,8 +68,10 @@ async function salvarRascunho(userId, activityId, exerciseId, code, session = nu
     const eSafe = validarSegmentoCaminho(exerciseId, 'exerciseId');
     const objectName = `drafts/${uSafe}/${aSafe}/${eSafe}.c`;
     const buffer = Buffer.from(code, 'utf-8');
-    await minioClient.putObject(BUCKET_NAME, objectName, buffer);
-    return objectName;
+    return executarMinio('salvarRascunho', async () => {
+        await minioClient.putObject(BUCKET_NAME, objectName, buffer);
+        return objectName;
+    });
 }
 
 // Lê rascunho isolado por exercício e atividade da disciplina
@@ -62,22 +81,37 @@ async function lerRascunho(userId, activityId, exerciseId, session = null) {
     const aSafe = validarSegmentoCaminho(activityId, 'activityId');
     const eSafe = validarSegmentoCaminho(exerciseId, 'exerciseId');
     const objectName = `drafts/${uSafe}/${aSafe}/${eSafe}.c`;
-    const stream = await minioClient.getObject(BUCKET_NAME, objectName);
-    return new Promise((resolve, reject) => {
-        let data = '';
-        stream.on('data', chunk => data += chunk);
-        stream.on('end', () => resolve(data));
-        stream.on('error', err => reject(err));
+    return executarMinio('lerRascunho', async () => {
+        const stream = await minioClient.getObject(BUCKET_NAME, objectName);
+        return new Promise((resolve, reject) => {
+            let data = '';
+            stream.on('data', chunk => data += chunk);
+            stream.on('end', () => resolve(data));
+            stream.on('error', err => reject(err));
+        });
     });
 }
 
 // Salva arquivos genéricos de texto/JSON (usado para o log bruto)
 async function salvarArquivo(caminho, conteudo) {
     const buffer = Buffer.from(conteudo || '', 'utf-8');
-    await minioClient.putObject(BUCKET_NAME, caminho, buffer, buffer.length, {
-        'Content-Type': 'application/json; charset=utf-8'
+    return executarMinio('salvarArquivo', async () => {
+        await minioClient.putObject(BUCKET_NAME, caminho, buffer, buffer.length, {
+            'Content-Type': 'application/json; charset=utf-8'
+        });
+        return caminho;
     });
-    return caminho;
+}
+
+async function removerArquivoSeguro(caminho) {
+    if (!caminho || caminho === 'preview') return;
+    try {
+        const objectName = String(caminho).replace(/^\/+/, '');
+        if (!objectName || objectName.includes('..') || objectName.includes('\\')) return;
+        await minioClient.removeObject(BUCKET_NAME, objectName);
+    } catch {
+        // Melhor esforço no rollback compensatório
+    }
 }
 
 // Histórico de submissões mantidas por exercício do aluno (as 10 últimas no total, protegendo sempre o código mais rápido)
@@ -144,9 +178,10 @@ async function arquivarSubmissao(userId, activityId, exerciseId, code, caminhoPr
 
     const timestamp = Date.now();
     const nomeArquivo = `${prefixo}${timestamp}.c`;
-    await minioClient.putObject(BUCKET_NAME, nomeArquivo, Buffer.from(code, 'utf-8'));
-
-    return nomeArquivo;
+    return executarMinio('arquivarSubmissao', async () => {
+        await minioClient.putObject(BUCKET_NAME, nomeArquivo, Buffer.from(code, 'utf-8'));
+        return nomeArquivo;
+    });
 }
 
 // Lê arquivo do MinIO por caminho
@@ -173,17 +208,19 @@ async function lerArquivoPorPath(caminho) {
         });
     };
 
-    try {
-        return await lerDoBucket(BUCKET_NAME);
-    } catch (err) {
-        if (err.code === 'NoSuchKey' && BUCKET_NAME !== 'arquivos-alunos') {
-            try {
-                return await lerDoBucket('arquivos-alunos');
-            } catch { }
+    return executarMinio('lerArquivoPorPath', async () => {
+        try {
+            return await lerDoBucket(BUCKET_NAME);
+        } catch (err) {
+            if (err.code === 'NoSuchKey' && BUCKET_NAME !== 'arquivos-alunos') {
+                try {
+                    return await lerDoBucket('arquivos-alunos');
+                } catch { }
+            }
+            console.error(`[MinIO] Erro ao obter objeto "${objectName}":`, err.message);
+            throw err;
         }
-        console.error(`[MinIO] Erro ao obter objeto "${objectName}":`, err.message);
-        throw err;
-    }
+    });
 }
 
 // Limpa arquivos de uma atividade ao remiver da submissão
@@ -228,8 +265,10 @@ async function salvarRascunhoProfessor(profId, exerciseId, code) {
     const eSafe = validarSegmentoCaminho(exerciseId, 'exerciseId');
     const objectName = `professores/${pSafe}/solucoes/${eSafe}.c`;
     const buffer = Buffer.from(code || '', 'utf-8');
-    await minioClient.putObject(BUCKET_NAME, objectName, buffer);
-    return objectName;
+    return executarMinio('salvarRascunhoProfessor', async () => {
+        await minioClient.putObject(BUCKET_NAME, objectName, buffer);
+        return objectName;
+    });
 }
 
 // Lê a solução/rascunho único do professor por exercício
@@ -237,12 +276,14 @@ async function lerRascunhoProfessor(profId, exerciseId) {
     const pSafe = validarSegmentoCaminho(profId, 'profId');
     const eSafe = validarSegmentoCaminho(exerciseId, 'exerciseId');
     const objectName = `professores/${pSafe}/solucoes/${eSafe}.c`;
-    const stream = await minioClient.getObject(BUCKET_NAME, objectName);
-    return new Promise((resolve, reject) => {
-        let data = '';
-        stream.on('data', chunk => data += chunk);
-        stream.on('end', () => resolve(data));
-        stream.on('error', err => reject(err));
+    return executarMinio('lerRascunhoProfessor', async () => {
+        const stream = await minioClient.getObject(BUCKET_NAME, objectName);
+        return new Promise((resolve, reject) => {
+            let data = '';
+            stream.on('data', chunk => data += chunk);
+            stream.on('end', () => resolve(data));
+            stream.on('error', err => reject(err));
+        });
     });
 }
 
@@ -267,6 +308,7 @@ module.exports = {
     lerRascunhoProfessor,
     removerRascunhoProfessor,
     salvarArquivo,
+    removerArquivoSeguro,
     arquivarSubmissao,
     lerArquivoPorPath,
     limparArquivosAtividade

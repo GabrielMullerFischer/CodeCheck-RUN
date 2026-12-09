@@ -7,6 +7,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const urlParams = new URLSearchParams(window.location.search);
     const ltiToken = urlParams.get('ltik') || document.querySelector('meta[name="ltik"]')?.content || '';
+    const moodleReturnUrl = (document.querySelector('meta[name="return-url"]')?.content || '').trim();
     const activityIdMeta = document.querySelector('meta[name="activity-id"]');
     const activityId = activityIdMeta ? activityIdMeta.content.trim() : '';
     const listId = urlParams.get('listId') || '';
@@ -64,6 +65,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             labelHistoricoSub: $('labelHistoricoSub')
         },
         guia: {
+            btnSairMoodle: $('btnSairMoodle'),
             containerBtnGuiaEstruturas: $('container-btn-guia-estruturas'),
             btnAbrirGuiaEstruturas: $('btnAbrirGuiaEstruturas'),
             btnFecharGuiaEstruturas: $('btnFecharGuiaEstruturas'),
@@ -114,7 +116,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         navHistoricoSubmissoes, btnSubAnterior, btnSubProximo, labelHistoricoSub
     } = dom.submissao;
     const {
-        containerBtnGuiaEstruturas, btnAbrirGuiaEstruturas, btnFecharGuiaEstruturas,
+        btnSairMoodle, containerBtnGuiaEstruturas, btnAbrirGuiaEstruturas, btnFecharGuiaEstruturas,
         painelConteudoPadraoEsquerda, painelGuiaEstruturas, badgeLinguagemGuia,
         inputBuscaGuiaEstruturas, containerCategoriasGuia, containerItensGuia
     } = dom.guia;
@@ -170,12 +172,46 @@ document.addEventListener('DOMContentLoaded', async () => {
     let intervaloStatusIaAluno = null;
     let ultimoEstadoFilaIA = null;
     let avisoDemoraIaConfirmado = false;
+    let professorAiWarmthBase = null;
+    let mapaTempIaProfessorPorExercicio = {};
     const ehPreviewProfessor = urlParams.get('mode') === 'preview' || !activityId || activityId === 'preview';
+
+    function notificarTempIaProfessor(exIdOverride) {
+        if (!professorAiWarmthBase) return;
+        const exAtual = (Array.isArray(listaExercicios) && typeof indiceAtual === 'number') ? listaExercicios[indiceAtual] : null;
+        const exId = exIdOverride || (exAtual ? exAtual._id : '') || exerciseIdParam || '';
+        const current = (exId && typeof mapaTempIaProfessorPorExercicio[String(exId)] === 'number')
+            ? mapaTempIaProfessorPorExercicio[String(exId)]
+            : null;
+        if (window.parent && window.parent !== window) {
+            try {
+                window.parent.postMessage({
+                    type: 'codecheck:professorAiWarmth',
+                    payload: {
+                        current,
+                        max: professorAiWarmthBase.max,
+                        isLinkedList: !!professorAiWarmthBase.isLinkedList
+                    }
+                }, window.location.origin);
+            } catch { }
+        }
+    }
     const AI_FETCH_TIMEOUT_MS = 185000;
     const AI_CANCEL_COOLDOWN_MS = 10000;
     const mapaTimerReabilitarDicaCancelada = {};
     let tokenCompilacaoEmAndamentoIA = null;
     let exercicioCompilacaoEmAndamentoIA = null;
+    let submissaoEmAndamento = false;
+    let cancelarSubmissaoAtiva = null;
+    let testeCustomEmAndamento = false;
+    let cancelarTesteCustomAtivo = null;
+
+    function gerarJobIdLocal() {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+            return window.crypto.randomUUID();
+        }
+        return `job-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    }
 
     let enableSyntaxGuideAtividade = true;
     let linguagemAtivaGuia = 'c';
@@ -302,7 +338,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    const temaSalvo = localStorage.getItem('codecheck_editor_theme') || 'dracula';
+    const TEMAS_CODEMIRROR_VALIDOS = new Set(
+        (window.CodeCheckCSyntax && Array.isArray(window.CodeCheckCSyntax.TEMAS_VALIDOS))
+            ? window.CodeCheckCSyntax.TEMAS_VALIDOS
+            : [
+                'vscode-dark', 'tokyo-night', 'dracula', 'monokai', 'material-darker',
+                'darcula', 'nord', 'ayu-mirage', 'cobalt', 'default', 'eclipse', 'idea'
+            ]
+    );
+    const temaSalvoRaw = localStorage.getItem('codecheck_editor_theme') || 'dracula';
+    const temaSalvo = TEMAS_CODEMIRROR_VALIDOS.has(temaSalvoRaw) ? temaSalvoRaw : 'dracula';
     if (selectTemaEditor) selectTemaEditor.value = temaSalvo;
 
     const editorCM = CodeMirror.fromTextArea(textareaEl, {
@@ -319,6 +364,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             "Ctrl-Space": "autocomplete"
         }
     });
+    if (window.CodeCheckCSyntax && typeof window.CodeCheckCSyntax.aplicarRealceSematicoC === 'function') {
+        window.CodeCheckCSyntax.aplicarRealceSematicoC(editorCM);
+    }
 
     function obterModoExercicio(ex) {
         if (!ex || !ex.exerciseMode) return 'main_default';
@@ -543,7 +591,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (selectTemaEditor) {
         selectTemaEditor.addEventListener('change', () => {
-            const novoTema = selectTemaEditor.value;
+            const novoTema = TEMAS_CODEMIRROR_VALIDOS.has(selectTemaEditor.value) ? selectTemaEditor.value : 'dracula';
             editorCM.setOption('theme', novoTema);
             localStorage.setItem('codecheck_editor_theme', novoTema);
         });
@@ -625,7 +673,25 @@ document.addEventListener('DOMContentLoaded', async () => {
         }, 50);
     }
 
-    function atualizarStatusAutoSave(tipo) {
+    function renderizarAlertaErroServidor(data, fallbackMsg, extraClass = '') {
+        const cls = extraClass ? ` ${extraClass}` : '';
+        if (data && data.serviceDown) {
+            return `
+                <div class="alert alert-warning py-2 text-dark border-warning shadow-sm${cls}">
+                    <div class="d-flex align-items-start">
+                        <i class="fas fa-exclamation-triangle text-warning mr-2 mt-1"></i>
+                        <div>
+                            <strong>Serviço temporariamente indisponível</strong><br>
+                            <span>${escapeHtml(data.error || fallbackMsg)}</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+        return `<div class="alert alert-danger py-2${cls}">${escapeHtml(data?.error || fallbackMsg)}</div>`;
+    }
+
+    function atualizarStatusAutoSave(tipo, detalhe = '') {
         const el = $('statusAutoSave');
         if (!el) return;
         if (timerStatusAutoSave) clearTimeout(timerStatusAutoSave);
@@ -637,6 +703,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         } else if (tipo === 'servidor') {
             el.innerHTML = '<i class="fas fa-cloud-upload-alt text-success"></i>';
             el.setAttribute('title', 'Salvo na nuvem');
+            el.style.opacity = '1';
+        } else if (tipo === 'erro') {
+            el.innerHTML = '<i class="fas fa-exclamation-triangle text-warning"></i>';
+            el.setAttribute('title', detalhe || 'Armazenamento ou banco temporariamente indisponível. Seu código continua no editor.');
             el.style.opacity = '1';
         } else if (tipo === 'local' || tipo === 'pendente') {
             el.innerHTML = '<i class="fas fa-cloud-upload-alt text-muted"></i>';
@@ -667,7 +737,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                 temAlteracaoPendenteServidor = false;
                 atualizarStatusAutoSave('servidor');
             } else {
-                atualizarStatusAutoSave('local');
+                let dataErr = null;
+                try { dataErr = await res.json(); } catch { }
+                if (res.status === 503 || (dataErr && dataErr.serviceDown)) {
+                    atualizarStatusAutoSave('erro', dataErr?.error);
+                } else {
+                    atualizarStatusAutoSave('local');
+                }
             }
         } catch (e) {
             console.warn("Erro ao sincronizar rascunho com o servidor:", e);
@@ -1469,6 +1545,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function renderizarDicaIASucesso(painel, data) {
+        if (data && data.professorAiWarmth && typeof data.professorAiWarmth === 'object') {
+            professorAiWarmthBase = {
+                max: data.professorAiWarmth.max,
+                isLinkedList: !!data.professorAiWarmth.isLinkedList
+            };
+            const exAtual = (Array.isArray(listaExercicios) && typeof indiceAtual === 'number') ? listaExercicios[indiceAtual] : null;
+            const exIdAtual = (exAtual && exAtual._id) || exerciseIdParam || '';
+            if (exIdAtual && typeof data.professorAiWarmth.current === 'number') {
+                mapaTempIaProfessorPorExercicio[String(exIdAtual)] = data.professorAiWarmth.current;
+            }
+            notificarTempIaProfessor(exIdAtual);
+        }
         const resultObj = (data && data.result && typeof data.result === 'object') ? data.result : data;
         const linhas = Array.isArray(resultObj?.linhas_suspeitas) ? resultObj.linhas_suspeitas : [];
         const dicaTxt = resultObj?.dica ?? resultObj?.dica_didatica ?? '';
@@ -1709,6 +1797,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const payloadAnalise = {
             ...ultimaFalhaParaIA,
+            previewListId: exerciseIdParam ? 'individual_preview' : (listId || null),
             codigoAluno: codigoParaAnalise,
             compileUnlockToken: tokenCompilacaoConsumido
         };
@@ -2528,6 +2617,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function atualizarEstadoBotaoTesteCustom() {
         if (!btnExecutarTesteCustom) return;
+        if (testeCustomEmAndamento) return;
+        btnExecutarTesteCustom.classList.remove('btn-run-validating');
+        btnExecutarTesteCustom.removeAttribute('aria-label');
+        btnExecutarTesteCustom.removeAttribute('title');
         if (timerBloqueado) {
             btnExecutarTesteCustom.disabled = true;
             btnExecutarTesteCustom.style.pointerEvents = 'none';
@@ -2551,6 +2644,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function atualizarEstadoBotaoCompilar() {
         if (!btnSubmit) return;
+        if (submissaoEmAndamento) return;
+        btnSubmit.classList.remove('btn-run-validating');
+        btnSubmit.removeAttribute('aria-label');
 
         if (timerBloqueado) {
             btnSubmit.disabled = true;
@@ -2603,11 +2699,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             btnSubmit.classList.add('btn-secondary');
             btnSubmit.style.opacity = '0.65';
             const ultimoStatus = exId ? mapaUltimoStatusCompilado[exId] : null;
-            if (ultimoStatus === 'Compilation Error') {
-                btnSubmit.innerHTML = '<i class="fas fa-times-circle fa-fw mr-2"></i> Erro de Compilação';
-            } else {
-                btnSubmit.innerHTML = '<i class="fas fa-check fa-fw mr-2"></i> Compilado';
-            }
+            btnSubmit.innerHTML = '<i class="fas fa-play fa-fw mr-2"></i> RUN';
 
             if (wrapperBtnSubmit) {
                 wrapperBtnSubmit.style.cursor = 'not-allowed';
@@ -2664,6 +2756,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (btnExecutarTesteCustom) {
         btnExecutarTesteCustom.onclick = async () => {
+            if (testeCustomEmAndamento) {
+                if (typeof cancelarTesteCustomAtivo === 'function') cancelarTesteCustomAtivo();
+                return;
+            }
             if (timerBloqueado) return;
             const code = editorCM.getValue();
             const input = customInputStdin ? customInputStdin.value : '';
@@ -2680,9 +2776,19 @@ document.addEventListener('DOMContentLoaded', async () => {
                 return;
             }
 
-            resultTesteCustom.innerHTML = '<div class="alert alert-info py-1 small mb-2"><i class="fas fa-spinner fa-spin mr-1"></i> Executando...</div>';
-            btnExecutarTesteCustom.disabled = true;
-            btnExecutarTesteCustom.style.pointerEvents = 'none';
+            const jobId = gerarJobIdLocal();
+            let canceladoPeloAluno = false;
+
+            testeCustomEmAndamento = true;
+            btnExecutarTesteCustom.disabled = false;
+            btnExecutarTesteCustom.style.pointerEvents = 'auto';
+            btnExecutarTesteCustom.style.cursor = 'pointer';
+            btnExecutarTesteCustom.style.opacity = '1';
+            btnExecutarTesteCustom.classList.remove('btn-secondary');
+            btnExecutarTesteCustom.classList.add('btn-outline-info', 'btn-run-validating');
+            btnExecutarTesteCustom.title = 'Clique para parar';
+            btnExecutarTesteCustom.setAttribute('aria-label', 'Validando - clique para parar');
+            btnExecutarTesteCustom.innerHTML = '<span class="run-stop-spinner mr-2" aria-hidden="true"><span class="run-spin-ring"></span><span class="run-stop-square"></span></span><span class="run-label-validando">Validando</span><span class="run-label-parar">Parar</span>';
 
             const compileTimeoutMsTeste = 30000;
             const timeLimitMsTeste = (exercicioAtual && exercicioAtual.timeLimit && Number(exercicioAtual.timeLimit) > 0)
@@ -2694,6 +2800,21 @@ document.addEventListener('DOMContentLoaded', async () => {
             const controllerTeste = new AbortController();
             const timerAbortTeste = setTimeout(() => controllerTeste.abort(), timeoutRequisicaoMsTeste);
 
+            cancelarTesteCustomAtivo = () => {
+                if (canceladoPeloAluno) return;
+                canceladoPeloAluno = true;
+                btnExecutarTesteCustom.disabled = true;
+                btnExecutarTesteCustom.style.pointerEvents = 'none';
+                btnExecutarTesteCustom.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Parando...';
+                fetch(`/judge/cancel/${encodeURIComponent(jobId)}` + (ltiToken ? `?ltik=${ltiToken}` : ''), { method: 'POST' })
+                    .catch(() => { })
+                    .finally(() => {
+                        setTimeout(() => {
+                            try { controllerTeste.abort(); } catch { }
+                        }, 400);
+                    });
+            };
+
             try {
                 const res = await fetch('/judge/test-custom' + (ltiToken ? `?ltik=${ltiToken}` : ''), {
                     method: 'POST',
@@ -2704,13 +2825,16 @@ document.addEventListener('DOMContentLoaded', async () => {
                         input,
                         exerciseId: exercicioAtual ? exercicioAtual._id : '',
                         activityId: activityId || 'preview',
-                        mode: urlParams.get('mode') || undefined
+                        mode: urlParams.get('mode') || undefined,
+                        jobId
                     })
                 });
 
                 const data = await res.json();
 
-                if (res.ok && data.success) {
+                if (res.ok && data.status === 'cancelled') {
+                    resultTesteCustom.innerHTML = '<div class="alert alert-secondary py-1 small mb-2"><i class="fas fa-ban mr-1"></i> Execução cancelada pelo aluno.</div>';
+                } else if (res.ok && data.success) {
                     if (exercicioAtual) {
                         mapaUltimoTesteCustom[exercicioAtual._id] = { code, input };
                     }
@@ -2766,15 +2890,23 @@ document.addEventListener('DOMContentLoaded', async () => {
                         `;
                     }
                 } else {
-                    resultTesteCustom.innerHTML = `<div class="alert alert-danger py-1 small mb-2">${escapeHtml(data.error || 'Erro no teste.')}</div>`;
+                    resultTesteCustom.innerHTML = renderizarAlertaErroServidor(data, 'Erro no teste.', 'small mb-2');
                 }
             } catch (errTeste) {
-                const msgErroTeste = errTeste && errTeste.name === 'AbortError'
-                    ? 'O processamento do teste demorou mais que o esperado para responder. Tente novamente.'
-                    : 'Erro de conexão ao executar teste.';
-                resultTesteCustom.innerHTML = `<div class="alert alert-danger py-1 small mb-2">${msgErroTeste}</div>`;
+                if (errTeste && errTeste.name === 'AbortError' && canceladoPeloAluno) {
+                    resultTesteCustom.innerHTML = '<div class="alert alert-secondary py-1 small mb-2"><i class="fas fa-ban mr-1"></i> Execução cancelada pelo aluno.</div>';
+                } else {
+                    const msgErroTeste = errTeste && errTeste.name === 'AbortError'
+                        ? 'O processamento do teste demorou mais que o esperado para responder. Tente novamente.'
+                        : 'Erro de conexão ao executar teste.';
+                    resultTesteCustom.innerHTML = `<div class="alert alert-danger py-1 small mb-2">${msgErroTeste}</div>`;
+                }
             } finally {
                 clearTimeout(timerAbortTeste);
+                testeCustomEmAndamento = false;
+                cancelarTesteCustomAtivo = null;
+                btnExecutarTesteCustom.classList.remove('btn-run-validating');
+                btnExecutarTesteCustom.removeAttribute('aria-label');
                 atualizarEstadoBotaoTesteCustom();
             }
         };
@@ -2782,6 +2914,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (btnSubmit) {
         btnSubmit.onclick = async () => {
+            if (submissaoEmAndamento) {
+                if (typeof cancelarSubmissaoAtiva === 'function') cancelarSubmissaoAtiva();
+                return;
+            }
             if (timerBloqueado) return;
             if (indiceSubmissaoAtiva !== -1) {
                 await pedirConfirmacaoAluno({
@@ -2812,9 +2948,20 @@ document.addEventListener('DOMContentLoaded', async () => {
             exercicioCompilacaoEmAndamentoIA = null;
             limparTimerReabilitarDicaCancelada(exercicioAtual._id);
             cancelarEsperaFilaIA(true, true);
-            resultDiv.innerHTML = '<div class="alert alert-info py-2"><i class="fas fa-spinner fa-spin mr-2"></i> Validando...</div>';
-            btnSubmit.disabled = true;
-            btnSubmit.style.pointerEvents = 'none';
+
+            const jobId = gerarJobIdLocal();
+            let canceladoPeloAluno = false;
+
+            submissaoEmAndamento = true;
+            btnSubmit.disabled = false;
+            btnSubmit.style.pointerEvents = 'auto';
+            btnSubmit.style.cursor = 'pointer';
+            btnSubmit.style.opacity = '1';
+            btnSubmit.classList.remove('btn-secondary');
+            btnSubmit.classList.add('btn-primary', 'btn-run-validating');
+            btnSubmit.title = 'Clique para parar';
+            btnSubmit.setAttribute('aria-label', 'Validando - clique para parar');
+            btnSubmit.innerHTML = '<span class="run-stop-spinner mr-2" aria-hidden="true"><span class="run-spin-ring"></span><span class="run-stop-square"></span></span><span class="run-label-validando">Validando</span><span class="run-label-parar">Parar</span>';
 
             const compileTimeoutMs = 30000;
             const timeLimitMs = (exercicioAtual && exercicioAtual.timeLimit && Number(exercicioAtual.timeLimit) > 0)
@@ -2825,6 +2972,21 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const controllerSubmit = new AbortController();
             const timerAbortSubmit = setTimeout(() => controllerSubmit.abort(), timeoutRequisicaoMs);
+
+            cancelarSubmissaoAtiva = () => {
+                if (canceladoPeloAluno) return;
+                canceladoPeloAluno = true;
+                btnSubmit.disabled = true;
+                btnSubmit.style.pointerEvents = 'none';
+                btnSubmit.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Parando...';
+                fetch(`/judge/cancel/${encodeURIComponent(jobId)}` + (ltiToken ? `?ltik=${ltiToken}` : ''), { method: 'POST' })
+                    .catch(() => { })
+                    .finally(() => {
+                        setTimeout(() => {
+                            try { controllerSubmit.abort(); } catch { }
+                        }, 400);
+                    });
+            };
 
             try {
                 const url = '/judge/submit' + (ltiToken ? `?ltik=${ltiToken}` : '');
@@ -2837,13 +2999,16 @@ document.addEventListener('DOMContentLoaded', async () => {
                         activityId: activityId || 'preview',
                         listId,
                         exerciseId: exercicioAtual._id,
-                        mode: urlParams.get('mode') || undefined
+                        mode: urlParams.get('mode') || undefined,
+                        jobId
                     })
                 });
 
                 const data = await res.json();
 
-                if (res.ok) {
+                if (res.ok && data.status === 'cancelled') {
+                    resultDiv.innerHTML = '<div class="alert alert-secondary py-2"><i class="fas fa-ban mr-2"></i> Execução cancelada pelo aluno.</div>';
+                } else if (res.ok) {
                     atualizarStatusAutoSave('servidor');
                     if (exercicioAtual) {
                         mapaUltimoCodigoCompilado[exercicioAtual._id] = code;
@@ -2874,17 +3039,25 @@ document.addEventListener('DOMContentLoaded', async () => {
                     if (exercicioAtual && res.status === 400 && data?.error?.includes('Altere seu código')) {
                         mapaUltimoCodigoCompilado[exercicioAtual._id] = code;
                     }
-                    resultDiv.innerHTML = `<div class="alert alert-danger py-2">${escapeHtml(data.error || 'Erro ao processar submissão.')}</div>`;
+                    resultDiv.innerHTML = renderizarAlertaErroServidor(data, 'Erro ao processar submissão.');
 
                     await atualizarRankingEStatus();
                 }
             } catch (err) {
-                const msgErro = err && err.name === 'AbortError'
-                    ? 'O processamento da submissão demorou mais que o esperado para responder. Tente clicar em Compilar novamente.'
-                    : 'Erro de conexão com o servidor.';
-                resultDiv.innerHTML = `<div class="alert alert-danger py-2">${msgErro}</div>`;
+                if (err && err.name === 'AbortError' && canceladoPeloAluno) {
+                    resultDiv.innerHTML = '<div class="alert alert-secondary py-2"><i class="fas fa-ban mr-2"></i> Execução cancelada pelo aluno.</div>';
+                } else {
+                    const msgErro = err && err.name === 'AbortError'
+                        ? 'O processamento da submissão demorou mais que o esperado para responder. Tente clicar em Compilar novamente.'
+                        : 'Erro de conexão com o servidor.';
+                    resultDiv.innerHTML = `<div class="alert alert-danger py-2">${msgErro}</div>`;
+                }
             } finally {
                 clearTimeout(timerAbortSubmit);
+                submissaoEmAndamento = false;
+                cancelarSubmissaoAtiva = null;
+                btnSubmit.classList.remove('btn-run-validating');
+                btnSubmit.removeAttribute('aria-label');
                 atualizarEstadoBotaoCompilar();
             }
         };
@@ -3255,12 +3428,26 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
                 atualizarVisibilidadeGuiaEstruturas();
                 atualizarBotaoAnaliseIA();
+                if (data.professorAiWarmth && typeof data.professorAiWarmth === 'object') {
+                    professorAiWarmthBase = {
+                        max: data.professorAiWarmth.max,
+                        isLinkedList: !!data.professorAiWarmth.isLinkedList
+                    };
+                    mapaTempIaProfessorPorExercicio = (data.professorAiWarmth.currentByExercise && typeof data.professorAiWarmth.currentByExercise === 'object')
+                        ? { ...data.professorAiWarmth.currentByExercise }
+                        : {};
+                    notificarTempIaProfessor();
+                } else {
+                    professorAiWarmthBase = null;
+                    mapaTempIaProfessorPorExercicio = {};
+                }
             }
 
             if (res.ok && data.success && data.lista && data.lista.exercises.length > 0) {
                 listaExercicios = data.lista.exercises;
                 montarNavegacaoMoodle();
                 await selecionarQuestao(0);
+                notificarTempIaProfessor();
             }
         } catch (err) {
             console.error("Erro ao carregar lista de exercícios:", err);
@@ -3600,6 +3787,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         indiceAtual = index;
         const ex = listaExercicios[indiceAtual];
+        notificarTempIaProfessor(ex._id);
         indiceSubmissaoAtiva = -1;
         listaSubmissoesMeta = [];
         atualizarBotoesHistorico();
@@ -3793,6 +3981,42 @@ document.addEventListener('DOMContentLoaded', async () => {
             salvarEstadoAoSair();
         }
     });
+
+    if (btnSairMoodle) {
+        btnSairMoodle.addEventListener('click', () => {
+            if (submissaoEmAndamento && typeof cancelarSubmissaoAtiva === 'function') {
+                cancelarSubmissaoAtiva();
+            }
+            salvarEstadoAoSair();
+
+            if (ehPreviewProfessor && window.parent && window.parent !== window) {
+                try {
+                    const btnVoltar = window.parent.document.getElementById('btnVoltarConfig');
+                    if (btnVoltar) {
+                        btnVoltar.click();
+                        return;
+                    }
+                } catch { }
+            }
+
+            if (/^https?:\/\//i.test(moodleReturnUrl)) {
+                if (window.top && window.top !== window.self) {
+                    try {
+                        window.top.location.href = moodleReturnUrl;
+                        return;
+                    } catch { }
+                }
+                window.location.href = moodleReturnUrl;
+                return;
+            }
+
+            if (window.history.length > 1) {
+                window.history.back();
+            } else {
+                window.close();
+            }
+        });
+    }
 
     await checarTimerAtividade();
     if (!timerBloqueado) {

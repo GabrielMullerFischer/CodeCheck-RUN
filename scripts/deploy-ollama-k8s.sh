@@ -141,11 +141,11 @@ count_cluster_gpus() {
 export OLLAMA_K8S_NAMESPACE="$(resolve_var "OLLAMA_K8S_NAMESPACE" "codecheck")"
 export OLLAMA_POD_CPU_REQUEST="$(resolve_var "OLLAMA_POD_CPU_REQUEST" "1000m")"
 export OLLAMA_POD_CPU_LIMIT="$(resolve_var "OLLAMA_POD_CPU_LIMIT" "2000m")"
-export OLLAMA_POD_MEMORY_REQUEST="$(resolve_var "OLLAMA_POD_MEMORY_REQUEST" "2Gi")"
-export OLLAMA_POD_MEMORY_LIMIT="$(resolve_var "OLLAMA_POD_MEMORY_LIMIT" "4Gi")"
+export OLLAMA_POD_MEMORY_REQUEST="$(resolve_var "OLLAMA_POD_MEMORY_REQUEST" "4Gi")"
+export OLLAMA_POD_MEMORY_LIMIT="$(resolve_var "OLLAMA_POD_MEMORY_LIMIT" "8Gi")"
 export OLLAMA_NUM_THREADS="$(resolve_var "OLLAMA_NUM_THREADS" "4")"
 export OLLAMA_PVC_SIZE="$(resolve_var "OLLAMA_PVC_SIZE" "10Gi")"
-export OLLAMA_MODEL="$(resolve_var "OLLAMA_MODEL" "qwen2.5-coder:3b")"
+export OLLAMA_MODEL="$(resolve_var "OLLAMA_MODEL" "qwen2.5-coder:7b")"
 export OLLAMA_TIMEOUT_MS="$(resolve_var "OLLAMA_TIMEOUT_MS" "180000")"
 
 # 2. Detectar cliente Kubernetes (MicroK8s prioritário)
@@ -322,7 +322,7 @@ $KUBECMD exec -n "$OLLAMA_K8S_NAMESPACE" "$POD_NAME" -- ollama pull "$OLLAMA_MOD
 CLUSTER_OLLAMA_URL="http://ollama-service.${OLLAMA_K8S_NAMESPACE}.svc.cluster.local:11434"
 upsert_env_var "OLLAMA_BASE_URL" "$CLUSTER_OLLAMA_URL"
 upsert_env_var "OLLAMA_MODEL" "$OLLAMA_MODEL"
-upsert_env_var "OLLAMA_NUM_CTX" "$(resolve_var "OLLAMA_NUM_CTX" "2048")"
+upsert_env_var "OLLAMA_NUM_CTX" "$(resolve_var "OLLAMA_NUM_CTX" "4096")"
 upsert_env_var "OLLAMA_TIMEOUT_MS" "$OLLAMA_TIMEOUT_MS"
 
 echo -e "\n${VERDE}==================================================================${NC}"

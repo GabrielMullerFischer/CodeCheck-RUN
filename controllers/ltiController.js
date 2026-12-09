@@ -107,6 +107,20 @@ async function renderTemplate(res, req, userName, activityId) {
             ? '<script src="/syntaxGuideData.js?v=20261126_1"></script>'
             : '';
 
+        let rawReturnUrl = res.locals?.token?.platformContext?.launchPresentation?.return_url
+            || req.session?.returnUrl
+            || '';
+        rawReturnUrl = String(rawReturnUrl || '').trim();
+        if (!rawReturnUrl && process.env.LTI_PLATFORM_URL) {
+            const baseUrl = String(process.env.LTI_PLATFORM_URL).trim().replace(/\/+$/, '');
+            if (baseUrl) {
+                rawReturnUrl = /^\d+$/.test(String(auth.courseId || ''))
+                    ? `${baseUrl}/course/view.php?id=${auth.courseId}`
+                    : baseUrl;
+            }
+        }
+        const returnUrlFinal = /^https?:\/\//i.test(rawReturnUrl) ? rawReturnUrl : '';
+
         fs.readFile(templatePath, 'utf8', (err, html) => {
             if (err) return res.status(500).send("Erro ao carregar HTML.");
 
@@ -117,7 +131,8 @@ async function renderTemplate(res, req, userName, activityId) {
                 .replace(/{{IS_PROFESSOR_VAL}}/g, isProf ? 'true' : 'false')
                 .replace(/{{ACTIVITY_ID}}/g, escapeHtml(activityId))
                 .replace(/{{LABEL_RESTAURAR_CODIGO}}/g, escapeHtml(labelRestaurarInicial))
-                .replace(/{{SCRIPT_SYNTAX_GUIDE}}/g, scriptSyntaxGuideTag);
+                .replace(/{{SCRIPT_SYNTAX_GUIDE}}/g, scriptSyntaxGuideTag)
+                .replace(/{{RETURN_URL}}/g, escapeHtml(returnUrlFinal));
 
             res.send(finalHtml);
         });
@@ -162,6 +177,7 @@ async function setup(app) {
         { route: '/js/professor.js', method: 'get' },
         { route: '/js/funcaoC.js', method: 'get' },
         { route: /^\/js\/.*/, method: 'get' },
+        { route: /^\/css\/.*/, method: 'get' },
         { route: '/favicon.ico', method: 'get' }
     );
 
@@ -174,6 +190,9 @@ async function setup(app) {
         const rawActivityId = token.platformContext?.resource?.id ? String(token.platformContext.resource.id) : '';
         const courseId = token.platformContext?.context?.id ? String(token.platformContext.context.id) : '';
         const userName = token.userInfo?.name || token.userInfo?.given_name || (isProf ? 'Professor' : 'Aluno');
+        const returnUrl = token.platformContext?.launchPresentation?.return_url
+            ? String(token.platformContext.launchPresentation.return_url).trim()
+            : '';
 
         const activityId = comporIdentificadorAtividade(rawActivityId, courseId);
 
@@ -183,6 +202,7 @@ async function setup(app) {
         req.session.rawActivityId = rawActivityId;
         req.session.courseId = courseId;
         req.session.userName = userName;
+        req.session.returnUrl = returnUrl;
         req.auth = construirAuthContext(req, res);
 
         req.session.save(() => {

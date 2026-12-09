@@ -13,12 +13,57 @@ document.addEventListener('DOMContentLoaded', () => {
     // =========================================================================
     const $ = (id) => document.getElementById(id);
 
+    function atualizarEstadoBotaoExplicacao(btn, aberto) {
+        if (!btn) return;
+        btn.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+        const icone = btn.querySelector('i');
+        if (icone) {
+            icone.className = aberto ? 'fas fa-chevron-up' : 'fas fa-chevron-down';
+        }
+    }
+
+    function recolherExplicacoesRegras(container) {
+        const raiz = container || document;
+        raiz.querySelectorAll('.btn-toggle-regra-desc').forEach((btn) => {
+            const seletor = btn.getAttribute('data-target');
+            const alvo = seletor ? document.querySelector(seletor) : null;
+            if (alvo) alvo.style.display = 'none';
+            atualizarEstadoBotaoExplicacao(btn, false);
+        });
+    }
+
+    function inicializarTogglesExplicacaoRegras() {
+        if (document.documentElement.dataset.ccToggleRegraBound === '1') return;
+        document.documentElement.dataset.ccToggleRegraBound = '1';
+        document.addEventListener('click', (e) => {
+            const btn = e.target && typeof e.target.closest === 'function'
+                ? e.target.closest('.btn-toggle-regra-desc')
+                : null;
+            if (!btn) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const seletor = btn.getAttribute('data-target');
+            const alvo = seletor ? document.querySelector(seletor) : null;
+            if (!alvo) return;
+            const estaVisivel = alvo.style.display !== 'none' && window.getComputedStyle(alvo).display !== 'none';
+            const proximoAberto = !estaVisivel;
+            alvo.classList.remove('d-none');
+            alvo.style.display = proximoAberto ? 'block' : 'none';
+            atualizarEstadoBotaoExplicacao(btn, proximoAberto);
+        });
+    }
+
+    inicializarTogglesExplicacaoRegras();
+
     const dom = {
         layout: {
             setupProfessor: $('setup-professor'),
             areaPreview: $('area-preview'),
             iframeAluno: $('iframe-aluno'),
             btnVoltarConfig: $('btnVoltarConfig'),
+            badgeTempIaPreview: $('badge-temp-ia-preview'),
+            iconeTempIaPreview: $('icone-temp-ia-preview'),
+            textoTempIaPreview: $('texto-temp-ia-preview'),
             tabGerenciarLink: $('tab-gerenciar-link'),
             tabArquivosLink: $('tab-arquivos-link'),
             subtabMinhasListasLink: $('subtab-minhas-listas-link'),
@@ -165,6 +210,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const {
         setupProfessor, areaPreview, iframeAluno, btnVoltarConfig,
+        badgeTempIaPreview, iconeTempIaPreview, textoTempIaPreview,
         tabGerenciarLink, tabArquivosLink, subtabMinhasListasLink, subtabMeusExerciciosLink
     } = dom.layout;
     const {
@@ -501,7 +547,16 @@ int main() {
     // =========================================================================
     // 2. Editores CodeMirror (Inspeção e Templates) e Visualização de Exercícios
     // =========================================================================
-    const temaProfSalvo = localStorage.getItem('codecheck_prof_editor_theme') || 'dracula';
+    const TEMAS_CODEMIRROR_VALIDOS = new Set(
+        (window.CodeCheckCSyntax && Array.isArray(window.CodeCheckCSyntax.TEMAS_VALIDOS))
+            ? window.CodeCheckCSyntax.TEMAS_VALIDOS
+            : [
+                'vscode-dark', 'tokyo-night', 'dracula', 'monokai', 'material-darker',
+                'darcula', 'nord', 'ayu-mirage', 'cobalt', 'default', 'eclipse', 'idea'
+            ]
+    );
+    const temaProfSalvoRaw = localStorage.getItem('codecheck_prof_editor_theme') || 'dracula';
+    const temaProfSalvo = TEMAS_CODEMIRROR_VALIDOS.has(temaProfSalvoRaw) ? temaProfSalvoRaw : 'dracula';
     if (selectTemaProf) selectTemaProf.value = temaProfSalvo;
     document.querySelectorAll('.select-tema-template-cm').forEach(sel => {
         sel.value = temaProfSalvo;
@@ -541,6 +596,9 @@ int main() {
             indentUnit: 4,
             tabSize: 4
         });
+        if (window.CodeCheckCSyntax && typeof window.CodeCheckCSyntax.aplicarRealceSematicoC === 'function') {
+            window.CodeCheckCSyntax.aplicarRealceSematicoC(editorInspecaoCM);
+        }
     }
 
     let editorTemplateMainCM = null;
@@ -557,6 +615,9 @@ int main() {
             tabSize: 4,
             indentWithTabs: false
         });
+        if (window.CodeCheckCSyntax && typeof window.CodeCheckCSyntax.aplicarRealceSematicoC === 'function') {
+            window.CodeCheckCSyntax.aplicarRealceSematicoC(editorTemplateMainCM);
+        }
         editorTemplateMainCM.on('change', (cm) => {
             textareaTemplateMain.value = cm.getValue();
             atualizarMarcadoresTravaProfCM(cm);
@@ -574,6 +635,9 @@ int main() {
             tabSize: 4,
             indentWithTabs: false
         });
+        if (window.CodeCheckCSyntax && typeof window.CodeCheckCSyntax.aplicarRealceSematicoC === 'function') {
+            window.CodeCheckCSyntax.aplicarRealceSematicoC(editorTemplateFuncCM);
+        }
         editorTemplateFuncCM.on('change', (cm) => {
             textareaTemplateFunc.value = cm.getValue();
             atualizarMarcadoresTravaProfCM(cm);
@@ -619,14 +683,15 @@ int main() {
     }
 
     function aplicarTemaEditoresProf(novoTema) {
-        if (selectTemaProf) selectTemaProf.value = novoTema;
+        const temaSeguro = TEMAS_CODEMIRROR_VALIDOS.has(novoTema) ? novoTema : 'dracula';
+        if (selectTemaProf) selectTemaProf.value = temaSeguro;
         document.querySelectorAll('.select-tema-template-cm').forEach(sel => {
-            sel.value = novoTema;
+            sel.value = temaSeguro;
         });
-        if (editorInspecaoCM) editorInspecaoCM.setOption('theme', novoTema);
-        if (editorTemplateMainCM) editorTemplateMainCM.setOption('theme', novoTema);
-        if (editorTemplateFuncCM) editorTemplateFuncCM.setOption('theme', novoTema);
-        localStorage.setItem('codecheck_prof_editor_theme', novoTema);
+        if (editorInspecaoCM) editorInspecaoCM.setOption('theme', temaSeguro);
+        if (editorTemplateMainCM) editorTemplateMainCM.setOption('theme', temaSeguro);
+        if (editorTemplateFuncCM) editorTemplateFuncCM.setOption('theme', temaSeguro);
+        localStorage.setItem('codecheck_prof_editor_theme', temaSeguro);
     }
 
     if (selectTemaProf) {
@@ -673,8 +738,13 @@ int main() {
 
     function prepararModalVerExercicioCarregando(showImportButton, isRetornoParaLista) {
         const tituloEl = $('modalVerExTitulo');
+        const metaBadgesEl = $('modalVerExMetaBadges');
         const descEl = $('modalVerExDescricao');
+        const templateContainerEl = $('modalVerExTemplateContainer');
+        const sigInfoEl = $('modalVerExSignatureInfo');
+        const templateCodeEl = $('modalVerExTemplateCode');
         const tempoEl = $('modalVerExTempoLimite');
+        const testeLabelEl = $('modalVerExTesteLabel');
         const testeEl = $('modalVerExTeste');
         const btnFechar = $('btnFecharModalVerEx');
         const btnTestar = $('modalBtnTestarExAberto');
@@ -683,11 +753,26 @@ int main() {
         if (tituloEl) {
             tituloEl.innerHTML = '<i class="fas fa-file-code text-primary mr-2"></i> Carregando...';
         }
+        if (metaBadgesEl) {
+            metaBadgesEl.innerHTML = '';
+        }
         if (tempoEl) {
             tempoEl.innerText = '...';
         }
         if (descEl) {
             descEl.innerHTML = '<div class="text-center text-muted py-3"><i class="fas fa-spinner fa-spin mr-2"></i>Carregando enunciado...</div>';
+        }
+        if (templateContainerEl) {
+            templateContainerEl.style.display = 'none';
+        }
+        if (sigInfoEl) {
+            sigInfoEl.textContent = '';
+        }
+        if (templateCodeEl) {
+            templateCodeEl.textContent = '';
+        }
+        if (testeLabelEl) {
+            testeLabelEl.innerHTML = '<i class="fas fa-vial mr-1"></i> Exemplo de Caso de Teste:';
         }
         if (testeEl) {
             testeEl.innerHTML = '<div class="text-center text-muted py-2"><i class="fas fa-spinner fa-spin mr-2"></i>Carregando caso de teste...</div>';
@@ -712,18 +797,26 @@ int main() {
 
     function mostrarErroModalVerExercicio(mensagem) {
         const tituloEl = $('modalVerExTitulo');
+        const metaBadgesEl = $('modalVerExMetaBadges');
         const descEl = $('modalVerExDescricao');
+        const templateContainerEl = $('modalVerExTemplateContainer');
         const tempoEl = $('modalVerExTempoLimite');
         const testeEl = $('modalVerExTeste');
 
         if (tituloEl) {
             tituloEl.innerHTML = '<i class="fas fa-file-code text-primary mr-2"></i> Erro ao carregar exercício';
         }
+        if (metaBadgesEl) {
+            metaBadgesEl.innerHTML = '';
+        }
         if (tempoEl) {
             tempoEl.innerText = '-';
         }
         if (descEl) {
             descEl.innerHTML = `<div class="text-danger">${escapeHtml(mensagem)}</div>`;
+        }
+        if (templateContainerEl) {
+            templateContainerEl.style.display = 'none';
         }
         if (testeEl) {
             testeEl.innerHTML = '<span class="text-muted">-</span>';
@@ -807,24 +900,128 @@ int main() {
     habilitarTabEmTextarea($('modal-function-template'));
     habilitarTabEmTextarea($('modal-desc'));
 
+    function formatarEntradaComComentariosProf(rawInput) {
+        if (!rawInput || !String(rawInput).trim()) {
+            return '<em>(Vazio / sem entrada)</em>';
+        }
+        const linhas = String(rawInput).replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\n$/, '').split('\n');
+        return linhas.map(linha => {
+            const trim = linha.trim();
+            if (trim.startsWith('//')) {
+                return `<span style="font-style: italic; opacity: 0.7; color: #6c757d;">${escapeHtml(linha)}</span>`;
+            }
+            const idx = linha.indexOf('//');
+            if (idx >= 0) {
+                const parteValor = linha.substring(0, idx);
+                const parteComent = linha.substring(idx);
+                if (!parteValor.trim()) {
+                    return `<span style="font-style: italic; opacity: 0.7; color: #6c757d;">${escapeHtml(linha)}</span>`;
+                }
+                return `${escapeHtml(parteValor)}<span style="font-style: italic; opacity: 0.7; color: #6c757d;">${escapeHtml(parteComent)}</span>`;
+            }
+            return escapeHtml(linha);
+        }).join('\n');
+    }
+
+    function formatarTemplateComTravasProf(templateCode) {
+        const linhas = String(templateCode || '').replace(/\r/g, '').split('\n');
+        return linhas.map(linha => {
+            const ehPrintfOficial = /^\s*###/.test(linha);
+            const ehTravada = /^\s*(?:\*\*\*|###)/.test(linha);
+            const limpa = linha.replace(/^(\s*)(?:\*\*\*|###)\s?/, '$1');
+            if (ehPrintfOficial) {
+                return `<span class="d-block px-1 rounded" style="background-color: #e7f3ff; color: #00407a; font-weight: 600;" title="Linha travada (printf oficial)">[###] ${escapeHtml(limpa)}</span>`;
+            }
+            if (ehTravada) {
+                return `<span class="d-block px-1 rounded" style="background-color: #eef1f4; color: #495057;" title="Linha travada para o aluno">[***] ${escapeHtml(limpa)}</span>`;
+            }
+            return `<span class="d-block px-1">${limpa ? escapeHtml(limpa) : '&nbsp;'}</span>`;
+        }).join('');
+    }
+
+    function obterLabelModoExercicio(modo) {
+        if (modo === 'main_custom') return 'Main Personalizada';
+        if (modo === 'function') return 'Modo Função';
+        return 'Main Padrão';
+    }
+
     function abrirModalUnificado(ex, showImportButton, isRetornoParaLista) {
+        const modoEx = normalizarModoExercicio(ex.exerciseMode);
+        const pastaNome = normalizarNomePastaCliente(ex.folder);
         $('modalVerExTitulo').innerHTML = `<i class="fas fa-file-code text-primary mr-2"></i> ${escapeHtml(ex.title)} ${obterBadgeModoExercicio(ex)}`;
         $('modalVerExDescricao').innerText = ex.description || 'Sem descrição cadastrada.';
         $('modalVerExTempoLimite').innerText = `${ex.timeLimit || 5000} ms`;
 
-        const containerTeste = $('modalVerExTeste');
-        if (ex.tests && ex.tests.length > 0) {
-            const t = ex.tests[0];
-            const modoEx = normalizarModoExercicio(ex.exerciseMode);
-            const parsedSig = modoEx === 'function' ? parsearAssinaturaFuncao(ex.functionSignature || ex.templateCode) : null;
-            let entradaFormatadaHTML = `<pre class="bg-light p-2 border rounded mb-0 text-dark" style="font-size: 0.85rem;">${t.input ? escapeHtml(t.input) : '<em>(Vazio)</em>'}</pre>`;
-            let labelSaida = 'Saída Esperada:';
+        const metaBadgesEl = $('modalVerExMetaBadges');
+        if (metaBadgesEl) {
+            metaBadgesEl.innerHTML = `
+                <span class="badge badge-light border text-secondary px-2 py-1"><i class="fas fa-folder mr-1 text-warning"></i>${escapeHtml(pastaNome)}</span>
+                <span class="badge badge-light border text-primary px-2 py-1"><i class="fas fa-code mr-1"></i>${escapeHtml(obterLabelModoExercicio(modoEx))}</span>
+            `;
+        }
 
-            if (modoEx === 'function' && parsedSig && parsedSig.params.length > 0) {
-                const pares = window.FuncaoC.formatarEntradaExibicao(t.input, parsedSig);
-                entradaFormatadaHTML = `<pre class="bg-light p-2 border rounded mb-0 text-dark" style="font-size: 0.85rem;">${escapeHtml(pares)}</pre>`;
-                labelSaida = 'Retorno Esperado (return):';
+        const templateContainerEl = $('modalVerExTemplateContainer');
+        const sigInfoEl = $('modalVerExSignatureInfo');
+        const templateCodeEl = $('modalVerExTemplateCode');
+        const parsedSig = modoEx === 'function' ? parsearAssinaturaFuncao(ex.functionSignature || ex.templateCode) : null;
+
+        if (templateContainerEl && templateCodeEl) {
+            if (modoEx === 'main_custom' || modoEx === 'function') {
+                templateContainerEl.style.display = 'block';
+                if (sigInfoEl) {
+                    if (modoEx === 'function') {
+                        const sigTexto = ex.functionSignature || (parsedSig && parsedSig.cleanSignature) || '';
+                        const isFloat = parsedSig && (parsedSig.returnType === 'float' || parsedSig.returnType === 'double');
+                        const precTxt = isFloat ? ` (${typeof ex.floatPrecision === 'number' ? ex.floatPrecision : 2} casas decimais)` : '';
+                        sigInfoEl.textContent = sigTexto ? `${sigTexto}${precTxt}` : '';
+                    } else {
+                        sigInfoEl.textContent = 'Regiões com [***] e [###] são travadas';
+                    }
+                }
+                templateCodeEl.innerHTML = formatarTemplateComTravasProf(ex.templateCode || '');
+            } else {
+                templateContainerEl.style.display = 'none';
+                if (sigInfoEl) sigInfoEl.textContent = '';
+                templateCodeEl.textContent = '';
             }
+        }
+
+        const testeLabelEl = $('modalVerExTesteLabel');
+        const containerTeste = $('modalVerExTeste');
+        const testesVisiveis = Array.isArray(ex.tests) ? ex.tests : [];
+        if (testeLabelEl) {
+            testeLabelEl.innerHTML = testesVisiveis.length > 1
+                ? `<i class="fas fa-vial mr-1"></i> Exemplos de Casos de Teste (${testesVisiveis.length}):`
+                : '<i class="fas fa-vial mr-1"></i> Exemplo de Caso de Teste:';
+        }
+
+        if (testesVisiveis.length > 0) {
+            const labelSaida = (modoEx === 'function' && parsedSig && parsedSig.params && parsedSig.params.length > 0)
+                ? 'Retorno Esperado (return):'
+                : 'Saída Esperada:';
+
+            const blocosTestes = testesVisiveis.map((t, idx) => {
+                let entradaHTML = `<pre class="bg-light p-2 border rounded mb-0 text-dark" style="font-size: 0.85rem;">${formatarEntradaComComentariosProf(t.input)}</pre>`;
+                if (modoEx === 'function' && parsedSig && parsedSig.params.length > 0) {
+                    const pares = window.FuncaoC.formatarEntradaExibicao(t.input, parsedSig);
+                    entradaHTML = `<pre class="bg-light p-2 border rounded mb-0 text-dark" style="font-size: 0.85rem;">${pares ? escapeHtml(pares) : '<em>(Vazio)</em>'}</pre>`;
+                }
+                return `
+                    <div class="${idx > 0 ? 'mt-2 pt-2 border-top' : ''}">
+                        ${testesVisiveis.length > 1 ? `<div class="small font-weight-bold text-primary mb-1">Exemplo #${idx + 1}</div>` : ''}
+                        <div class="row">
+                            <div class="col-md-6 mb-1 mb-md-0">
+                                <strong class="d-block text-muted">Entrada:</strong>
+                                ${entradaHTML}
+                            </div>
+                            <div class="col-md-6">
+                                <strong class="d-block text-muted">${labelSaida}</strong>
+                                <pre class="bg-light p-2 border rounded mb-0 text-dark" style="font-size: 0.85rem;">${t.output ? escapeHtml(t.output) : '<em>(Vazio)</em>'}</pre>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
 
             let avisoProfessor = '';
             if (modoEx === 'function') {
@@ -835,19 +1032,7 @@ int main() {
                 avisoProfessor = '<div class="alert alert-light border small text-muted p-2 mt-2 mb-0" style="font-size: 0.78rem;"><i class="fas fa-info-circle text-info mr-1"></i> <strong>Atenção:</strong> As entradas do programa correspondem aos comandos de leitura ("scanf") e as saídas aos comandos de impressão ("printf").</div>';
             }
 
-            containerTeste.innerHTML = `
-                <div class="row">
-                    <div class="col-md-6 mb-1 mb-md-0">
-                        <strong class="d-block text-muted">Entrada:</strong>
-                        ${entradaFormatadaHTML}
-                    </div>
-                    <div class="col-md-6">
-                        <strong class="d-block text-muted">${labelSaida}</strong>
-                        <pre class="bg-light p-2 border rounded mb-0 text-dark" style="font-size: 0.85rem;">${t.output ? escapeHtml(t.output) : '<em>(Vazio)</em>'}</pre>
-                    </div>
-                </div>
-                ${avisoProfessor}
-            `;
+            containerTeste.innerHTML = `${blocosTestes}${avisoProfessor}`;
         } else {
             containerTeste.innerHTML = '<span class="text-muted">Nenhum caso de teste disponível para exibição.</span>';
         }
@@ -902,43 +1087,6 @@ int main() {
     // =========================================================================
     // 3. Configuração de Regras da Atividade e Status da IA Local
     // =========================================================================
-    function atualizarEstadoBotaoExplicacao(btn, aberto) {
-        if (!btn) return;
-        btn.setAttribute('aria-expanded', aberto ? 'true' : 'false');
-        const icone = btn.querySelector('i');
-        if (icone) {
-            icone.className = aberto ? 'fas fa-chevron-up' : 'fas fa-chevron-down';
-        }
-    }
-
-    function recolherExplicacoesRegras(container) {
-        const raiz = container || document;
-        raiz.querySelectorAll('.btn-toggle-regra-desc').forEach((btn) => {
-            const seletor = btn.getAttribute('data-target');
-            const alvo = seletor ? document.querySelector(seletor) : null;
-            if (alvo) alvo.style.display = 'none';
-            atualizarEstadoBotaoExplicacao(btn, false);
-        });
-    }
-
-    function inicializarTogglesExplicacaoRegras() {
-        document.querySelectorAll('.btn-toggle-regra-desc').forEach((btn) => {
-            if (btn.dataset.toggleBound === '1') return;
-            btn.dataset.toggleBound = '1';
-            btn.addEventListener('click', () => {
-                const seletor = btn.getAttribute('data-target');
-                const alvo = seletor ? document.querySelector(seletor) : null;
-                if (!alvo) return;
-                const estaVisivel = alvo.style.display !== 'none' && window.getComputedStyle(alvo).display !== 'none';
-                const proximoAberto = !estaVisivel;
-                alvo.style.display = proximoAberto ? 'block' : 'none';
-                atualizarEstadoBotaoExplicacao(btn, proximoAberto);
-            });
-        });
-    }
-
-    inicializarTogglesExplicacaoRegras();
-
     if (chkLimiteTentativas && boxTentativas) {
         chkLimiteTentativas.addEventListener('change', () => {
             boxTentativas.style.display = chkLimiteTentativas.checked ? 'flex' : 'none';
@@ -1264,7 +1412,7 @@ int main() {
                     }
                     if (res.ok && data.success) {
                         mostrarToast("Lista de atividades submetida com sucesso!", "success");
-                        await carregarEstadoInicial();
+                        await carregarEstadoInicial(true);
                     } else {
                         mostrarToast(data.error || "Não autorizado", "danger");
                     }
@@ -1589,12 +1737,60 @@ int main() {
         renderizarResumoSelecionadosInferior();
     }
 
+    function atualizarBadgeTempIaPreview(info) {
+        if (!badgeTempIaPreview) return;
+        if (!info || typeof info.max !== 'number') {
+            badgeTempIaPreview.classList.add('d-none');
+            badgeTempIaPreview.classList.remove('d-inline-flex');
+            return;
+        }
+
+        const max = Math.min(3, Math.max(1, Number(info.max) || 3));
+        const current = (typeof info.current === 'number' && info.current >= 1)
+            ? Math.min(max, Math.round(info.current))
+            : null;
+        const isLinked = !!info.isLinkedList;
+        const origem = isLinked ? 'vinculada' : 'teste';
+
+        if (textoTempIaPreview) {
+            textoTempIaPreview.textContent = current !== null
+                ? `IA: Temp. ${current}/${max} (${origem})`
+                : `IA: Temp. máx. ${max} (${origem})`;
+        }
+
+        if (iconeTempIaPreview) {
+            if (current === 3) {
+                iconeTempIaPreview.className = 'fas fa-thermometer-full mr-2 text-danger';
+            } else if (current === 1) {
+                iconeTempIaPreview.className = 'fas fa-thermometer-quarter mr-2 text-info';
+            } else {
+                iconeTempIaPreview.className = 'fas fa-thermometer-half mr-2 text-warning';
+            }
+        }
+
+        badgeTempIaPreview.title = isLinked
+            ? `Visível apenas para o professor — Lista vinculada à atividade (temperatura máxima configurada: ${max}).`
+            : `Visível apenas para o professor — Modo de teste fora da lista vinculada (temperatura máxima liberada: ${max}).`;
+
+        badgeTempIaPreview.classList.remove('d-none');
+        badgeTempIaPreview.classList.add('d-inline-flex');
+    }
+
     function abrirVisualizadorAluno(paramsQuery) {
+        atualizarBadgeTempIaPreview(null);
         if (setupProfessor) setupProfessor.style.display = 'none';
         if (areaPreview) areaPreview.style.display = 'block';
         const targetUrl = `/?mode=preview&${paramsQuery}` + (ltiToken ? `&ltik=${ltiToken}` : '');
         if (iframeAluno) iframeAluno.src = targetUrl;
     }
+
+    window.addEventListener('message', (event) => {
+        if (event.origin !== window.location.origin) return;
+        const msg = event.data;
+        if (msg && msg.type === 'codecheck:professorAiWarmth') {
+            atualizarBadgeTempIaPreview(msg.payload);
+        }
+    });
 
     function obterActivityIdAtual() {
         const activityIdMeta = document.querySelector('meta[name="activity-id"]');
@@ -1867,12 +2063,60 @@ int main() {
         }
     }
 
+    function ativarAbaPrincipal(destino) {
+        const tabGerenciar = $('tab-gerenciar');
+        const tabArquivos = $('tab-arquivos');
+        const irGerenciar = destino === 'gerenciar';
+
+        if (irGerenciar && tabGerenciarLink) {
+            tabGerenciarLink.classList.remove('disabled');
+            tabGerenciarLink.removeAttribute('title');
+        }
+
+        const linkAlvo = irGerenciar ? tabGerenciarLink : tabArquivosLink;
+        if (window.jQuery && linkAlvo && typeof window.jQuery(linkAlvo).tab === 'function') {
+            try {
+                window.jQuery(linkAlvo).tab('show');
+            } catch { }
+        }
+
+        if (tabGerenciarLink) {
+            tabGerenciarLink.classList.toggle('active', irGerenciar);
+            tabGerenciarLink.setAttribute('aria-selected', irGerenciar ? 'true' : 'false');
+        }
+        if (tabArquivosLink) {
+            tabArquivosLink.classList.toggle('active', !irGerenciar);
+            tabArquivosLink.setAttribute('aria-selected', !irGerenciar ? 'true' : 'false');
+        }
+        if (tabGerenciar) {
+            tabGerenciar.classList.toggle('active', irGerenciar);
+            tabGerenciar.classList.toggle('show', irGerenciar);
+        }
+        if (tabArquivos) {
+            tabArquivos.classList.toggle('active', !irGerenciar);
+            tabArquivos.classList.toggle('show', !irGerenciar);
+        }
+    }
+
     async function carregarEstadoInicial(isInitialLoad = false) {
         const activityId = obterActivityIdAtual();
+        const nenhumaAbaPrincipalAtiva = () => {
+            const tabGerenciar = $('tab-gerenciar');
+            const tabArquivos = $('tab-arquivos');
+            return !(tabGerenciar && tabGerenciar.classList.contains('active'))
+                && !(tabArquivos && tabArquivos.classList.contains('active'));
+        };
+
         try {
             const res = await fetch(comLtik(`/judge/professor/dados?activityId=${encodeURIComponent(activityId)}`));
             const data = await res.json();
-            if (!res.ok || !data.success) return;
+            if (!res.ok || !data.success) {
+                if (isInitialLoad || nenhumaAbaPrincipalAtiva()) {
+                    ativarAbaPrincipal('arquivos');
+                    await sincronizarAbaArquivosVisivel(false);
+                }
+                return;
+            }
 
             idListaAtivaVinculada = data.listaVinculadaId || null;
             listaAtivaObjeto = data.listaVinculada || null;
@@ -1949,8 +2193,8 @@ int main() {
                     nomeAtividadeGerenciar.innerText = listaAtivaObjeto.title || 'Lista Vinculada';
                 }
 
-                if (isInitialLoad && window.jQuery && tabGerenciarLink) {
-                    window.jQuery(tabGerenciarLink).tab('show');
+                if (isInitialLoad || nenhumaAbaPrincipalAtiva()) {
+                    ativarAbaPrincipal('gerenciar');
                 }
 
                 const abaGerenciarAtiva = tabGerenciarLink && tabGerenciarLink.classList.contains('active');
@@ -1963,14 +2207,18 @@ int main() {
                     tabGerenciarLink.setAttribute('title', 'Vincule uma lista primeiro para liberar esta aba');
                 }
 
-                if (isInitialLoad && window.jQuery && tabArquivosLink) {
-                    window.jQuery(tabArquivosLink).tab('show');
+                const gerenciarEstavaAtiva = tabGerenciarLink && tabGerenciarLink.classList.contains('active');
+                if (isInitialLoad || gerenciarEstavaAtiva || nenhumaAbaPrincipalAtiva()) {
+                    ativarAbaPrincipal('arquivos');
                 }
             }
 
             await sincronizarAbaArquivosVisivel(!isInitialLoad);
         } catch (err) {
             console.error("Erro ao carregar listas do banco:", err);
+            if (isInitialLoad || nenhumaAbaPrincipalAtiva()) {
+                ativarAbaPrincipal('arquivos');
+            }
         }
     }
 
@@ -2186,17 +2434,21 @@ int main() {
         listaOrdenada.forEach(ex => {
             const isOficial = ex.authorId === 'codecheck_oficial';
             const exIdSafe = escapeHtml(ex._id);
+            const pastaNome = normalizarNomePastaCliente(ex.folder);
             const div = document.createElement('div');
             div.className = `list-group-item list-group-item-action border-0 border-bottom d-flex justify-content-between align-items-center py-3 ${isOficial ? 'bg-white' : ''}`;
             div.innerHTML = `
-                <div class="text-truncate mr-2">
-                    <strong class="text-dark" style="font-size: 1.02rem;">${escapeHtml(ex.title)}</strong>
-                    <span class="badge badge-light border ml-1">${escapeHtml(ex.timeLimit || 5000)} ms</span>
-                    ${obterBadgeModoExercicio(ex)}
-                    ${isOficial
+                <div class="text-truncate mr-2" style="min-width: 0;">
+                    <div class="text-truncate">
+                        <strong class="text-dark" style="font-size: 1.02rem;">${escapeHtml(ex.title)}</strong>
+                        <span class="badge badge-light border ml-1">${escapeHtml(ex.timeLimit || 5000)} ms</span>
+                        ${obterBadgeModoExercicio(ex)}
+                        ${isOficial
                     ? '<span class="badge badge-primary font-weight-bold ml-2 shadow-sm"><i class="fas fa-certificate text-warning mr-1"></i>CodeCheck-RUN</span>'
                     : `<small class="text-muted ml-2"><i class="fas fa-user-edit mr-1"></i>${escapeHtml(ex.authorName || 'Professor')}</small>`
                 }
+                    </div>
+                    <div class="small text-muted text-truncate" style="font-size: 0.78rem;">${escapeHtml(pastaNome)}</div>
                 </div>
                 <div class="text-nowrap d-flex align-items-center">
                     <button type="button" class="btn btn-outline-info btn-action-compact mr-1 btn-ver-ex shadow-sm" data-exid="${exIdSafe}" title="Ver enunciado e detalhes">
@@ -2289,29 +2541,42 @@ int main() {
             return;
         }
 
-        const listasOrdenadas = [...minhasListas].sort((a, b) =>
-            (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' })
-        );
-        listasOrdenadas.forEach(lista => {
+        const listasOrdenadas = [...minhasListas].sort((a, b) => {
+            const aVinculada = Boolean(idListaAtivaVinculada && String(a._id) === String(idListaAtivaVinculada));
+            const bVinculada = Boolean(idListaAtivaVinculada && String(b._id) === String(idListaAtivaVinculada));
+            if (aVinculada !== bVinculada) return aVinculada ? -1 : 1;
+            return (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base' });
+        });
+        listasOrdenadas.forEach((lista, idx) => {
             const isVinculada = idListaAtivaVinculada && (String(lista._id) === String(idListaAtivaVinculada));
             const isPub = lista.isPublic !== false;
             const listIdSafe = escapeHtml(lista._id);
+            const descLista = typeof lista.description === 'string' ? lista.description.trim() : '';
             const div = document.createElement('div');
             div.className = 'list-group-item list-group-item-action border-0 border-bottom d-flex justify-content-between align-items-center lista-item-compacto';
 
             div.innerHTML = `
-                <div class="custom-control custom-radio mr-2 d-inline-flex align-items-center">
-                    <input type="radio" id="lista_${listIdSafe}" name="listaSelecionada" class="custom-control-input" value="${listIdSafe}" ${isVinculada ? 'checked' : ''}>
-                    <label class="custom-control-label font-weight-bold d-inline-flex align-items-center flex-wrap" for="lista_${listIdSafe}">
-                        <span style="font-size: 1.02rem;">${escapeHtml(lista.title)}</span>
-                        <span class="badge badge-light border text-muted ml-2">${lista.exercises ? lista.exercises.length : 0} exercícios</span>
-                        ${isVinculada ? '<span class="badge badge-success ml-2 font-weight-bold">Ativa</span>' : ''}
-                    </label>
+                <div class="d-flex align-items-center mr-2" style="min-width: 0; gap: 10px;">
+                    <span class="lista-num-box ${isVinculada ? 'lista-num-box-ativa' : ''}" aria-hidden="true">${idx + 1}</span>
+                    <div class="text-truncate" style="min-width: 0;">
+                        <div class="custom-control custom-radio d-inline-flex align-items-center">
+                            <input type="radio" id="lista_${listIdSafe}" name="listaSelecionada" class="custom-control-input" value="${listIdSafe}" ${isVinculada ? 'checked' : ''}>
+                            <label class="custom-control-label font-weight-bold d-inline-flex align-items-center flex-wrap" for="lista_${listIdSafe}">
+                                <span style="font-size: 1.02rem;">${escapeHtml(lista.title)}</span>
+                                <span class="badge badge-light border text-muted ml-2">${lista.exercises ? lista.exercises.length : 0} exercícios</span>
+                                ${isVinculada ? '<span class="badge badge-success ml-2 font-weight-bold">Ativa</span>' : ''}
+                            </label>
+                        </div>
+                        ${descLista ? `<div class="small text-muted text-truncate pl-4 mt-1" style="font-size: 0.78rem;" title="${escapeHtml(descLista)}">${escapeHtml(descLista)}</div>` : ''}
+                    </div>
                 </div>
                 <div class="text-nowrap d-flex align-items-center">
                     ${isPub
                     ? '<span class="badge badge-light border text-secondary mr-2 font-weight-bold px-2 py-1">Pública</span>'
                     : '<span class="badge badge-privada mr-2 font-weight-bold px-2 py-1">Privada</span>'}
+                    <button type="button" class="btn btn-outline-info btn-action-compact mr-1 btn-ver-minha-lista shadow-sm" data-listid="${listIdSafe}" title="Ver exercícios da lista">
+                        <i class="fas fa-eye"></i>
+                    </button>
                     <button type="button" class="btn btn-outline-success btn-action-compact mr-1 btn-testar-minha-lista shadow-sm" data-listid="${listIdSafe}" title="Testar lista no Modo Aluno">
                         <i class="fas fa-play"></i>
                     </button>
@@ -2324,13 +2589,12 @@ int main() {
                 </div>
             `;
 
-            if (isVinculada) {
-                containerListas.prepend(div);
-            } else {
-                containerListas.appendChild(div);
-            }
+            containerListas.appendChild(div);
         });
 
+        containerListas.querySelectorAll('.btn-ver-minha-lista').forEach(btn => {
+            btn.onclick = () => abrirModalVerListaComunidade(btn.dataset.listid, false);
+        });
         containerListas.querySelectorAll('.btn-testar-minha-lista').forEach(btn => {
             btn.onclick = () => abrirVisualizadorAluno(`listId=${btn.dataset.listid}`);
         });
@@ -2434,19 +2698,26 @@ int main() {
             return;
         }
 
-        listasOrdenadas.forEach(lista => {
+        listasOrdenadas.forEach((lista, idx) => {
             const isOficial = lista.authorId === 'codecheck_oficial';
             const listIdSafe = escapeHtml(lista._id);
+            const descLista = typeof lista.description === 'string' ? lista.description.trim() : '';
             const div = document.createElement('div');
             div.className = `list-group-item list-group-item-action border-0 border-bottom d-flex justify-content-between align-items-center py-3 ${isOficial ? 'bg-white' : ''}`;
             div.innerHTML = `
-                <div class="text-truncate mr-2">
-                    <strong class="text-dark" style="font-size: 1.02rem;">${escapeHtml(lista.title)}</strong>
-                    <span class="badge badge-light border text-muted ml-2">${lista.exercises ? lista.exercises.length : 0} exercícios</span>
-                    ${isOficial
-                    ? '<span class="badge badge-primary font-weight-bold ml-2 shadow-sm"><i class="fas fa-certificate text-warning mr-1"></i>CodeCheck-RUN</span>'
-                    : `<small class="text-muted ml-3"><i class="fas fa-user-edit mr-1"></i>${escapeHtml(lista.authorName || 'Professor')}</small>`
-                }
+                <div class="d-flex align-items-center mr-2" style="min-width: 0; gap: 10px;">
+                    <span class="lista-num-box" aria-hidden="true">${idx + 1}</span>
+                    <div class="text-truncate" style="min-width: 0;">
+                        <div class="text-truncate">
+                            <strong class="text-dark" style="font-size: 1.02rem;">${escapeHtml(lista.title)}</strong>
+                            <span class="badge badge-light border text-muted ml-2">${lista.exercises ? lista.exercises.length : 0} exercícios</span>
+                            ${isOficial
+                        ? '<span class="badge badge-primary font-weight-bold ml-2 shadow-sm"><i class="fas fa-certificate text-warning mr-1"></i>CodeCheck-RUN</span>'
+                        : `<small class="text-muted ml-3"><i class="fas fa-user-edit mr-1"></i>${escapeHtml(lista.authorName || 'Professor')}</small>`
+                    }
+                        </div>
+                        ${descLista ? `<div class="small text-muted text-truncate mt-1" style="font-size: 0.8rem;" title="${escapeHtml(descLista)}">${escapeHtml(descLista)}</div>` : ''}
+                    </div>
                 </div>
                 <div class="text-nowrap d-flex align-items-center">
                     <button type="button" class="btn btn-outline-info btn-action-compact mr-1 btn-ver-lista shadow-sm" data-listid="${listIdSafe}" title="Ver exercícios da lista">
@@ -2464,7 +2735,7 @@ int main() {
         });
 
         containerBancoUniversal.querySelectorAll('.btn-ver-lista').forEach(btn => {
-            btn.onclick = () => abrirModalVerListaComunidade(btn.dataset.listid);
+            btn.onclick = () => abrirModalVerListaComunidade(btn.dataset.listid, true);
         });
 
         containerBancoUniversal.querySelectorAll('.btn-testar-lista-comunidade').forEach(btn => {
@@ -2483,14 +2754,17 @@ int main() {
         });
     }
 
-    async function abrirModalVerListaComunidade(listId) {
+    async function abrirModalVerListaComunidade(listId, showImportButton = true) {
         if (!listId) return;
         const seq = ++reqInspecaoListaSeq;
-        const listaResumo = (window.listasComunidadeCache || []).find(l => String(l._id) === String(listId)) || null;
+        const listaResumo = (window.listasComunidadeCache || []).find(l => String(l._id) === String(listId))
+            || (window.minhasListasCache || []).find(l => String(l._id) === String(listId))
+            || null;
 
         const tituloModalEl = $('modalVerListaTitulo');
         const autorModalEl = $('modalVerListaAutor');
         const qtdModalEl = $('modalVerListaQtd');
+        const descModalEl = $('modalVerListaDescricao');
         const containerConteudo = $('modalVerListaConteudo');
 
         if (tituloModalEl) {
@@ -2502,6 +2776,16 @@ int main() {
         if (qtdModalEl) {
             const qtdPreview = listaResumo && Array.isArray(listaResumo.exercises) ? listaResumo.exercises.length : 0;
             qtdModalEl.innerText = `${qtdPreview} exercícios`;
+        }
+        if (descModalEl) {
+            const descResumo = listaResumo && typeof listaResumo.description === 'string' ? listaResumo.description.trim() : '';
+            if (descResumo) {
+                descModalEl.textContent = descResumo;
+                descModalEl.style.display = 'block';
+            } else {
+                descModalEl.textContent = '';
+                descModalEl.style.display = 'none';
+            }
         }
         if (containerConteudo) {
             containerConteudo.innerHTML = '<div class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin mr-2"></i>Carregando exercícios da lista...</div>';
@@ -2517,11 +2801,12 @@ int main() {
 
         const btnImportarModal = $('modalBtnImportarListaAberta');
         if (btnImportarModal) {
-            btnImportarModal.onclick = () => {
+            btnImportarModal.style.display = showImportButton ? 'inline-block' : 'none';
+            btnImportarModal.onclick = showImportButton ? () => {
                 window.jQuery('#modalVerExerciciosLista').modal('hide');
                 const btnOriginal = containerBancoUniversal.querySelector(`.btn-importar-lista[data-listid="${listId}"]`);
                 if (btnOriginal) btnOriginal.click();
-            };
+            } : null;
         }
 
         window.jQuery('#modalVerExerciciosLista').modal('show');
@@ -2553,6 +2838,16 @@ int main() {
             if (qtdModalEl) {
                 qtdModalEl.innerText = `${lista.exercises ? lista.exercises.length : 0} exercícios`;
             }
+            if (descModalEl) {
+                const descFinal = typeof lista.description === 'string' ? lista.description.trim() : '';
+                if (descFinal) {
+                    descModalEl.textContent = descFinal;
+                    descModalEl.style.display = 'block';
+                } else {
+                    descModalEl.textContent = '';
+                    descModalEl.style.display = 'none';
+                }
+            }
 
             if (!containerConteudo) return;
             containerConteudo.innerHTML = '';
@@ -2562,13 +2857,18 @@ int main() {
             } else {
                 lista.exercises.forEach((ex, idx) => {
                     const exIdSafe = escapeHtml(ex._id);
+                    const modoEx = normalizarModoExercicio(ex.exerciseMode);
                     const card = document.createElement('div');
                     card.className = 'card mb-2 border shadow-sm';
                     card.innerHTML = `
-                        <div class="card-header bg-white py-2 font-weight-bold text-dark d-flex justify-content-between align-items-center">
+                        <div class="card-header bg-white py-2 font-weight-bold text-dark d-flex justify-content-between align-items-center flex-wrap" style="gap: 6px;">
                             <span><strong>#${idx + 1}</strong> - ${escapeHtml(ex.title)}</span>
-                            <div class="d-flex align-items-center">
-                                <span class="badge badge-light border mr-2">${escapeHtml(ex.timeLimit || 5000)} ms</span>
+                            <div class="d-flex align-items-center flex-wrap" style="gap: 4px;">
+                                <span class="badge badge-light border">${escapeHtml(obterLabelModoExercicio(modoEx))}</span>
+                                <span class="badge badge-light border">${escapeHtml(ex.timeLimit || 5000)} ms</span>
+                                <button type="button" class="btn btn-xs btn-outline-info font-weight-bold btn-ver-ex-modal shadow-sm" data-exid="${exIdSafe}" title="Ver detalhes e exemplo de entrada/saída">
+                                    <i class="fas fa-eye mr-1"></i> Ver detalhes
+                                </button>
                                 <button type="button" class="btn btn-xs btn-outline-success font-weight-bold btn-testar-ex-modal shadow-sm" data-exid="${exIdSafe}" title="Testar este exercício">
                                     <i class="fas fa-play mr-1"></i> Testar
                                 </button>
@@ -2579,6 +2879,10 @@ int main() {
                         </div>
                     `;
                     containerConteudo.appendChild(card);
+                });
+
+                containerConteudo.querySelectorAll('.btn-ver-ex-modal').forEach(btn => {
+                    btn.onclick = () => exibirDetalhesExercicioModal(btn.dataset.exid, showImportButton, '#modalVerExerciciosLista');
                 });
 
                 containerConteudo.querySelectorAll('.btn-testar-ex-modal').forEach(btn => {
@@ -2785,6 +3089,7 @@ int main() {
 
     if (btnVoltarConfig) {
         btnVoltarConfig.onclick = () => {
+            atualizarBadgeTempIaPreview(null);
             if (areaPreview) areaPreview.style.display = 'none';
             if (setupProfessor) setupProfessor.style.display = 'block';
         };
@@ -2906,7 +3211,7 @@ int main() {
     configurarBuscaComFiltro(
         inputBuscaBancoEx,
         containerBancoEx,
-        '.border-bottom:not(.aviso-busca-sem-resultado)',
+        '.list-group-item:not(.aviso-busca-sem-resultado)',
         'Nenhum exercício da comunidade encontrado para esta pesquisa.'
     );
 

@@ -1,11 +1,68 @@
 const { k8sApi, namespace } = require('../config/kubernetes');
+const crypto = require('crypto');
 const zlib = require('zlib');
 const warmPoolService = require('./warmPoolService');
 const FuncaoC = require('../public/js/funcaoC');
+const { CancelamentoError, isCancelamento, criarTokenCancelamento } = require('./jobControl');
 
-const MAX_CONCURRENT = parseInt(process.env.MAX_CONCURRENT_COMPILATIONS, 10) || 6;
+// Mesmo teto do warm pool (MAX_CONCURRENT_COMPILATIONS).
+const MAX_CONCURRENT = warmPoolService.MAX_FAST_PODS || Math.max(1, parseInt(process.env.MAX_CONCURRENT_COMPILATIONS, 10) || 6);
 let activeExecutions = 0;
 const executionQueue = [];
+
+// ---------------------------------------------------------------------------
+// Registro de jobs ativos (para cancelamento pelo aluno)
+// chave: `${ownerKey}:${jobId}` -> token de cancelamento
+// ---------------------------------------------------------------------------
+const jobsAtivos = new Map();
+
+function sanitizarJobIdPublico(jobId) {
+    const limpo = String(jobId || '').replace(/[^a-zA-Z0-9-]/g, '').slice(0, 64);
+    return limpo || null;
+}
+
+function registrarJob(ownerKey, jobId, meta = {}) {
+    const idPublico = sanitizarJobIdPublico(jobId);
+    if (!ownerKey || !idPublico) return criarTokenCancelamento({ ...meta, ownerKey, jobId: null });
+    const token = criarTokenCancelamento({ ...meta, ownerKey: String(ownerKey), jobId: idPublico });
+    jobsAtivos.set(`${ownerKey}:${idPublico}`, token);
+    return token;
+}
+
+function finalizarJob(token) {
+    if (!token) return;
+    token.phase = 'finished';
+    if (token.ownerKey && token.jobId) {
+        const chave = `${token.ownerKey}:${token.jobId}`;
+        if (jobsAtivos.get(chave) === token) jobsAtivos.delete(chave);
+    }
+}
+
+/**
+ * Cancela o job do próprio aluno. `jobId === 'current'` cancela qualquer job ativo do aluno.
+ * Retorna { found, cancelled, phase }.
+ */
+function cancelarJob(ownerKey, jobId) {
+    if (!ownerKey) return { found: false, cancelled: false, phase: null };
+    const alvos = [];
+    if (String(jobId) === 'current') {
+        for (const [chave, token] of jobsAtivos.entries()) {
+            if (chave.startsWith(`${ownerKey}:`)) alvos.push(token);
+        }
+    } else {
+        const idPublico = sanitizarJobIdPublico(jobId);
+        const token = idPublico ? jobsAtivos.get(`${ownerKey}:${idPublico}`) : null;
+        if (token) alvos.push(token);
+    }
+    if (alvos.length === 0) return { found: false, cancelled: false, phase: null };
+    let algumCancelado = false;
+    let fase = null;
+    for (const token of alvos) {
+        fase = token.phase;
+        if (token.cancel()) algumCancelado = true;
+    }
+    return { found: true, cancelled: algumCancelado, phase: fase };
+}
 
 function getMaxSubmissionQueueSize() {
     const val = parseInt(process.env.MAX_SUBMISSION_QUEUE_SIZE, 10);
@@ -49,8 +106,11 @@ async function isAlreadyRunning(containerName) {
     return !conseguiuTrava;
 }
 
-function adquirirVagaNaFila(timeoutMs = QUEUE_WAIT_TIMEOUT_MS) {
+function adquirirVagaNaFila(timeoutMs = QUEUE_WAIT_TIMEOUT_MS, token = null) {
     return new Promise((resolve, reject) => {
+        if (token && token.cancelled) {
+            return reject(new CancelamentoError());
+        }
         if (activeExecutions < MAX_CONCURRENT) {
             activeExecutions++;
             return resolve();
@@ -65,18 +125,33 @@ function adquirirVagaNaFila(timeoutMs = QUEUE_WAIT_TIMEOUT_MS) {
         }
 
         let timer = null;
+        let desregistrar = () => { };
         const itemFila = () => {
             if (timer) clearTimeout(timer);
+            desregistrar();
             resolve();
         };
 
         timer = setTimeout(() => {
+            desregistrar();
             const idx = executionQueue.indexOf(itemFila);
             if (idx !== -1) executionQueue.splice(idx, 1);
             reject(new Error("Tempo limite de espera na fila de compilação excedido. Tente novamente em instantes."));
         }, timeoutMs);
 
         executionQueue.push(itemFila);
+
+        // Cancelamento enquanto aguarda na fila: apenas remove o item (não consome vaga)
+        if (token) {
+            desregistrar = token.onCancel(() => {
+                const idx = executionQueue.indexOf(itemFila);
+                if (idx !== -1) {
+                    executionQueue.splice(idx, 1);
+                    if (timer) clearTimeout(timer);
+                    reject(new CancelamentoError());
+                }
+            });
+        }
     });
 }
 
@@ -128,6 +203,121 @@ function limparComentariosInput(inputRaw) {
 
 function extrairAssinaturaFuncaoC(assinaturaOuTemplate) {
     return FuncaoC.parsearAssinatura(assinaturaOuTemplate);
+}
+
+const MACROS_RESERVADAS_SANDBOX = new Set([
+    'fprintf', 'fopen', 'fdopen', 'fwrite', 'fputs', 'fputc',
+    'fflush', 'fclose', 'setbuf', 'setvbuf', 'dup', 'dup2', 'close',
+    'main', 'return', 'exit', '_exit', '__attribute__'
+]);
+
+function terminaComBarraInvertidaSemEscape(linha) {
+    let count = 0;
+    for (let i = linha.length - 1; i >= 0 && linha[i] === '\\'; i--) {
+        count++;
+    }
+    return count % 2 === 1;
+}
+
+function validarProtecaoLexicaEPreprocessador(linhasAluno, indicesProtegidosSet = new Set()) {
+    let emComentarioBloco = false;
+    let continuacaoComentarioLinha = false;
+    let profundidadePreproc = 0;
+
+    for (let i = 0; i < linhasAluno.length; i++) {
+        const ehProtegida = indicesProtegidosSet.has(i);
+        if (ehProtegida && (emComentarioBloco || continuacaoComentarioLinha)) {
+            return {
+                valido: false,
+                error: "Violação de linha protegida pelo professor: Não é permitido comentar linhas travadas com cadeado."
+            };
+        }
+        if (ehProtegida && profundidadePreproc > 0) {
+            return {
+                valido: false,
+                error: "Violação de linha protegida pelo professor: Não é permitido envolver linhas travadas com diretivas condicionais (#if/#ifdef/#ifndef)."
+            };
+        }
+
+        const linha = linhasAluno[i];
+        let dentroAspas = false;
+        let dentroAspasSimples = false;
+        let codigoAtivo = '';
+        let entrouComentarioLinha = continuacaoComentarioLinha;
+
+        if (!continuacaoComentarioLinha) {
+            for (let c = 0; c < linha.length; c++) {
+                const ch = linha[c];
+                const prox = linha[c + 1];
+
+                if (emComentarioBloco) {
+                    if (ch === '*' && prox === '/') {
+                        emComentarioBloco = false;
+                        c++;
+                    }
+                    continue;
+                }
+
+                if (dentroAspas) {
+                    codigoAtivo += ch;
+                    if (ch === '\\' && prox !== undefined) {
+                        codigoAtivo += prox;
+                        c++;
+                    } else if (ch === '"') {
+                        dentroAspas = false;
+                    }
+                    continue;
+                }
+
+                if (dentroAspasSimples) {
+                    codigoAtivo += ch;
+                    if (ch === '\\' && prox !== undefined) {
+                        codigoAtivo += prox;
+                        c++;
+                    } else if (ch === "'") {
+                        dentroAspasSimples = false;
+                    }
+                    continue;
+                }
+
+                if (ch === '/' && prox === '*') {
+                    emComentarioBloco = true;
+                    c++;
+                } else if (ch === '/' && prox === '/') {
+                    entrouComentarioLinha = true;
+                    break;
+                } else {
+                    if (ch === '"') dentroAspas = true;
+                    else if (ch === "'") dentroAspasSimples = true;
+                    codigoAtivo += ch;
+                }
+            }
+        }
+
+        continuacaoComentarioLinha = entrouComentarioLinha && terminaComBarraInvertidaSemEscape(linha);
+
+        const ativoTrim = codigoAtivo.trim();
+        if (/^#\s*(?:if|ifdef|ifndef)\b/.test(ativoTrim)) {
+            profundidadePreproc++;
+        } else if (/^#\s*endif\b/.test(ativoTrim)) {
+            if (profundidadePreproc > 0) profundidadePreproc--;
+        }
+
+        if (!ehProtegida) {
+            const defMatch = ativoTrim.match(/^#\s*(?:define|undef)\s+([a-zA-Z_]\w*)/);
+            if (defMatch) {
+                const nomeMacro = defMatch[1];
+                if (MACROS_RESERVADAS_SANDBOX.has(nomeMacro) || nomeMacro.startsWith('__cc_')) {
+                    return {
+                        valido: false,
+                        error: `Violação de segurança: Não é permitido redefinir ou remover macros reservadas do ambiente de correção (${nomeMacro}).`
+                    };
+                }
+            }
+        }
+    }
+
+    return { valido: true };
 }
 
 function prepararCodigoMainCustom(code, templateCode, isCustomDebug = false) {
@@ -212,31 +402,11 @@ function prepararCodigoMainCustom(code, templateCode, isCustomDebug = false) {
         upper = achou - 1;
     }
 
-    // Verifica se o aluno comentou alguma linha protegida usando /* ... */
+    // Verifica comentários em bloco, continuação de linha em //, #if/#ifdef sobre linhas travadas e macros reservadas
     const indicesProtegidosSet = new Set(protegidas.map(p => p.matchedLineIdx));
-    let emComentarioBloco = false;
-    for (let i = 0; i < linhasAluno.length; i++) {
-        if (indicesProtegidosSet.has(i) && emComentarioBloco) {
-            return {
-                valido: false,
-                error: "Violação de linha protegida pelo professor: Não é permitido comentar linhas travadas com cadeado."
-            };
-        }
-        const linha = linhasAluno[i];
-        let dentroAspas = false;
-        for (let c = 0; c < linha.length; c++) {
-            if (!emComentarioBloco && linha[c] === '"' && (c === 0 || linha[c - 1] !== '\\')) {
-                dentroAspas = !dentroAspas;
-            } else if (!dentroAspas && !emComentarioBloco && linha[c] === '/' && linha[c + 1] === '*') {
-                emComentarioBloco = true;
-                c++;
-            } else if (!dentroAspas && !emComentarioBloco && linha[c] === '/' && linha[c + 1] === '/') {
-                break;
-            } else if (emComentarioBloco && linha[c] === '*' && linha[c + 1] === '/') {
-                emComentarioBloco = false;
-                c++;
-            }
-        }
+    const validacaoLexica = validarProtecaoLexicaEPreprocessador(linhasAluno, indicesProtegidosSet);
+    if (!validacaoLexica.valido) {
+        return validacaoLexica;
     }
 
     // Na aba "Depuração" livre, retorna o stdout completo (incluindo prints de debug + prints do template)
@@ -248,17 +418,23 @@ function prepararCodigoMainCustom(code, templateCode, isCustomDebug = false) {
         };
     }
 
-    // Substitui printf( por fprintf(__cc_out, exclusivamente nas linhas correspondentes a ###
+    const symId = crypto.randomBytes(4).toString('hex');
+    const outSym = `__cc_out_${symId}`;
+    const initSym = `__cc_init_${symId}`;
+    const secretFd = 40 + crypto.randomInt(0, 80);
+
+    // Substitui printf( por fprintf(${outSym}, exclusivamente nas linhas correspondentes a ###
     for (const p of protegidas) {
         if (p.isHash && typeof p.matchedLineIdx === 'number') {
-            linhasAluno[p.matchedLineIdx] = linhasAluno[p.matchedLineIdx].replace(/\bprintf\s*\(/g, 'fprintf(__cc_out, ');
+            linhasAluno[p.matchedLineIdx] = linhasAluno[p.matchedLineIdx].replace(/\bprintf\s*\(/g, `fprintf(${outSym}, `);
         }
     }
 
     const cabecalhoInjetado = [
         '#include <stdio.h>',
-        'FILE *__cc_out = NULL;',
-        '__attribute__((constructor)) static void __cc_init_out(void) { __cc_out = fopen("official_got.txt", "a"); if (__cc_out) setbuf(__cc_out, NULL); }',
+        '#include <unistd.h>',
+        `__attribute__((unused)) static FILE *${outSym} = NULL;`,
+        `__attribute__((constructor)) static void ${initSym}(void) { int __cc_fd = dup2(3, ${secretFd}); if (__cc_fd >= 0) { close(3); ${outSym} = fdopen(__cc_fd, "a"); if (${outSym}) setbuf(${outSym}, NULL); } }`,
         '#line 1 "main.c"'
     ].join('\n');
 
@@ -390,21 +566,47 @@ function gerarMainOcultaFuncao(sig, floatPrecision, isCustomDebug) {
     const impressaoRetorno = `        fprintf(__cc_out, "${retPrint.fmt}\\n", ${retPrint.cast}__cc_ret);`;
     const linhaChamada = `    ${sig.returnType} __cc_ret = ${chamada};`;
 
-    const abertura = isCustomDebug
-        ? '    FILE *__cc_out = stdout;'
-        : '    FILE *__cc_out = fopen("official_got.txt", "a");';
+    if (isCustomDebug) {
+        return [
+            '#include <stdio.h>',
+            '#include <stdlib.h>',
+            '#include <math.h>',
+            `extern ${sig.cleanSignature};`,
+            '',
+            'int main(void) {',
+            ...leituras,
+            ...autos,
+            linhaChamada,
+            '    FILE *__cc_out = stdout;',
+            '    if (__cc_out) {',
+            '        fflush(stdout);',
+            impressaoRetorno,
+            '    }',
+            '    return 0;',
+            '}'
+        ].join('\n');
+    }
+
+    const secretFd = 40 + crypto.randomInt(0, 80);
 
     return [
+        '#include <stdio.h>',
+        '#include <stdlib.h>',
+        '#include <math.h>',
+        '#include <unistd.h>',
+        `extern ${sig.cleanSignature};`,
         '',
         'int main(void) {',
+        `    int __cc_fd = dup2(3, ${secretFd});`,
+        '    if (__cc_fd >= 0) close(3);',
         ...leituras,
         ...autos,
         linhaChamada,
-        abertura,
+        '    FILE *__cc_out = (__cc_fd >= 0) ? fdopen(__cc_fd, "a") : NULL;',
         '    if (__cc_out) {',
-        isCustomDebug ? '        fflush(stdout);' : '        setbuf(__cc_out, NULL);',
+        '        setbuf(__cc_out, NULL);',
         impressaoRetorno,
-        '        if (__cc_out != stdout) fclose(__cc_out);',
+        '        fclose(__cc_out);',
         '    }',
         '    return 0;',
         '}'
@@ -431,6 +633,11 @@ function prepararCodigoModoFuncao(code, functionSignature, floatPrecision = 2, i
     }
 
     const codigoStr = String(code || '').replace(/\r/g, '');
+    const validacaoLexica = validarProtecaoLexicaEPreprocessador(codigoStr.split('\n'), new Set());
+    if (!validacaoLexica.valido) {
+        return validacaoLexica;
+    }
+
     // Remove comentários para validar assinatura e ausência de main()
     const codigoSemComentarios = codigoStr
         .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -463,7 +670,8 @@ function prepararCodigoModoFuncao(code, functionSignature, floatPrecision = 2, i
 
     return {
         valido: true,
-        codeFinal: `${cabecalhoPadrao}\n${codigoStr}\n${mainGerada}\n`,
+        codeFinal: `${cabecalhoPadrao}\n${codigoStr}\n`,
+        harnessCode: mainGerada,
         useOfficialOut: !isCustomDebug,
         sig
     };
@@ -618,7 +826,7 @@ function extrairFalhaAuditoriaMemoria(errText) {
     return { failed: false };
 }
 
-async function verificarAuditoriaMemoria(codeParaExecutar, testCase, timeoutAlunoMs, containerName, useOfficialOut = false) {
+async function verificarAuditoriaMemoria(codeParaExecutar, testCase, timeoutAlunoMs, containerName, useOfficialOut = false, token = null, harnessCode = null) {
     const leakJobId = `${containerName || Date.now()}_memcheck`;
     try {
         try {
@@ -629,11 +837,12 @@ async function verificarAuditoriaMemoria(codeParaExecutar, testCase, timeoutAlun
                 leakJobId,
                 1,
                 useOfficialOut,
-                { leakCheck: true }
+                { leakCheck: true, token, harnessCode }
             );
             const res = processarResultadoSandbox(outputBruto, [testCase], timeoutAlunoMs);
             return extrairFalhaAuditoriaMemoria(res && res.details);
         } catch (poolErr) {
+            if (isCancelamento(poolErr)) throw poolErr;
             console.warn(`[Judge] Warm pool falhou na auditoria de memória (${poolErr.message}). Usando Pod efêmero...`);
             const resEphem = await executarProcessoDeTesteK8sIndividual(
                 codeParaExecutar,
@@ -641,35 +850,40 @@ async function verificarAuditoriaMemoria(codeParaExecutar, testCase, timeoutAlun
                 leakJobId,
                 timeoutAlunoMs,
                 useOfficialOut,
-                { leakCheck: true }
+                { leakCheck: true, token, harnessCode }
             );
             return extrairFalhaAuditoriaMemoria(resEphem && resEphem.details);
         }
     } catch (err) {
+        if (isCancelamento(err)) throw err;
         console.warn(`[Judge] Auditoria de memória dinâmica indisponível (${err.message}).`);
         return { failed: false };
     }
 }
 
-async function runTests(code, tests, containerName, timeLimitMs, chaveOrdem = null, opcoesExercicio = null) {
-    const uid = extrairUserId(containerName);
-    if (uid) activeUsers.set(uid, Date.now());
-
-    const chaveEfetiva = chaveOrdem || (uid ? `${uid}_${Array.isArray(tests) ? tests.length : 0}` : null);
-
+/**
+ * Prepara código e casos de teste para execução conforme o modo do exercício
+ * (main_default / main_custom / function). Compartilhado pela validação rápida e pelo benchmark.
+ * Retorna { ok: true, codeParaExecutar, useOfficialOut, tests } ou { ok: false, resultado }.
+ */
+function prepararExecucao(code, tests, opcoesExercicio = null) {
     const preparo = prepararCodigoPorModo(code, opcoesExercicio || {});
     if (!preparo.valido) {
         return {
-            status: 'Compilation Error',
-            details: preparo.error || 'Violação de linha protegida pelo professor.',
-            executionTime: 0,
-            percentage: 0,
-            passedCount: 0,
-            totalCount: Array.isArray(tests) ? tests.length : 0
+            ok: false,
+            resultado: {
+                status: 'Compilation Error',
+                details: preparo.error || 'Violação de linha protegida pelo professor.',
+                executionTime: 0,
+                percentage: 0,
+                passedCount: 0,
+                totalCount: Array.isArray(tests) ? tests.length : 0
+            }
         };
     }
 
     const codeParaExecutar = preparo.codeFinal;
+    const harnessCode = preparo.harnessCode || null;
     const useOfficialOut = preparo.useOfficialOut === true;
 
     if (preparo.sig && preparo.sig.valido && Array.isArray(tests)) {
@@ -679,13 +893,16 @@ async function runTests(code, tests, containerName, timeLimitMs, chaveOrdem = nu
             const conv = FuncaoC.converterParaStdin(t.input || '', preparo.sig);
             if (!conv.ok) {
                 return {
-                    status: 'Runtime Error',
-                    details: `Entrada inválida para a função${tests.length > 1 ? ` (caso de teste #${i + 1})` : ''}: ${conv.erro}.`,
-                    input: t.input || '',
-                    executionTime: 0,
-                    percentage: 0,
-                    passedCount: 0,
-                    totalCount: tests.length
+                    ok: false,
+                    resultado: {
+                        status: 'Runtime Error',
+                        details: `Entrada inválida para a função${tests.length > 1 ? ` (caso de teste #${i + 1})` : ''}: ${conv.erro}.`,
+                        input: t.input || '',
+                        executionTime: 0,
+                        percentage: 0,
+                        passedCount: 0,
+                        totalCount: tests.length
+                    }
                 };
             }
             convertidos.push({ ...t, inputOriginal: t.input || '', input: conv.stdin });
@@ -706,19 +923,41 @@ async function runTests(code, tests, containerName, timeLimitMs, chaveOrdem = nu
         });
     }
 
+    return { ok: true, codeParaExecutar, harnessCode, useOfficialOut, tests };
+}
+
+async function runTests(code, tests, containerName, timeLimitMs, chaveOrdem = null, opcoesExercicio = null, token = null) {
+    const uid = extrairUserId(containerName);
+    if (uid) activeUsers.set(uid, Date.now());
+
+    if (token) token.throwIfCancelled();
+
+    const chaveEfetiva = chaveOrdem || (uid ? `${uid}_${Array.isArray(tests) ? tests.length : 0}` : null);
+
+    const prep = prepararExecucao(code, tests, opcoesExercicio);
+    if (!prep.ok) {
+        return prep.resultado;
+    }
+    const codeParaExecutar = prep.codeParaExecutar;
+    const harnessCode = prep.harnessCode || null;
+    const useOfficialOut = prep.useOfficialOut;
+    tests = prep.tests;
+
     try {
-        await adquirirVagaNaFila();
+        if (token) token.setPhase('queued');
+        await adquirirVagaNaFila(QUEUE_WAIT_TIMEOUT_MS, token);
     } catch (queueErr) {
         liberarTravaUsuario(containerName);
         throw queueErr;
     }
     try {
+        if (token) token.throwIfCancelled();
         const testesOrdenados = prepararTestesOrdenados(tests, chaveEfetiva);
         const padraoTempoLimiteMs = Number(process.env.DEFAULT_TIME_LIMIT_MS || process.env.DEFAULT_EXECUTION_TIME_LIMIT_MS) || 5000;
         const timeoutAlunoMs = Number(timeLimitMs) > 0 ? Number(timeLimitMs) : padraoTempoLimiteMs;
 
         let resultadoFinal;
-        // 1. Tenta executar no Warm Pod Pool (respostas < 0.5s)
+        // 1. Tenta executar no Warm Pod Pool de validação rápida (respostas < 0.5s)
         try {
             const outputBruto = await warmPoolService.executarJobNoPool(
                 codeParaExecutar,
@@ -726,13 +965,16 @@ async function runTests(code, tests, containerName, timeLimitMs, chaveOrdem = nu
                 timeoutAlunoMs,
                 containerName || Date.now(),
                 1,
-                useOfficialOut
+                useOfficialOut,
+                { token, harnessCode }
             );
             resultadoFinal = processarResultadoSandbox(outputBruto, testesOrdenados, timeoutAlunoMs);
         } catch (poolErr) {
+            if (isCancelamento(poolErr) || (token && token.cancelled)) throw new CancelamentoError();
             console.warn(`[Judge] Warm pool falhou ou indisponível (${poolErr.message}). Utilizando fallback para Pod efêmero...`);
-            resultadoFinal = await executarProcessoDeTesteK8sIndividual(codeParaExecutar, testesOrdenados, containerName, timeoutAlunoMs, useOfficialOut);
+            resultadoFinal = await executarProcessoDeTesteK8sIndividual(codeParaExecutar, testesOrdenados, containerName, timeoutAlunoMs, useOfficialOut, { token, harnessCode });
         }
+        if (token) token.throwIfCancelled();
 
         if (
             resultadoFinal &&
@@ -747,7 +989,9 @@ async function runTests(code, tests, containerName, timeLimitMs, chaveOrdem = nu
                 testesOrdenados[0],
                 timeoutAlunoMs,
                 containerName,
-                useOfficialOut
+                useOfficialOut,
+                token,
+                harnessCode
             );
             if (memRes && memRes.failed) {
                 resultadoFinal = {
@@ -783,6 +1027,9 @@ async function runTests(code, tests, containerName, timeLimitMs, chaveOrdem = nu
 }
 
 async function executarProcessoDeTesteK8sIndividual(code, tests, containerName, timeoutAlunoMs, useOfficialOut = false, options = {}) {
+    const token = (options && options.token) || null;
+    if (token) token.throwIfCancelled();
+
     const podName = (containerName || `judge-${Date.now()}`).toLowerCase().replace(/[^a-z0-9-]/g, '-');
     const targetNs = process.env.K8S_NAMESPACE || namespace || 'default';
 
@@ -820,11 +1067,28 @@ async function executarProcessoDeTesteK8sIndividual(code, tests, containerName, 
             dnsConfig: {
                 nameservers: ['127.0.0.1']
             },
+            volumes: [
+                {
+                    name: 'sandbox-vol',
+                    emptyDir: { medium: 'Memory', sizeLimit: '50Mi' }
+                },
+                {
+                    name: 'judge-vol',
+                    emptyDir: { medium: 'Memory', sizeLimit: '32Mi' }
+                }
+            ],
             containers: [
                 {
                     name: 'runner',
                     image: image,
                     imagePullPolicy: process.env.K8S_IMAGE_PULL_POLICY || 'IfNotPresent',
+                    securityContext: {
+                        readOnlyRootFilesystem: true
+                    },
+                    volumeMounts: [
+                        { name: 'sandbox-vol', mountPath: '/sandbox' },
+                        { name: 'judge-vol', mountPath: '/judge' }
+                    ],
                     command: ['/bin/bash', '-c'],
                     args: [`echo "${b64GzRunner}" | base64 -d | gzip -d | /bin/bash`],
                     resources: {
@@ -853,9 +1117,12 @@ async function executarProcessoDeTesteK8sIndividual(code, tests, containerName, 
         const compileTimeoutMs = Number(process.env.COMPILE_TIMEOUT) || 30000;
         const tempoEsperaNodeMs = compileTimeoutMs + timeoutAlunoMs + 25000;
 
-        const outputBruto = await aguardarPodFinalizar(podName, targetNs, tempoEsperaNodeMs);
+        const outputBruto = await aguardarPodFinalizar(podName, targetNs, tempoEsperaNodeMs, token);
         return processarResultadoSandbox(outputBruto, tests, timeoutAlunoMs);
     } catch (err) {
+        if (isCancelamento(err) || (token && token.cancelled)) {
+            throw new CancelamentoError();
+        }
         if (err.message && err.message.includes('Tempo esgotado aguardando execução do Pod')) {
             return {
                 status: 'Time Limit',
@@ -898,31 +1165,41 @@ function gerarScriptSandbox(code, tests, timeLimitMs, useOfficialOut = false, op
     const maxOutBytes = warmPoolService.MAX_OUTPUT_BYTES || (256 * 1024);
     const blocoTestes = warmPoolService.gerarBlocoTestesSandbox(tests, timeLimitMs, useOfficialOut);
     const isLeakCheck = Boolean(options && options.leakCheck);
+    const hasHarness = Boolean(options && typeof options.harnessCode === 'string' && options.harnessCode.trim());
+    const harnessObjPath = hasHarness ? '/judge/exec_ephemeral/harness.o' : '';
     const gccCmd = isLeakCheck
-        ? 'gcc -Wall main.c /usr/local/lib/cc_leak_wrap.o -o prog -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free -lm'
-        : 'gcc -Wall main.c -o prog -lm';
+        ? `gcc -Wall main.c ${harnessObjPath ? `${harnessObjPath} ` : ''}/judge/lib/cc_leak_wrap.o -o prog -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free -lm`
+        : `gcc -Wall main.c ${harnessObjPath ? `${harnessObjPath} ` : ''}-o prog -lm`;
+    const setupHarness = hasHarness
+        ? `
+echo "${Buffer.from(options.harnessCode, 'utf-8').toString('base64')}" | base64 -d > "$CTRL_DIR/harness.c"
+gcc -O2 -c "$CTRL_DIR/harness.c" -o "$BIN_DIR/harness.o"
+chmod 644 "$BIN_DIR/harness.o"
+rm -f "$CTRL_DIR/harness.c"`
+        : '';
     const setupLeakWrap = isLeakCheck
         ? `
-mkdir -p /usr/local/lib
+mkdir -p /judge/lib && chmod 755 /judge/lib
 echo "${b64LeakWrap}" | base64 -d > "$CTRL_DIR/leak_wrap.c"
-gcc -O2 -c "$CTRL_DIR/leak_wrap.c" -o /usr/local/lib/cc_leak_wrap.o
-chmod 644 /usr/local/lib/cc_leak_wrap.o
+gcc -O2 -c "$CTRL_DIR/leak_wrap.c" -o /judge/lib/cc_leak_wrap.o
+chmod 644 /judge/lib/cc_leak_wrap.o
 rm -f "$CTRL_DIR/leak_wrap.c"`
         : '';
 
     const scriptTestes = `
-if [ ! -f /usr/local/bin/runner ] || [ ! -f /var/run/codecheck/runner_v7_ready ]; then
+if [ ! -f /judge/bin/runner ] || [ ! -f /judge/state/runner_v9_ready ]; then
     echo "${b64Runner}" | base64 -d > "$CTRL_DIR/runner.c"
-    gcc -O2 "$CTRL_DIR/runner.c" -o /usr/local/bin/runner
-    chmod 555 /usr/local/bin/runner
+    gcc -O2 "$CTRL_DIR/runner.c" -o /judge/bin/runner
+    chmod 555 /judge/bin/runner
     rm -f "$CTRL_DIR/runner.c"
-    mkdir -p /var/run/codecheck && chmod 700 /var/run/codecheck
-    touch /var/run/codecheck/runner_v7_ready
+    mkdir -p /judge/state && chmod 700 /judge/state
+    touch /judge/state/runner_v9_ready
 fi
 ${blocoTestes}
 `;
 
     return `#!/usr/bin/env bash
+export TMPDIR="/judge/tmp"
 export http_proxy="http://127.0.0.1:0"
 export https_proxy="http://127.0.0.1:0"
 export HTTP_PROXY="http://127.0.0.1:0"
@@ -930,19 +1207,22 @@ export HTTPS_PROXY="http://127.0.0.1:0"
 export all_proxy="http://127.0.0.1:0"
 unset $(env | cut -d= -f1 | grep -E '^(CODECHECK|KUBERNETES|MONGO|MINIO|LTI|AWS|SECRET|TOKEN|KEY|PASS)') 2>/dev/null || true
 
-CTRL_DIR="/root/ctrl_ephemeral"
-BIN_DIR="/var/run/judge_ephemeral"
+CTRL_DIR="/judge/ctrl_ephemeral"
+BIN_DIR="/judge/exec_ephemeral"
 WORK_DIR="/sandbox/work"
 
-mkdir -p /var/run/codecheck && chmod 700 /var/run/codecheck
-chmod 755 /tmp 2>/dev/null || true
-mkdir -p /sandbox && chmod 711 /sandbox
+mkdir -p /judge/bin /judge/lib /judge/state /judge/tmp /sandbox
+chmod 711 /judge /sandbox
+chmod 755 /judge/bin /judge/lib
+chmod 700 /judge/state /judge/tmp
+chmod 755 /dev/shm 2>/dev/null || true
 mkdir -p "$CTRL_DIR" && chmod 700 "$CTRL_DIR"
 mkdir -p "$BIN_DIR" && chmod 755 "$BIN_DIR"
 mkdir -p "$WORK_DIR" && chown 65534:65534 "$WORK_DIR" && chmod 700 "$WORK_DIR"
 
 cd "$WORK_DIR"
 ${setupLeakWrap}
+${setupHarness}
 echo "${b64Code}" | base64 -d > main.c
 chown 65534:65534 main.c
 chmod 600 main.c
@@ -989,12 +1269,13 @@ function calcularTamanhoDecodedBase64(b64Str) {
     return Math.max(0, Math.floor((len * 3) / 4) - padding);
 }
 
-async function aguardarPodFinalizar(podName, ns, timeoutMs) {
+async function aguardarPodFinalizar(podName, ns, timeoutMs, token = null) {
     const inicio = Date.now();
     const targetNs = ns || process.env.K8S_NAMESPACE || 'default';
     const maxWaitMs = Number(timeoutMs) > 0 ? Number(timeoutMs) : 45000;
 
     while (Date.now() - inicio < maxWaitMs) {
+        if (token && token.cancelled) throw new CancelamentoError();
         try {
             let res;
             try {
@@ -1033,6 +1314,7 @@ async function aguardarPodFinalizar(podName, ns, timeoutMs) {
             }
         } catch { }
         await new Promise(r => setTimeout(r, 200));
+        if (token && token.cancelled) throw new CancelamentoError();
     }
     throw new Error(`Tempo esgotado aguardando execução do Pod no Kubernetes (ultrapassou ${maxWaitMs / 1000}s).`);
 }
@@ -1236,6 +1518,7 @@ function processarResultadoSandbox(rawOutput, testsOriginais, timeoutAlunoMs = (
 
 module.exports = {
     runTests,
+    prepararExecucao,
     validarCodigoExercicio,
     prepararCodigoPorModo,
     extrairAssinaturaFuncaoC,
@@ -1249,6 +1532,11 @@ module.exports = {
     MAX_OUTPUT_BYTES,
     isAlreadyRunning,
     liberarTravaUsuario,
+    registrarJob,
+    finalizarJob,
+    cancelarJob,
+    isCancelamento,
+    CancelamentoError,
     inicializarPool: warmPoolService.inicializarPool,
     encerrarPool: warmPoolService.encerrarPool
 };

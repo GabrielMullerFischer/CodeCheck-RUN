@@ -6,6 +6,7 @@
     <meta name="is-professor" content="{{IS_PROFESSOR_VAL}}">
     <meta name="activity-id" content="{{ACTIVITY_ID}}">
     <meta name="ltik" content="{{LTIK_TOKEN}}">
+    <meta name="return-url" content="{{RETURN_URL}}">
 
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
@@ -15,6 +16,14 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/dracula.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/monokai.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/darcula.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/nord.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/ayu-mirage.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/cobalt.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/eclipse.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/idea.min.css">
+    <link rel="stylesheet" href="/css/cm-themes-extra.css?v=20261209_1">
 
     <style>
         body { background-color: #f4f6f9; font-size: 0.92rem; }
@@ -323,6 +332,11 @@
         .theme-floating-select option {
             background-color: #212529;
             color: #ffffff;
+        }
+        .theme-floating-select optgroup {
+            background-color: #16191d;
+            color: #adb5bd;
+            font-style: normal;
         }
         .theme-pill-divider {
             display: inline-block;
@@ -668,6 +682,76 @@
             from { transform: rotate(0deg); }
             to { transform: rotate(360deg); }
         }
+        .run-stop-spinner {
+            position: relative;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.35);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .run-stop-spinner .run-spin-ring {
+            position: absolute;
+            inset: -2px;
+            border-radius: 50%;
+            border: 2px solid transparent;
+            border-top-color: #ffffff;
+            border-right-color: #ffffff;
+            animation: ia-stop-spin 0.85s linear infinite;
+            pointer-events: none;
+        }
+        .run-stop-spinner .run-stop-square {
+            width: 8px;
+            height: 8px;
+            border-radius: 2px;
+            background-color: #ffffff;
+            transition: width 0.15s ease, height 0.15s ease, transform 0.15s ease;
+            pointer-events: none;
+        }
+        #btnSubmit.btn-run-validating .run-label-validando,
+        #btnExecutarTesteCustom.btn-run-validating .run-label-validando {
+            display: inline;
+        }
+        #btnSubmit.btn-run-validating .run-label-parar,
+        #btnExecutarTesteCustom.btn-run-validating .run-label-parar {
+            display: none;
+        }
+        #btnExecutarTesteCustom.btn-run-validating {
+            background-color: #17a2b8;
+            border-color: #17a2b8;
+            color: #ffffff;
+        }
+        #btnSubmit.btn-run-validating:hover:not(:disabled),
+        #btnSubmit.btn-run-validating:focus:not(:disabled),
+        #btnExecutarTesteCustom.btn-run-validating:hover:not(:disabled),
+        #btnExecutarTesteCustom.btn-run-validating:focus:not(:disabled) {
+            background-color: #dc3545;
+            border-color: #dc3545;
+            color: #ffffff;
+            outline: none;
+        }
+        #btnSubmit.btn-run-validating:hover:not(:disabled) .run-label-validando,
+        #btnSubmit.btn-run-validating:focus:not(:disabled) .run-label-validando,
+        #btnExecutarTesteCustom.btn-run-validating:hover:not(:disabled) .run-label-validando,
+        #btnExecutarTesteCustom.btn-run-validating:focus:not(:disabled) .run-label-validando {
+            display: none;
+        }
+        #btnSubmit.btn-run-validating:hover:not(:disabled) .run-label-parar,
+        #btnSubmit.btn-run-validating:focus:not(:disabled) .run-label-parar,
+        #btnExecutarTesteCustom.btn-run-validating:hover:not(:disabled) .run-label-parar,
+        #btnExecutarTesteCustom.btn-run-validating:focus:not(:disabled) .run-label-parar {
+            display: inline;
+        }
+        #btnSubmit.btn-run-validating:hover:not(:disabled) .run-stop-square,
+        #btnSubmit.btn-run-validating:focus:not(:disabled) .run-stop-square,
+        #btnExecutarTesteCustom.btn-run-validating:hover:not(:disabled) .run-stop-square,
+        #btnExecutarTesteCustom.btn-run-validating:focus:not(:disabled) .run-stop-square {
+            width: 10px;
+            height: 10px;
+        }
         .btn-dica-padrao {
             background-color: #fff3cd;
             border: 1px solid #ffc107;
@@ -689,6 +773,29 @@
         .btn-dica-padrao .fa-lightbulb {
             color: #d39e00;
         }
+        .btn-sair-discreto {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            flex-shrink: 0;
+            white-space: nowrap;
+            color: #e65c00;
+            background-color: transparent;
+            border: 1px solid #fd7e14;
+            transition: color 0.15s ease-in-out, background-color 0.15s ease-in-out, border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+        }
+        .btn-sair-discreto:hover,
+        .btn-sair-discreto:focus,
+        .btn-sair-discreto:active {
+            color: #ffffff;
+            background-color: #fd7e14;
+            border-color: #fd7e14;
+        }
+        .btn-sair-discreto:focus {
+            box-shadow: 0 0 0 0.2rem rgba(253, 126, 20, 0.35);
+            outline: none;
+        }
     </style>
 </head>
 <body>
@@ -696,10 +803,16 @@
     <div class="container-fluid px-4 py-3" id="conteudo-principal-aluno">
         <div class="row" id="row-layout-aluno">
             <div class="col-xl-3 col-lg-3 col-md-12 mb-3" id="col-esquerda-aluno">
-                <div id="container-btn-guia-estruturas" class="mb-3" style="display: none;">
-                    <button type="button" id="btnAbrirGuiaEstruturas" class="btn btn-sm btn-outline-primary btn-block font-weight-bold py-2 shadow-sm">
-                        <i class="fas fa-book mr-1"></i> Guia de Estruturas
+                <div id="barra-topo-esquerda" class="d-flex align-items-stretch mb-3" style="gap: 8px;">
+                    <button type="button" id="btnSairMoodle" class="btn btn-sm btn-sair-discreto font-weight-bold py-2 px-3 shadow-sm" title="Sair e voltar ao Moodle" aria-label="Sair e voltar ao Moodle">
+                        <i class="fas fa-arrow-left" aria-hidden="true"></i>
+                        <span>Sair</span>
                     </button>
+                    <div id="container-btn-guia-estruturas" class="flex-grow-1" style="display: none; min-width: 0;">
+                        <button type="button" id="btnAbrirGuiaEstruturas" class="btn btn-sm btn-outline-primary btn-block font-weight-bold py-2 shadow-sm">
+                            <i class="fas fa-book mr-1"></i> Guia de Estruturas
+                        </button>
+                    </div>
                 </div>
 
                 <div id="painel-conteudo-padrao-esquerda">
@@ -831,9 +944,22 @@
                             <div class="theme-floating-pill">
                                 <i class="fas fa-palette text-warning mr-1" style="font-size: 0.78rem;"></i>
                                 <select id="select-tema-editor" class="theme-floating-select" title="Alterar tema visual do editor">
-                                    <option value="dracula">Dracula</option>
-                                    <option value="monokai">Monokai</option>
-                                    <option value="default">Claro</option>
+                                    <optgroup label="Escuros">
+                                        <option value="vscode-dark">VS Code Dark+</option>
+                                        <option value="tokyo-night">Tokyo Night</option>
+                                        <option value="dracula">Dracula</option>
+                                        <option value="monokai">Monokai</option>
+                                        <option value="material-darker">Material Darker</option>
+                                        <option value="darcula">Darcula</option>
+                                        <option value="nord">Nord</option>
+                                        <option value="ayu-mirage">Ayu Mirage</option>
+                                        <option value="cobalt">Cobalt</option>
+                                    </optgroup>
+                                    <optgroup label="Claros">
+                                        <option value="default">Claro Padrão</option>
+                                        <option value="eclipse">Eclipse</option>
+                                        <option value="idea">IntelliJ Light</option>
+                                    </optgroup>
                                 </select>
                                 <span class="theme-pill-divider d-none d-lg-inline-block"></span>
                                 <button type="button" id="btnToggleModoFoco" class="btn-modo-foco-pill d-none d-lg-inline-flex" title="Alternar Modo Foco (Expandir Editor)">
@@ -1104,6 +1230,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/anyword-hint.min.js"></script>
 
     {{SCRIPT_SYNTAX_GUIDE}}
+    <script src="/js/cmSyntaxC.js?v=20261209_2"></script>
     <script src="/js/funcaoC.js?v=20261114_2"></script>
     <script src="/js/aluno.js?v=20261116_2"></script>
 </body>

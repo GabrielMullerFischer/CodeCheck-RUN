@@ -14,6 +14,14 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/dracula.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/monokai.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/darcula.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/nord.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/ayu-mirage.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/cobalt.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/eclipse.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/idea.min.css">
+    <link rel="stylesheet" href="/css/cm-themes-extra.css?v=20261209_1">
 
     <style>
         html,
@@ -497,6 +505,9 @@
             text-decoration: none !important;
             transition: background-color 0.15s ease, color 0.15s ease;
             flex-shrink: 0;
+            cursor: pointer;
+            position: relative;
+            z-index: 2;
         }
 
         .btn-toggle-regra-desc:hover,
@@ -509,6 +520,7 @@
         .btn-toggle-regra-desc i {
             font-size: 0.78rem;
             transition: transform 0.15s ease;
+            pointer-events: none;
         }
 
         .nav-pill-btn {
@@ -591,6 +603,12 @@
         .theme-floating-select-prof option {
             background-color: #212529;
             color: #ffffff;
+        }
+
+        .theme-floating-select-prof optgroup {
+            background-color: #16191d;
+            color: #adb5bd;
+            font-style: normal;
         }
 
         #modalInspecionarWrapper .CodeMirror,
@@ -695,6 +713,206 @@
 
         .prof-footer-bar {
             flex-shrink: 0;
+        }
+
+        .prof-listas-split {
+            display: flex;
+            flex: 1;
+            min-height: 0;
+            gap: 14px;
+            overflow: hidden;
+        }
+
+        .prof-listas-col {
+            flex: 1 1 0;
+            min-width: 0;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .prof-listas-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .prof-listas-actions {
+            flex: 1 1 320px;
+            min-width: 0;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .prof-listas-search {
+            flex: 1 1 280px;
+            min-width: 240px;
+            max-width: 440px;
+            width: auto;
+        }
+
+        .prof-config-col {
+            width: clamp(365px, 34%, 430px);
+            flex: 0 0 clamp(365px, 34%, 430px);
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .prof-config-panel {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .prof-config-header {
+            background: #f8fafc;
+            border-bottom: 1px solid #e2e8f0;
+            padding: 10px 14px;
+            font-weight: 700;
+            font-size: 0.9rem;
+            color: #00407a;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .prof-config-body {
+            flex: 1;
+            min-height: 0;
+            overflow-y: auto;
+            padding: 12px 14px;
+        }
+
+        .prof-config-body .custom-switch {
+            min-width: 0;
+            padding-left: 2.25rem;
+        }
+
+        .prof-config-body .custom-switch .custom-control-label {
+            font-size: 0.9rem;
+            line-height: 1.35;
+            overflow-wrap: break-word;
+        }
+
+        .prof-config-body .prof-config-desc {
+            font-size: 0.81rem;
+            line-height: 1.5;
+            border-radius: 6px;
+            padding: 8px 11px;
+            overflow-wrap: break-word;
+        }
+
+        .prof-ia-subbox {
+            margin-top: 8px;
+            margin-left: 4px;
+            padding: 8px 10px 6px 12px;
+            border-left: 2px solid #cfe2ff;
+            background-color: #f8fbff;
+            border-radius: 0 6px 6px 0;
+        }
+
+        .prof-ia-subbox .custom-checkbox .custom-control-label {
+            font-size: 0.83rem;
+            line-height: 1.35;
+        }
+
+        .prof-ia-warmth-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .prof-ia-warmth-controls {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+            flex: 1;
+        }
+
+        .prof-ia-warmth-controls label {
+            font-size: 0.83rem;
+            line-height: 1.3;
+            margin-bottom: 0;
+        }
+
+        .prof-ia-desc-wrap .alert {
+            font-size: 0.8rem;
+            line-height: 1.48;
+            padding: 8px 10px;
+            border-radius: 6px;
+            overflow-wrap: break-word;
+        }
+
+        .prof-ia-desc-wrap ul {
+            margin-bottom: 0;
+            padding-left: 1.15rem;
+        }
+
+        .lista-num-box {
+            min-width: 28px;
+            height: 28px;
+            padding: 0 7px;
+            border-radius: 8px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, #edf4fc 0%, #dbeafe 100%);
+            border: 1px solid #bfdbfe;
+            color: #00539b;
+            font-size: 0.8rem;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+            line-height: 1;
+            flex-shrink: 0;
+            box-shadow: 0 1px 2px rgba(0, 83, 155, 0.08);
+        }
+
+        .lista-num-box-ativa {
+            background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+            border-color: #86efac;
+            color: #15803d;
+            box-shadow: 0 1px 2px rgba(21, 128, 61, 0.12);
+        }
+
+        @media (max-width: 991.98px) {
+            .prof-listas-split {
+                flex-direction: column;
+                overflow-y: auto;
+            }
+
+            .prof-config-col {
+                width: 100%;
+                flex: 0 0 auto;
+            }
+
+            .prof-config-body {
+                overflow-y: visible;
+            }
+
+            .prof-listas-col .prof-flex-list {
+                min-height: 240px;
+            }
+
+            .prof-listas-actions {
+                flex: 1 1 100%;
+                justify-content: stretch;
+            }
+
+            .prof-listas-search {
+                max-width: none;
+                min-width: 0;
+            }
         }
 
         @media (max-width: 767.98px) {
@@ -1206,7 +1424,7 @@
                             <div class="tab-content prof-flex-tab-content" id="pills-meus-arquivos-content">
                                 <!-- Sub-aba: Minhas Listas -->
                                 <div class="tab-pane show active" id="pane-minhas-listas" role="tabpanel">
-                                    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap flex-shrink-0"
+                                    <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap flex-shrink-0"
                                         style="gap: 10px;">
                                         <ul class="nav nav-pills sub-pill-tabs" id="pills-tipo-lista" role="tablist"
                                             style="gap: 8px;">
@@ -1223,307 +1441,307 @@
                                                 </a>
                                             </li>
                                         </ul>
-                                        <button type="button" id="btnIrCriarLista"
-                                            class="btn btn-prof-accent px-4 shadow-sm">
-                                            Criar Lista
-                                        </button>
                                     </div>
 
                                     <div class="tab-content prof-flex-tab-content" id="pills-tipo-lista-content">
                                         <div class="tab-pane show active" id="tab-minhas-listas" role="tabpanel">
-                                            <div class="prof-scroll-area d-flex flex-column pr-1">
-                                            <div class="row mb-2 align-items-center flex-shrink-0">
-                                                <div class="col-md-8">
-                                                    <h5 class="font-weight-bold text-secondary mb-0">Atividades
-                                                        Cadastradas</h5>
-                                                </div>
-                                                <div class="col-md-4">
-                                                    <div class="input-group standard-search-group">
-                                                        <div class="input-group-prepend">
-                                                            <span class="input-group-text bg-white"><i
-                                                                    class="fas fa-search text-muted"></i></span>
-                                                        </div>
-                                                        <input type="search" id="input-busca-lista" class="form-control"
-                                                            placeholder="Pesquisar lista...">
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            <div class="scrollable-list prof-flex-list p-2 mb-3" id="container-listas-salvas"></div>
-
-                                            <div class="card p-3 mb-1 bg-white card-standard flex-shrink-0">
-                                                <div>
-                                                    <div class="d-flex align-items-center justify-content-between" style="gap: 8px;">
-                                                        <div class="custom-control custom-switch">
-                                                            <input type="checkbox" class="custom-control-input"
-                                                                id="chk-guia-estruturas" checked>
-                                                            <label
-                                                                class="custom-control-label font-weight-bold text-dark cursor-pointer mb-0"
-                                                                for="chk-guia-estruturas">
-                                                                Ativar Guia de Estruturas Básicas
-                                                            </label>
-                                                        </div>
-                                                        <button type="button"
-                                                            class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
-                                                            data-target="#desc-guia-estruturas" aria-expanded="false"
-                                                            title="Mostrar ou ocultar explicação">
-                                                            <i class="fas fa-chevron-down"></i>
-                                                        </button>
-                                                    </div>
-                                                    <div id="desc-guia-estruturas"
-                                                        class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0"
-                                                        style="display: none; border-radius: 6px; line-height: 1.5;">
-                                                        Disponibiliza ao estudante um catálogo de consulta rápida com a sintaxe e exemplos das estruturas fundamentais da linguagem ativa (entrada/saída, laços, condicionais, vetores e funções), sem fornecer soluções prontas. Você pode testar a visualização pelo Modo Aluno.
-                                                    </div>
-                                                </div>
-
-                                                <hr class="my-2">
-
-                                                <div>
-                                                    <div class="d-flex align-items-center justify-content-between" style="gap: 8px;">
-                                                        <div class="d-flex align-items-center flex-wrap">
-                                                            <div class="custom-control custom-switch">
-                                                                <input type="checkbox" class="custom-control-input"
-                                                                    id="chk-limite-tentativas">
-                                                                <label
-                                                                    class="custom-control-label font-weight-bold text-dark cursor-pointer mb-0"
-                                                                    for="chk-limite-tentativas">
-                                                                    Limite de Tentativas por Exercício
-                                                                </label>
-                                                            </div>
-                                                            <div id="box-tentativas"
-                                                                class="align-items-center ml-3 mt-1 mt-sm-0"
-                                                                style="display: none;">
-                                                                <label for="input-max-tentativas"
-                                                                    class="small text-muted mb-0 mr-2 font-weight-bold">
-                                                                    Tentativas:
-                                                                </label>
-                                                                <input type="number" id="input-max-tentativas"
-                                                                    class="form-control form-control-sm text-center font-weight-bold"
-                                                                    min="1" value="3" onwheel="this.blur()"
-                                                                    style="width: 72px; border: 1px solid #dee2e6; border-radius: 6px;">
-                                                            </div>
-                                                        </div>
-                                                        <button type="button"
-                                                            class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
-                                                            data-target="#desc-limite-tentativas" aria-expanded="false"
-                                                            title="Mostrar ou ocultar explicação">
-                                                            <i class="fas fa-chevron-down"></i>
-                                                        </button>
-                                                    </div>
-                                                    <div id="desc-limite-tentativas"
-                                                        class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0"
-                                                        style="display: none; border-radius: 6px; line-height: 1.5;">
-                                                        Limita o número máximo de submissões avaliadas por exercício ao valor definido. Ao atingir o limite, o envio de novas respostas para aquele exercício é bloqueado.
-                                                    </div>
-                                                </div>
-
-                                                <hr class="my-2">
-
-                                                <div>
-                                                    <div class="d-flex align-items-center justify-content-between" style="gap: 8px;">
-                                                        <div class="d-flex align-items-center flex-wrap">
-                                                            <div class="custom-control custom-switch">
-                                                                <input type="checkbox" class="custom-control-input"
-                                                                    id="chk-tempo-atividade">
-                                                                <label
-                                                                    class="custom-control-label font-weight-bold text-dark cursor-pointer mb-0"
-                                                                    for="chk-tempo-atividade">
-                                                                    Tempo Limite da Atividade
-                                                                </label>
-                                                            </div>
-                                                            <div id="box-tempo-atividade"
-                                                                class="align-items-center ml-3 mt-1 mt-sm-0"
-                                                                style="display: none;">
-                                                                <label for="input-tempo-atividade"
-                                                                    class="small text-muted mb-0 mr-2 font-weight-bold">
-                                                                    Duração (min):
-                                                                </label>
-                                                                <input type="number" id="input-tempo-atividade"
-                                                                    class="form-control form-control-sm text-center font-weight-bold"
-                                                                    min="5" max="720" step="5" value="60"
-                                                                    onwheel="this.blur()"
-                                                                    style="width: 85px; border: 1px solid #dee2e6; border-radius: 6px;">
-                                                            </div>
-                                                        </div>
-                                                        <button type="button"
-                                                            class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
-                                                            data-target="#desc-tempo-atividade" aria-expanded="false"
-                                                            title="Mostrar ou ocultar explicação">
-                                                            <i class="fas fa-chevron-down"></i>
-                                                        </button>
-                                                    </div>
-                                                    <div id="desc-tempo-atividade"
-                                                        class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0"
-                                                        style="display: none; border-radius: 6px; line-height: 1.5;">
-                                                        Assim que o aluno iniciar a atividade, um cronômetro regressivo será exibido na tela. Após o término do tempo, não será mais possível enviar novas submissões.
-                                                    </div>
-                                                </div>
-
-                                                <hr class="my-2">
-
-                                                <div>
-                                                    <div class="d-flex align-items-center justify-content-between" style="gap: 8px;">
-                                                        <div class="custom-control custom-switch">
-                                                            <input type="checkbox" class="custom-control-input"
-                                                                id="chk-suporte-ia" checked>
-                                                            <label
-                                                                class="custom-control-label font-weight-bold text-dark cursor-pointer mb-0"
-                                                                for="chk-suporte-ia">
-                                                                Ativar suporte com IA
-                                                            </label>
-                                                        </div>
-                                                        <button type="button"
-                                                            class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
-                                                            data-target="#desc-suporte-ia" aria-expanded="false"
-                                                            title="Mostrar ou ocultar explicação">
-                                                            <i class="fas fa-chevron-down"></i>
-                                                        </button>
-                                                    </div>
-                                                    <div id="desc-suporte-ia"
-                                                        class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0"
-                                                        style="display: none; border-radius: 6px; line-height: 1.5;">
-                                                        Permite que o estudante solicite uma dica orientada sempre que ocorrer um erro de compilação, execução ou falha nos casos de teste após compilar o código.
-                                                    </div>
-                                                    <div id="box-suporte-ia" class="ml-4 mt-2" style="display: block;">
-                                                        <div class="d-flex align-items-center flex-wrap"
-                                                            style="gap: 16px;">
-                                                            <div class="custom-control custom-checkbox">
-                                                                <input type="checkbox" class="custom-control-input"
-                                                                    id="chk-ia-syntax" checked>
-                                                                <label
-                                                                    class="custom-control-label small font-weight-bold text-dark cursor-pointer"
-                                                                    for="chk-ia-syntax">
-                                                                    Dicas Sintáticas
-                                                                </label>
-                                                            </div>
-                                                            <div class="custom-control custom-checkbox">
-                                                                <input type="checkbox" class="custom-control-input"
-                                                                    id="chk-ia-logic" checked>
-                                                                <label
-                                                                    class="custom-control-label small font-weight-bold text-dark cursor-pointer"
-                                                                    for="chk-ia-logic">
-                                                                    Dicas Lógicas
-                                                                </label>
-                                                            </div>
-                                                        </div>
-                                                        <div class="d-flex align-items-center flex-wrap mt-2"
-                                                            style="gap: 10px;">
-                                                            <div class="custom-control custom-checkbox">
-                                                                <input type="checkbox" class="custom-control-input"
-                                                                    id="chk-ia-limit-hints">
-                                                                <label
-                                                                    class="custom-control-label small font-weight-bold text-dark cursor-pointer"
-                                                                    for="chk-ia-limit-hints">
-                                                                    Limitar quantidade de dicas por exercício
-                                                                </label>
-                                                            </div>
-                                                            <div id="box-ia-max-hints" class="align-items-center"
-                                                                style="display: none;">
-                                                                <input type="number" id="input-ia-max-hints"
-                                                                    class="form-control form-control-sm text-center font-weight-bold"
-                                                                    min="1" value="5" onwheel="this.blur()"
-                                                                    style="width: 72px; border: 1px solid #dee2e6; border-radius: 6px;">
-                                                            </div>
-                                                        </div>
-                                                        <div class="mt-3 pt-2 border-top">
-                                                            <div class="d-flex align-items-center justify-content-between"
-                                                                style="gap: 10px;">
-                                                                <div class="d-flex align-items-center flex-wrap"
-                                                                    style="gap: 10px;">
-                                                                    <label for="select-ia-max-warmth"
-                                                                        class="small font-weight-bold text-dark mb-0">
-                                                                        Nível máximo de aquecimento da IA
-                                                                    </label>
-                                                                    <select id="select-ia-max-warmth"
-                                                                        class="form-control form-control-sm font-weight-bold"
-                                                                        style="width: 80px; border: 1px solid #dee2e6; border-radius: 6px;">
-                                                                        <option value="1">1</option>
-                                                                        <option value="2" selected>2</option>
-                                                                        <option value="3">3</option>
-                                                                    </select>
+                                            <div class="prof-listas-split">
+                                                <div class="prof-listas-col">
+                                                    <div class="prof-listas-toolbar mb-2 flex-shrink-0">
+                                                        <h5 class="font-weight-bold text-secondary mb-0">Atividades Cadastradas</h5>
+                                                        <div class="prof-listas-actions">
+                                                            <div class="input-group standard-search-group prof-listas-search">
+                                                                <div class="input-group-prepend">
+                                                                    <span class="input-group-text bg-white"><i
+                                                                            class="fas fa-search text-muted"></i></span>
                                                                 </div>
-                                                                <button type="button"
-                                                                    class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
-                                                                    data-target="#desc-ia-aquecimento"
-                                                                    aria-expanded="false"
-                                                                    title="Mostrar ou ocultar explicação">
-                                                                    <i class="fas fa-chevron-down"></i>
-                                                                </button>
+                                                                <input type="search" id="input-busca-lista" class="form-control"
+                                                                    placeholder="Pesquisar lista...">
                                                             </div>
-                                                            <div id="desc-ia-aquecimento" class="mt-2" style="display: none;">
-                                                                <div class="alert alert-warning py-2 px-3 small mt-0 mb-2"
-                                                                    style="border-radius: 6px; line-height: 1.5;">
-                                                                    <i class="fas fa-exclamation-triangle mr-1"></i>
-                                                                    <strong>Atenção: como funciona a temperatura da
-                                                                        IA:</strong> A temperatura define até qual grau de
-                                                                    detalhamento a IA pode avançar caso o aluno fique
-                                                                    travado consecutivamente no mesmo problema (iniciando
-                                                                    sempre na <strong>Temperatura 1</strong>). A cada pedido
-                                                                    de dica, a IA analisa o histórico de erros anteriores do
-                                                                    aluno naquele exercício: enquanto ele persistir no
-                                                                    mesmo erro, o auxílio sobe gradualmente até o limite
-                                                                    escolhido acima; assim que a IA identifica que o aluno
-                                                                    resolveu aquele ponto, ou caso o erro mude para outra
-                                                                    linha, estrutura ou etapa, a temperatura é resetada
-                                                                    automaticamente para <strong>1</strong>.
-                                                                </div>
-                                                                <div class="alert alert-info py-2 px-3 small border-0 mb-0"
-                                                                    style="border-radius: 6px; line-height: 1.55;">
-                                                                    <div class="font-weight-bold mb-1">
-                                                                        <i class="fas fa-info-circle mr-1"></i> O que cada
-                                                                        temperatura libera:
+                                                            <button type="button" id="btnIrCriarLista"
+                                                                class="btn btn-prof-accent px-3 shadow-sm text-nowrap">
+                                                                <i class="fas fa-plus mr-1"></i> Criar Lista
+                                                            </button>
+                                                        </div>
+                                                    </div>
+
+                                                    <div class="scrollable-list prof-flex-list p-2 mb-0" id="container-listas-salvas"></div>
+                                                </div>
+
+                                                <div class="prof-config-col">
+                                                    <div class="card bg-white card-standard prof-config-panel">
+                                                        <div class="prof-config-header">
+                                                            <i class="fas fa-sliders-h text-primary"></i>
+                                                            <span>Configurações da Atividade</span>
+                                                        </div>
+                                                        <div class="prof-config-body">
+                                                            <div>
+                                                                <div class="d-flex align-items-center justify-content-between" style="gap: 8px;">
+                                                                    <div class="custom-control custom-switch">
+                                                                        <input type="checkbox" class="custom-control-input"
+                                                                            id="chk-guia-estruturas" checked>
+                                                                        <label
+                                                                            class="custom-control-label font-weight-bold text-dark cursor-pointer mb-0"
+                                                                            for="chk-guia-estruturas">
+                                                                            Ativar Guia de Estruturas Básicas
+                                                                        </label>
                                                                     </div>
-                                                                    <ul class="mb-0 pl-3">
-                                                                        <li class="mb-1">
-                                                                            <strong>Temperatura 1:</strong> Fornece apenas
-                                                                            diagnóstico conceitual e lógico detalhado
-                                                                            explicando o motivo do erro e os passos de
-                                                                            raciocínio para corrigi-lo, <strong>sem mostrar
-                                                                                nenhum trecho de código ou sintaxe em
-                                                                                C</strong>.
-                                                                        </li>
-                                                                        <li class="mb-1">
-                                                                            <strong>Temperatura 2:</strong> Se o aluno
-                                                                            persistir consecutivamente no mesmo erro, quando
-                                                                            identifica dificuldade de sintaxe ou estrutura,
-                                                                            exibe um <strong>exemplo genérico e isolado da
-                                                                                estrutura</strong> com explicação de suas
-                                                                            partes; quando o erro é apenas lógico, aprofunda
-                                                                            o diagnóstico rastreando o fluxo com um exemplo
-                                                                            de entrada, <strong>sem entregar o código
-                                                                                corrigido</strong>.
-                                                                        </li>
-                                                                        <li>
-                                                                            <strong>Temperatura 3:</strong> Se o aluno
-                                                                            <strong>já tiver iniciado o código</strong> e
-                                                                            continuar preso no mesmo erro após as dicas
-                                                                            anteriores, a IA monta um <strong>esqueleto
-                                                                                parcial comentado com lacunas para
-                                                                                completar</strong> (ex.: <code>/* complete a
-                                                                                condição aqui */</code>) a partir do trecho
-                                                                            escrito pelo próprio aluno, indicando como
-                                                                            organizar a estrutura no código dele
-                                                                            <strong>sem nunca entregar a solução
-                                                                                pronta</strong> (caso o editor ainda esteja
-                                                                            vazio/intocado, limita-se ao exemplo genérico da
-                                                                            Temperatura 2).
-                                                                        </li>
-                                                                    </ul>
+                                                                    <button type="button"
+                                                                        class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
+                                                                        data-target="#desc-guia-estruturas" aria-expanded="false"
+                                                                        title="Mostrar ou ocultar explicação">
+                                                                        <i class="fas fa-chevron-down"></i>
+                                                                    </button>
+                                                                </div>
+                                                                <div id="desc-guia-estruturas"
+                                                                    class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0 prof-config-desc"
+                                                                    style="display: none; border-radius: 6px; line-height: 1.5;">
+                                                                    Disponibiliza ao estudante um catálogo de consulta rápida com a sintaxe e exemplos das estruturas fundamentais da linguagem ativa (entrada/saída, laços, condicionais, vetores e funções), sem fornecer soluções prontas. Você pode testar a visualização pelo Modo Aluno.
+                                                                </div>
+                                                            </div>
+
+                                                            <hr class="my-2">
+
+                                                            <div>
+                                                                <div class="d-flex align-items-center justify-content-between" style="gap: 8px;">
+                                                                    <div class="custom-control custom-switch">
+                                                                        <input type="checkbox" class="custom-control-input"
+                                                                            id="chk-limite-tentativas">
+                                                                        <label
+                                                                            class="custom-control-label font-weight-bold text-dark cursor-pointer mb-0"
+                                                                            for="chk-limite-tentativas">
+                                                                            Limite de Tentativas por Exercício
+                                                                        </label>
+                                                                    </div>
+                                                                    <button type="button"
+                                                                        class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
+                                                                        data-target="#desc-limite-tentativas" aria-expanded="false"
+                                                                        title="Mostrar ou ocultar explicação">
+                                                                        <i class="fas fa-chevron-down"></i>
+                                                                    </button>
+                                                                </div>
+                                                                <div id="box-tentativas"
+                                                                    class="align-items-center ml-4 mt-2"
+                                                                    style="display: none;">
+                                                                    <label for="input-max-tentativas"
+                                                                        class="small text-muted mb-0 mr-2 font-weight-bold">
+                                                                        Tentativas:
+                                                                    </label>
+                                                                    <input type="number" id="input-max-tentativas"
+                                                                        class="form-control form-control-sm text-center font-weight-bold"
+                                                                        min="1" value="3" onwheel="this.blur()"
+                                                                        style="width: 72px; border: 1px solid #dee2e6; border-radius: 6px;">
+                                                                </div>
+                                                                <div id="desc-limite-tentativas"
+                                                                    class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0 prof-config-desc"
+                                                                    style="display: none; border-radius: 6px; line-height: 1.5;">
+                                                                    Limita o número máximo de submissões avaliadas por exercício ao valor definido. Ao atingir o limite, o envio de novas respostas para aquele exercício é bloqueado.
+                                                                </div>
+                                                            </div>
+
+                                                            <hr class="my-2">
+
+                                                            <div>
+                                                                <div class="d-flex align-items-center justify-content-between" style="gap: 8px;">
+                                                                    <div class="custom-control custom-switch">
+                                                                        <input type="checkbox" class="custom-control-input"
+                                                                            id="chk-tempo-atividade">
+                                                                        <label
+                                                                            class="custom-control-label font-weight-bold text-dark cursor-pointer mb-0"
+                                                                            for="chk-tempo-atividade">
+                                                                            Tempo Limite da Atividade
+                                                                        </label>
+                                                                    </div>
+                                                                    <button type="button"
+                                                                        class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
+                                                                        data-target="#desc-tempo-atividade" aria-expanded="false"
+                                                                        title="Mostrar ou ocultar explicação">
+                                                                        <i class="fas fa-chevron-down"></i>
+                                                                    </button>
+                                                                </div>
+                                                                <div id="box-tempo-atividade"
+                                                                    class="align-items-center ml-4 mt-2"
+                                                                    style="display: none;">
+                                                                    <label for="input-tempo-atividade"
+                                                                        class="small text-muted mb-0 mr-2 font-weight-bold">
+                                                                        Duração (min):
+                                                                    </label>
+                                                                    <input type="number" id="input-tempo-atividade"
+                                                                        class="form-control form-control-sm text-center font-weight-bold"
+                                                                        min="5" max="720" step="5" value="60"
+                                                                        onwheel="this.blur()"
+                                                                        style="width: 85px; border: 1px solid #dee2e6; border-radius: 6px;">
+                                                                </div>
+                                                                <div id="desc-tempo-atividade"
+                                                                    class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0 prof-config-desc"
+                                                                    style="display: none; border-radius: 6px; line-height: 1.5;">
+                                                                    Assim que o aluno iniciar a atividade, um cronômetro regressivo será exibido na tela. Após o término do tempo, não será mais possível enviar novas submissões.
+                                                                </div>
+                                                            </div>
+
+                                                            <hr class="my-2">
+
+                                                            <div>
+                                                                <div class="d-flex align-items-center justify-content-between" style="gap: 8px;">
+                                                                    <div class="custom-control custom-switch">
+                                                                        <input type="checkbox" class="custom-control-input"
+                                                                            id="chk-suporte-ia" checked>
+                                                                        <label
+                                                                            class="custom-control-label font-weight-bold text-dark cursor-pointer mb-0"
+                                                                            for="chk-suporte-ia">
+                                                                            Ativar suporte com IA
+                                                                        </label>
+                                                                    </div>
+                                                                    <button type="button"
+                                                                        class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
+                                                                        data-target="#desc-suporte-ia" aria-expanded="false"
+                                                                        title="Mostrar ou ocultar explicação">
+                                                                        <i class="fas fa-chevron-down"></i>
+                                                                    </button>
+                                                                </div>
+                                                                <div id="desc-suporte-ia"
+                                                                    class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0 prof-config-desc"
+                                                                    style="display: none; border-radius: 6px; line-height: 1.5;">
+                                                                    Permite que o estudante solicite uma dica orientada sempre que ocorrer um erro de compilação, execução ou falha nos casos de teste após compilar o código.
+                                                                </div>
+                                                                <div id="box-suporte-ia" class="prof-ia-subbox" style="display: block;">
+                                                                    <div class="d-flex align-items-center flex-wrap"
+                                                                        style="gap: 16px;">
+                                                                        <div class="custom-control custom-checkbox">
+                                                                            <input type="checkbox" class="custom-control-input"
+                                                                                id="chk-ia-syntax" checked>
+                                                                            <label
+                                                                                class="custom-control-label small font-weight-bold text-dark cursor-pointer"
+                                                                                for="chk-ia-syntax">
+                                                                                Dicas Sintáticas
+                                                                            </label>
+                                                                        </div>
+                                                                        <div class="custom-control custom-checkbox">
+                                                                            <input type="checkbox" class="custom-control-input"
+                                                                                id="chk-ia-logic" checked>
+                                                                            <label
+                                                                                class="custom-control-label small font-weight-bold text-dark cursor-pointer"
+                                                                                for="chk-ia-logic">
+                                                                                Dicas Lógicas
+                                                                            </label>
+                                                                        </div>
+                                                                    </div>
+                                                                    <div class="d-flex align-items-center flex-wrap mt-2"
+                                                                        style="gap: 10px;">
+                                                                        <div class="custom-control custom-checkbox">
+                                                                            <input type="checkbox" class="custom-control-input"
+                                                                                id="chk-ia-limit-hints">
+                                                                            <label
+                                                                                class="custom-control-label small font-weight-bold text-dark cursor-pointer"
+                                                                                for="chk-ia-limit-hints">
+                                                                                Limitar quantidade de dicas por exercício
+                                                                            </label>
+                                                                        </div>
+                                                                        <div id="box-ia-max-hints" class="align-items-center"
+                                                                            style="display: none;">
+                                                                            <input type="number" id="input-ia-max-hints"
+                                                                                class="form-control form-control-sm text-center font-weight-bold"
+                                                                                min="1" value="5" onwheel="this.blur()"
+                                                                                style="width: 66px; border: 1px solid #dee2e6; border-radius: 6px;">
+                                                                        </div>
+                                                                    </div>
+                                                                    <div class="mt-3 pt-2 border-top">
+                                                                        <div class="prof-ia-warmth-row">
+                                                                            <div class="prof-ia-warmth-controls">
+                                                                                <label for="select-ia-max-warmth"
+                                                                                    class="small font-weight-bold text-dark mb-0">
+                                                                                    Nível máximo de aquecimento da IA
+                                                                                </label>
+                                                                                <select id="select-ia-max-warmth"
+                                                                                    class="form-control form-control-sm font-weight-bold flex-shrink-0"
+                                                                                    style="width: 64px; border: 1px solid #dee2e6; border-radius: 6px;">
+                                                                                    <option value="1">1</option>
+                                                                                    <option value="2" selected>2</option>
+                                                                                    <option value="3">3</option>
+                                                                                </select>
+                                                                            </div>
+                                                                            <button type="button"
+                                                                                class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
+                                                                                data-target="#desc-ia-aquecimento"
+                                                                                aria-expanded="false"
+                                                                                title="Mostrar ou ocultar explicação">
+                                                                                <i class="fas fa-chevron-down"></i>
+                                                                            </button>
+                                                                        </div>
+                                                                        <div id="desc-ia-aquecimento" class="mt-2 prof-ia-desc-wrap" style="display: none;">
+                                                                            <div class="alert alert-warning py-2 px-3 small mt-0 mb-2"
+                                                                                style="border-radius: 6px; line-height: 1.5;">
+                                                                                <i class="fas fa-exclamation-triangle mr-1"></i>
+                                                                                <strong>Atenção: como funciona a temperatura da
+                                                                                    IA:</strong> A temperatura define até qual grau de
+                                                                                detalhamento a IA pode avançar caso o aluno fique
+                                                                                travado consecutivamente no mesmo problema (iniciando
+                                                                                sempre na <strong>Temperatura 1</strong>). A cada pedido
+                                                                                de dica, a IA analisa o histórico de erros anteriores do
+                                                                                aluno naquele exercício: enquanto ele persistir no
+                                                                                mesmo erro, o auxílio sobe gradualmente até o limite
+                                                                                escolhido acima; assim que a IA identifica que o aluno
+                                                                                resolveu aquele ponto, ou caso o erro mude para outra
+                                                                                linha, estrutura ou etapa, a temperatura é resetada
+                                                                                automaticamente para <strong>1</strong>.
+                                                                            </div>
+                                                                            <div class="alert alert-info py-2 px-3 small border-0 mb-0"
+                                                                                style="border-radius: 6px; line-height: 1.55;">
+                                                                                <div class="font-weight-bold mb-1">
+                                                                                    <i class="fas fa-info-circle mr-1"></i> O que cada
+                                                                                    temperatura libera:
+                                                                                </div>
+                                                                                <ul class="mb-0 pl-3">
+                                                                                    <li class="mb-1">
+                                                                                        <strong>Temperatura 1:</strong> Fornece apenas
+                                                                                        diagnóstico conceitual e lógico detalhado
+                                                                                        explicando o motivo do erro e os passos de
+                                                                                        raciocínio para corrigi-lo, <strong>sem mostrar
+                                                                                            nenhum trecho de código ou sintaxe em
+                                                                                            C</strong>.
+                                                                                    </li>
+                                                                                    <li class="mb-1">
+                                                                                        <strong>Temperatura 2:</strong> Se o aluno
+                                                                                        persistir consecutivamente no mesmo erro, quando
+                                                                                        identifica dificuldade de sintaxe ou estrutura,
+                                                                                        exibe um <strong>exemplo genérico e isolado da
+                                                                                            estrutura</strong> com explicação de suas
+                                                                                        partes; quando o erro é apenas lógico, aprofunda
+                                                                                        o diagnóstico rastreando o fluxo com um exemplo
+                                                                                        de entrada, <strong>sem entregar o código
+                                                                                            corrigido</strong>.
+                                                                                    </li>
+                                                                                    <li>
+                                                                                        <strong>Temperatura 3:</strong> Se o aluno
+                                                                                        <strong>já tiver iniciado o código</strong> e
+                                                                                        continuar preso no mesmo erro após as dicas
+                                                                                        anteriores, a IA monta um <strong>esqueleto
+                                                                                            parcial comentado com lacunas para
+                                                                                            completar</strong> (ex.: <code>/* complete a
+                                                                                            condição aqui */</code>) a partir do trecho
+                                                                                        escrito pelo próprio aluno, indicando como
+                                                                                        organizar a estrutura no código dele
+                                                                                        <strong>sem nunca entregar a solução
+                                                                                            pronta</strong> (caso o editor ainda esteja
+                                                                                        vazio/intocado, limita-se ao exemplo genérico da
+                                                                                        Temperatura 2).
+                                                                                    </li>
+                                                                                </ul>
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
                                                                 </div>
                                                             </div>
                                                         </div>
                                                     </div>
                                                 </div>
-                                            </div>
                                             </div>
 
                                             <div class="d-flex justify-content-between align-items-center py-2 px-3 mt-2 banner-destaque-atividade shadow-sm flex-wrap prof-footer-bar"
                                                 style="gap: 10px;">
                                                 <span class="font-weight-bold"
                                                     style="font-size: 0.96rem; color: #00407a;">
-                                                    <i class="fas fa-info-circle text-primary mr-2"></i>Selecione uma
-                                                    lista acima para vincular à turma
+                                                    <i class="fas fa-info-circle text-primary mr-2"></i>Selecione uma lista para vincular à turma
                                                 </span>
                                                 <button type="button" id="btnVincularLista"
                                                     class="btn btn-success btn-lg px-5 font-weight-bold shadow-sm"
@@ -1730,10 +1948,17 @@
 
         <div id="area-preview" style="display: none; position: relative;">
             <div class="d-flex flex-column h-100">
-                <div class="mb-2 flex-shrink-0">
+                <div class="mb-2 flex-shrink-0 d-flex align-items-center flex-wrap" style="gap: 10px;">
                     <button type="button" id="btnVoltarConfig" class="btn btn-warning shadow-sm font-weight-bold">
                         <i class="fas fa-arrow-left mr-1"></i> Voltar para Configurações
                     </button>
+                    <span id="badge-temp-ia-preview"
+                        class="badge border shadow-sm d-none align-items-center px-3 py-2 font-weight-bold"
+                        style="font-size: 0.85rem; background-color: #fff8eb; color: #9a3412; border-color: #fdba74 !important; border-radius: 6px;"
+                        title="Visível apenas para o professor">
+                        <i id="icone-temp-ia-preview" class="fas fa-thermometer-half mr-2 text-warning"></i>
+                        <span id="texto-temp-ia-preview">IA: Temp. máx. 3</span>
+                    </span>
                 </div>
                 <iframe id="iframe-aluno" src="about:blank"
                     style="width: 100%; flex: 1; min-height: 0; border: none; border-radius: 8px;" class="shadow-sm"></iframe>
@@ -1902,9 +2127,22 @@
                                         <i class="fas fa-palette text-warning mr-1" style="font-size: 0.78rem;"></i>
                                         <select class="theme-floating-select-prof select-tema-template-cm"
                                             title="Alterar tema visual do editor">
-                                            <option value="dracula">Dracula</option>
-                                            <option value="monokai">Monokai</option>
-                                            <option value="default">Claro</option>
+                                            <optgroup label="Escuros">
+                                                <option value="vscode-dark">VS Code Dark+</option>
+                                                <option value="tokyo-night">Tokyo Night</option>
+                                                <option value="dracula">Dracula</option>
+                                                <option value="monokai">Monokai</option>
+                                                <option value="material-darker">Material Darker</option>
+                                                <option value="darcula">Darcula</option>
+                                                <option value="nord">Nord</option>
+                                                <option value="ayu-mirage">Ayu Mirage</option>
+                                                <option value="cobalt">Cobalt</option>
+                                            </optgroup>
+                                            <optgroup label="Claros">
+                                                <option value="default">Claro Padrão</option>
+                                                <option value="eclipse">Eclipse</option>
+                                                <option value="idea">IntelliJ Light</option>
+                                            </optgroup>
                                         </select>
                                     </div>
                                     <textarea id="modal-template-code" class="form-control code-textarea-monospace"
@@ -1969,9 +2207,22 @@
                                         <i class="fas fa-palette text-warning mr-1" style="font-size: 0.78rem;"></i>
                                         <select class="theme-floating-select-prof select-tema-template-cm"
                                             title="Alterar tema visual do editor">
-                                            <option value="dracula">Dracula</option>
-                                            <option value="monokai">Monokai</option>
-                                            <option value="default">Claro</option>
+                                            <optgroup label="Escuros">
+                                                <option value="vscode-dark">VS Code Dark+</option>
+                                                <option value="tokyo-night">Tokyo Night</option>
+                                                <option value="dracula">Dracula</option>
+                                                <option value="monokai">Monokai</option>
+                                                <option value="material-darker">Material Darker</option>
+                                                <option value="darcula">Darcula</option>
+                                                <option value="nord">Nord</option>
+                                                <option value="ayu-mirage">Ayu Mirage</option>
+                                                <option value="cobalt">Cobalt</option>
+                                            </optgroup>
+                                            <optgroup label="Claros">
+                                                <option value="default">Claro Padrão</option>
+                                                <option value="eclipse">Eclipse</option>
+                                                <option value="idea">IntelliJ Light</option>
+                                            </optgroup>
                                         </select>
                                     </div>
                                     <textarea id="modal-function-template" class="form-control code-textarea-monospace"
@@ -2689,9 +2940,22 @@
                                     <i class="fas fa-palette text-warning mr-1" style="font-size: 0.78rem;"></i>
                                     <select id="select-tema-editor-prof" class="theme-floating-select-prof"
                                         title="Alterar tema visual do editor">
-                                        <option value="dracula">Dracula</option>
-                                        <option value="monokai">Monokai</option>
-                                        <option value="default">Claro</option>
+                                        <optgroup label="Escuros">
+                                            <option value="vscode-dark">VS Code Dark+</option>
+                                            <option value="tokyo-night">Tokyo Night</option>
+                                            <option value="dracula">Dracula</option>
+                                            <option value="monokai">Monokai</option>
+                                            <option value="material-darker">Material Darker</option>
+                                            <option value="darcula">Darcula</option>
+                                            <option value="nord">Nord</option>
+                                            <option value="ayu-mirage">Ayu Mirage</option>
+                                            <option value="cobalt">Cobalt</option>
+                                        </optgroup>
+                                        <optgroup label="Claros">
+                                            <option value="default">Claro Padrão</option>
+                                            <option value="eclipse">Eclipse</option>
+                                            <option value="idea">IntelliJ Light</option>
+                                        </optgroup>
                                     </select>
                                 </div>
                                 <textarea id="modalInspecionarEditor"></textarea>
@@ -2729,6 +2993,8 @@
                             <span id="modalVerListaQtd" class="badge badge-info p-2 font-weight-bold">0
                                 exercícios</span>
                         </div>
+                        <div id="modalVerListaDescricao" class="alert alert-light border small text-secondary py-2 px-3 mb-3"
+                            style="display: none; white-space: pre-line;"></div>
                         <div id="modalVerListaConteudo"></div>
                     </div>
                     <div class="modal-footer py-2 bg-light d-flex justify-content-between align-items-center">
@@ -2762,21 +3028,35 @@
                         </button>
                     </div>
                     <div class="modal-body p-3" style="max-height: 520px; overflow-y: auto;">
-                        <div class="mb-3 d-flex justify-content-between align-items-center pb-2 border-bottom">
-                            <span class="text-muted small font-weight-bold">
-                                <i class="fas fa-stopwatch mr-1 text-warning"></i> Tempo Limite de Execução:
-                            </span>
-                            <span id="modalVerExTempoLimite"
-                                class="badge badge-warning text-dark font-weight-bold p-2">Sem Limite</span>
+                        <div class="mb-3 d-flex justify-content-between align-items-center flex-wrap pb-2 border-bottom"
+                            style="gap: 8px;">
+                            <div id="modalVerExMetaBadges" class="d-flex align-items-center flex-wrap" style="gap: 6px;"></div>
+                            <div class="d-flex align-items-center">
+                                <span class="text-muted small font-weight-bold mr-2">
+                                    <i class="fas fa-stopwatch mr-1 text-warning"></i> Tempo Limite:
+                                </span>
+                                <span id="modalVerExTempoLimite"
+                                    class="badge badge-warning text-dark font-weight-bold p-2">Sem Limite</span>
+                            </div>
                         </div>
                         <div class="mb-3">
                             <label class="font-weight-bold text-secondary mb-1">Enunciado:</label>
                             <div id="modalVerExDescricao" class="p-3 bg-light border rounded text-secondary"
                                 style="white-space: pre-line;"></div>
                         </div>
+                        <div id="modalVerExTemplateContainer" class="mb-3" style="display: none;">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap mb-1" style="gap: 6px;">
+                                <label class="font-weight-bold text-secondary mb-0">
+                                    <i class="fas fa-lock mr-1 text-muted"></i> Código-Base / Assinatura:
+                                </label>
+                                <span id="modalVerExSignatureInfo" class="small font-weight-bold text-dark"></span>
+                            </div>
+                            <pre id="modalVerExTemplateCode" class="p-2 border rounded bg-light mb-0 code-textarea-monospace"
+                                style="max-height: 220px; overflow: auto; font-size: 0.84rem; white-space: pre;"></pre>
+                        </div>
                         <div>
-                            <label class="font-weight-bold text-secondary mb-1"><i class="fas fa-vial mr-1"></i> Exemplo
-                                de Caso de Teste:</label>
+                            <label id="modalVerExTesteLabel" class="font-weight-bold text-secondary mb-1"><i
+                                    class="fas fa-vial mr-1"></i> Exemplo de Caso de Teste:</label>
                             <div id="modalVerExTeste" class="p-2 border rounded bg-white small"></div>
                         </div>
                     </div>
@@ -2904,8 +3184,9 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/clike/clike.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js"></script>
+    <script src="/js/cmSyntaxC.js?v=20261209_2"></script>
     <script src="/js/funcaoC.js?v=20261114_2"></script>
-    <script src="/js/professor.js?v=20261116_2"></script>
+    <script src="/js/professor.js?v=20261209_3"></script>
 </body>
 
 </html>

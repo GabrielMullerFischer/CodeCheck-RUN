@@ -1,9 +1,11 @@
 const { k8sApi, k8sNetworkingApi, k8sExec, namespace } = require('../config/kubernetes');
 const stream = require('stream');
 const zlib = require('zlib');
+const { CancelamentoError, isCancelamento } = require('./jobControl');
 
-const MIN_WARM_PODS = parseInt(process.env.K8S_MIN_WARM_PODS, 10) || 1; // 1 pod base sempre pronto e ativo
-const MAX_WARM_PODS = parseInt(process.env.MAX_CONCURRENT_COMPILATIONS, 10) || 6;
+// Teto de Pods trabalhadores: controlado por MAX_CONCURRENT_COMPILATIONS.
+const MAX_WARM_PODS = Math.max(1, parseInt(process.env.MAX_CONCURRENT_COMPILATIONS, 10) || 6);
+const MIN_WARM_PODS = Math.min(MAX_WARM_PODS, Math.max(1, parseInt(process.env.K8S_MIN_WARM_PODS, 10) || 1)); // 1 pod base sempre pronto e ativo
 const IDLE_TIMEOUT_MS = parseInt(process.env.K8S_POD_IDLE_TIMEOUT_MS, 10) || (5 * 60 * 1000); // 5 minutos para pods extras
 const TARGET_NS = process.env.K8S_NAMESPACE || namespace || 'default';
 
@@ -18,6 +20,7 @@ const RUNNER_C = `
 #include <sys/resource.h>
 #include <sys/types.h>
 #include <sys/prctl.h>
+#include <sched.h>
 
 static pid_t child_pid = 0;
 
@@ -46,6 +49,26 @@ int main(int argc, char *argv[]) {
     if (child_pid == 0) {
         // Encerra imediatamente o filho caso o processo pai (runner) seja finalizado
         prctl(PR_SET_PDEATHSIG, SIGKILL);
+        cpu_set_t avail;
+        CPU_ZERO(&avail);
+        if (sched_getaffinity(0, sizeof(avail), &avail) == 0) {
+            int chosen_cpu = sched_getcpu();
+            if (chosen_cpu < 0 || !CPU_ISSET(chosen_cpu, &avail)) {
+                chosen_cpu = -1;
+                for (int c = 0; c < CPU_SETSIZE; c++) {
+                    if (CPU_ISSET(c, &avail)) {
+                        chosen_cpu = c;
+                        break;
+                    }
+                }
+            }
+            if (chosen_cpu >= 0) {
+                cpu_set_t pinned;
+                CPU_ZERO(&pinned);
+                CPU_SET(chosen_cpu, &pinned);
+                sched_setaffinity(0, sizeof(pinned), &pinned);
+            }
+        }
         struct rlimit fsize_lim = { 524288, 524288 };
         setrlimit(RLIMIT_FSIZE, &fsize_lim);
         struct rlimit core_lim = { 0, 0 };
@@ -53,10 +76,12 @@ int main(int argc, char *argv[]) {
         setgroups(0, NULL);
         if (setgid(65534) != 0 || setuid(65534) != 0) _exit(1);
         clearenv();
+        char cwd[4096];
+        const char *work_dir = getcwd(cwd, sizeof(cwd)) ? cwd : "/sandbox";
         setenv("PATH", "/usr/local/bin:/usr/bin:/bin", 1);
-        setenv("HOME", "/sandbox", 1);
+        setenv("HOME", work_dir, 1);
         setenv("USER", "nobody", 1);
-        setenv("TMPDIR", "/sandbox", 1);
+        setenv("TMPDIR", work_dir, 1);
         execv(argv[1], &argv[1]);
         _exit(1);
     } else {
@@ -287,6 +312,10 @@ const B64_LEAK_WRAP = Buffer.from(LEAK_WRAP_C, 'utf-8').toString('base64');
 // podMap: podName -> { name, status: 'starting' | 'idle' | 'busy', lastUsedAt, idleTimer, isExtra }
 const podMap = new Map();
 const filaEsperaExecucao = [];
+
+function sanitizarJobId(jobId) {
+    return String(jobId || Date.now()).replace(/[^a-zA-Z0-9_-]/g, '_');
+}
 let loopManutencao = null;
 let inicializando = false;
 const ORPHAN_TIMEOUT_SEC = parseInt(process.env.K8S_ORPHAN_TIMEOUT_SEC, 10) || (15 * 60); // 15 minutos sem sinal da aplicação principal = auto-desligamento
@@ -298,25 +327,29 @@ function gerarManifestoWarmPod(podName) {
     const memLim = process.env.K8S_MEMORY_LIMIT || '512Mi';
     const image = process.env.K8S_IMAGE || 'gcc:latest';
 
-    // Script de inicialização do contêiner:
-    // Compila o runner.c uma única vez para /usr/local/bin/runner,
-    // sinaliza prontidão em /tmp/runner_ready e mantém vigília de heartbeat (Dead-Man's Switch):
-    // Se a aplicação principal morrer e nunca mais voltar (sem atualizar /tmp/app_heartbeat por ORPHAN_TIMEOUT_SEC),
+    // Script de inicialização do contêiner (com root filesystem somente leitura):
+    // Compila o runner.c uma única vez para /judge/bin/runner (volume em memória),
+    // trava /dev/shm contra escrita de nobody, sinaliza prontidão em /judge/state/runner_ready
+    // e mantém vigília de heartbeat (Dead-Man's Switch):
+    // Se a aplicação principal morrer e nunca mais voltar (sem atualizar /judge/state/app_heartbeat por ORPHAN_TIMEOUT_SEC),
     // o próprio contêiner se encerra sozinho (exit 0 com restartPolicy: Never).
     const startupScript = `#!/usr/bin/env bash
-mkdir -p /var/run/codecheck && chmod 700 /var/run/codecheck
-mkdir -p /tmp/runner_build && cd /tmp/runner_build
+export TMPDIR="/judge/tmp"
+mkdir -p /judge/bin /judge/lib /judge/state /judge/tmp /sandbox
+chmod 711 /judge /sandbox
+chmod 755 /judge/bin /judge/lib
+chmod 700 /judge/state /judge/tmp
+chmod 755 /dev/shm 2>/dev/null || true
+mkdir -p /judge/tmp/runner_build && cd /judge/tmp/runner_build
 echo "${B64_RUNNER}" | base64 -d > runner.c
-gcc -O2 runner.c -o /usr/local/bin/runner
-chmod 555 /usr/local/bin/runner
-cd / && rm -rf /tmp/runner_build
-mkdir -p /sandbox && chmod 711 /sandbox
-chmod 755 /tmp
-touch /var/run/codecheck/runner_v7_ready /var/run/codecheck/runner_ready /var/run/codecheck/app_heartbeat
+gcc -O2 runner.c -o /judge/bin/runner
+chmod 555 /judge/bin/runner
+cd / && rm -rf /judge/tmp/runner_build
+touch /judge/state/runner_v9_ready /judge/state/runner_ready /judge/state/app_heartbeat
 while true; do
     sleep 30
     NOW=$(date +%s)
-    LAST=$(stat -c %Y /var/run/codecheck/app_heartbeat 2>/dev/null || echo $NOW)
+    LAST=$(stat -c %Y /judge/state/app_heartbeat 2>/dev/null || echo $NOW)
     if [ $((NOW - LAST)) -gt ${ORPHAN_TIMEOUT_SEC} ]; then
         echo "[OrphanGuard] Aplicacao principal ausente ha mais de ${ORPHAN_TIMEOUT_SEC}s. Encerrando pod orfao..."
         exit 0
@@ -349,16 +382,33 @@ done
             dnsConfig: {
                 nameservers: ['127.0.0.1']
             },
+            volumes: [
+                {
+                    name: 'sandbox-vol',
+                    emptyDir: { medium: 'Memory', sizeLimit: '50Mi' }
+                },
+                {
+                    name: 'judge-vol',
+                    emptyDir: { medium: 'Memory', sizeLimit: '32Mi' }
+                }
+            ],
             containers: [
                 {
                     name: 'runner',
                     image: image,
                     imagePullPolicy: process.env.K8S_IMAGE_PULL_POLICY || 'IfNotPresent',
+                    securityContext: {
+                        readOnlyRootFilesystem: true
+                    },
+                    volumeMounts: [
+                        { name: 'sandbox-vol', mountPath: '/sandbox' },
+                        { name: 'judge-vol', mountPath: '/judge' }
+                    ],
                     command: ['/bin/bash', '-c'],
                     args: [`echo "${b64Startup}" | base64 -d | /bin/bash`],
                     readinessProbe: {
                         exec: {
-                            command: ['cat', '/var/run/codecheck/runner_ready']
+                            command: ['cat', '/judge/state/runner_ready']
                         },
                         initialDelaySeconds: 1,
                         periodSeconds: 1,
@@ -529,7 +579,7 @@ function programarDesalocacaoSeExtra(entry) {
     }
 }
 
-async function adquirirPod() {
+async function adquirirPod(token = null) {
     // 1. Tenta encontrar um pod 'idle' no pool existente
     for (const entry of podMap.values()) {
         if (entry.status === 'idle') {
@@ -552,9 +602,23 @@ async function adquirirPod() {
         return novoPod.name;
     }
 
-    // 3. Se atingiu o limite máximo de concorrência, aguarda na fila de espera
-    return new Promise((resolve) => {
-        filaEsperaExecucao.push(resolve);
+    // 3. Se atingiu o limite máximo de concorrência, aguarda na fila de espera (removível por cancelamento)
+    return new Promise((resolve, reject) => {
+        let desregistrar = () => { };
+        const resolver = (podName) => {
+            desregistrar();
+            resolve(podName);
+        };
+        filaEsperaExecucao.push(resolver);
+        if (token) {
+            desregistrar = token.onCancel(() => {
+                const idx = filaEsperaExecucao.indexOf(resolver);
+                if (idx !== -1) {
+                    filaEsperaExecucao.splice(idx, 1);
+                    reject(new CancelamentoError());
+                }
+            });
+        }
     });
 }
 
@@ -590,14 +654,54 @@ function liberarPod(podName, teveErroGrave = false) {
         return;
     }
 
-    // Marca como ocioso e agenda desalocação caso seja excedente (> 2 pods)
+    // Marca como ocioso e agenda desalocação caso seja excedente (> MIN_WARM_PODS)
     entry.status = 'idle';
     entry.lastUsedAt = Date.now();
     programarDesalocacaoSeExtra(entry);
 }
 
-function executarComandoNoPod(podName, scriptBash, timeoutMs) {
-    return new Promise((resolve, reject) => {
+/**
+ * Encerra imediatamente todos os processos de um job dentro do Pod e limpa as pastas temporárias.
+ * Cria também um marcador de cancelamento para o caso de o script ainda não ter começado a rodar.
+ * Retorna true se a limpeza foi confirmada pelo Pod.
+ */
+async function matarJobNoPod(podName, jobId) {
+    const id = sanitizarJobId(jobId);
+    const script = `
+mkdir -p /judge/state 2>/dev/null
+PID_FILE="/judge/state/job_${id}.pid"
+CANCEL_FLAG="/judge/state/cancel_${id}"
+touch "$CANCEL_FLAG"
+kill_tree() {
+    local p="$1"
+    kill -STOP "$p" 2>/dev/null
+    for c in $(pgrep -P "$p" 2>/dev/null); do kill_tree "$c"; done
+    kill -9 "$p" 2>/dev/null
+}
+if [ -f "$PID_FILE" ]; then
+    P=$(cat "$PID_FILE" 2>/dev/null)
+    if [ -n "$P" ] && [ "$P" != "1" ]; then kill_tree "$P"; fi
+fi
+pkill -9 -u 65534 2>/dev/null || true
+ipcrm -a 2>/dev/null || true
+rm -rf "/sandbox/job_${id}" "/judge/ctrl_${id}" "/judge/exec_${id}" "$PID_FILE"
+find /dev/shm -mindepth 1 -user 65534 -exec rm -rf {} + 2>/dev/null || true
+find /judge/state -maxdepth 1 -name 'cancel_*' -mmin +10 -delete 2>/dev/null || true
+echo "CANCEL_OK"
+`;
+    try {
+        const res = await executarComandoNoPod(podName, script, 10000);
+        const ok = String(res.stdout || '').includes('CANCEL_OK');
+        console.log(`[WarmPool] Job ${id} cancelado no Pod ${podName} (limpeza ${ok ? 'confirmada' : 'não confirmada'}).`);
+        return ok;
+    } catch (err) {
+        console.warn(`[WarmPool] Falha ao encerrar job ${id} no Pod ${podName}: ${err.message}`);
+        return false;
+    }
+}
+
+function executarComandoNoPod(podName, scriptBash, timeoutMs, token = null) {
+    return new Promise((resolveOrig, rejectOrig) => {
         let stdout = '';
         let stderr = '';
         let isDone = false;
@@ -605,7 +709,9 @@ function executarComandoNoPod(podName, scriptBash, timeoutMs) {
         let stdoutTamanhoBytes = 0;
         let stderrTamanhoBytes = 0;
         const MAX_BUFFER_OUTPUT_BYTES = 5 * 1024 * 1024; // Teto de 5 MB por execução para proteção de RAM
-
+        let desregistrarCancelamento = () => { };
+        const resolve = (v) => { desregistrarCancelamento(); resolveOrig(v); };
+        const reject = (e) => { desregistrarCancelamento(); rejectOrig(e); };
         const abortarPorEstouroBuffer = () => {
             if (isDone) return;
             isDone = true;
@@ -656,6 +762,20 @@ function executarComandoNoPod(podName, scriptBash, timeoutMs) {
             }
         }, timeoutMs);
 
+        // Cancelamento pelo aluno: derruba o canal de exec imediatamente.
+        // (A morte dos processos dentro do Pod é feita por matarJobNoPod, chamada pelo executor do job.)
+        if (token) {
+            desregistrarCancelamento = token.onCancel(() => {
+                if (isDone) return;
+                isDone = true;
+                clearTimeout(timer);
+                if (wsConn && typeof wsConn.close === 'function') {
+                    try { wsConn.close(); } catch { }
+                }
+                rejectOrig(new CancelamentoError());
+            });
+        }
+
         const cmd = ['/bin/bash', '-c', scriptBash];
 
         k8sExec.exec(
@@ -675,6 +795,11 @@ function executarComandoNoPod(podName, scriptBash, timeoutMs) {
             }
         ).then(connection => {
             wsConn = connection;
+            if (wsConn && isDone) {
+                // Job já foi finalizado/cancelado antes de o canal abrir
+                try { wsConn.close(); } catch { }
+                return;
+            }
             if (wsConn) {
                 wsConn.on('error', (err) => {
                     if (!isDone) {
@@ -707,10 +832,10 @@ const MAX_OUTPUT_BYTES = 256 * 1024; // 262.144 bytes (256 KiB)
 
 /**
  * Gera o bloco Bash compartilhado de execução dos casos de teste (Warm Pool e Pod efêmero),
- * aplicando isolamento de disco (ulimit -f 512), limpeza prévia/posterior de official_got.txt
+ * aplicando isolamento de disco (ulimit -f 512), canal oficial via FD 3 em $CTRL_DIR (fora de $WORK_DIR)
  * e validação estrita de tamanho (256 KiB) antes de ler ou copiar qualquer saída.
  */
-function gerarBlocoTestesSandbox(tests, timeoutAlunoMs, useOfficialOut = false) {
+function gerarDefinicoesTestesSandbox(tests, timeoutAlunoMs, useOfficialOut = false) {
     const limitSec = timeoutAlunoMs / 1000;
     const totalTests = Array.isArray(tests) && tests.length > 0 ? tests.length : 1;
     const firstTimeoutSec = totalTests === 1
@@ -783,18 +908,21 @@ run_step() {
             STEP_TIMEOUT_MS=${firstTimeoutMs}
         fi
 
-        rm -f "$WORK_DIR/official_got.txt"
         find "$WORK_DIR" -mindepth 1 -delete 2>/dev/null || true
         cd "$WORK_DIR"
         echo "$b64In" | base64 -d > "$CTRL_DIR/in_\${i}.txt"
 
-        rm -f "$CTRL_DIR/time_\${i}.txt" "$CTRL_DIR/err_\${i}.txt" "$CTRL_DIR/got_\${i}.txt"
+        rm -f "$CTRL_DIR/time_\${i}.txt" "$CTRL_DIR/err_\${i}.txt" "$CTRL_DIR/got_\${i}.txt" "$CTRL_DIR/official_\${i}.txt"
         STEP_START_MS=$(date +%s%3N)
         (
             ulimit -c 0
             ulimit -f 512
             ulimit -u 50
-            exec timeout -k 0.5s $STEP_TIMEOUT stdbuf -o0 -e0 /usr/local/bin/runner "$BIN_DIR/prog" "$CTRL_DIR/time_\${i}.txt" < "$CTRL_DIR/in_\${i}.txt" > "$CTRL_DIR/got_\${i}.txt" 2> "$CTRL_DIR/err_\${i}.txt"
+            if [ "$USE_OFFICIAL_OUT" = "1" ]; then
+                exec timeout -k 0.5s $STEP_TIMEOUT stdbuf -o0 -e0 /judge/bin/runner "$BIN_DIR/prog" "$CTRL_DIR/time_\${i}.txt" < "$CTRL_DIR/in_\${i}.txt" > "$CTRL_DIR/got_\${i}.txt" 2> "$CTRL_DIR/err_\${i}.txt" 3> "$CTRL_DIR/official_\${i}.txt"
+            else
+                exec timeout -k 0.5s $STEP_TIMEOUT stdbuf -o0 -e0 /judge/bin/runner "$BIN_DIR/prog" "$CTRL_DIR/time_\${i}.txt" < "$CTRL_DIR/in_\${i}.txt" > "$CTRL_DIR/got_\${i}.txt" 2> "$CTRL_DIR/err_\${i}.txt"
+            fi
         )
         EXIT_CODE=$?
         STEP_END_MS=$(date +%s%3N)
@@ -808,7 +936,7 @@ run_step() {
         STDERR_SZ=$(stat_file_size "$CTRL_DIR/err_\${i}.txt")
         OFFICIAL_SZ=0
         if [ "$USE_OFFICIAL_OUT" = "1" ]; then
-            OFFICIAL_SZ=$(stat_file_size "$WORK_DIR/official_got.txt")
+            OFFICIAL_SZ=$(stat_file_size "$CTRL_DIR/official_\${i}.txt")
         fi
 
         ERR_HEAD=$(head -c 4096 "$CTRL_DIR/err_\${i}.txt" 2>/dev/null || echo "")
@@ -821,14 +949,13 @@ run_step() {
         fi
 
         if [ "$IS_OUTPUT_LIMIT" -eq 0 ] && [ "$USE_OFFICIAL_OUT" = "1" ]; then
-            if [ -f "$WORK_DIR/official_got.txt" ]; then
-                cp -f "$WORK_DIR/official_got.txt" "$CTRL_DIR/got_\${i}.txt"
+            if [ -f "$CTRL_DIR/official_\${i}.txt" ]; then
+                cp -f "$CTRL_DIR/official_\${i}.txt" "$CTRL_DIR/got_\${i}.txt"
             else
                 : > "$CTRL_DIR/got_\${i}.txt"
             fi
         fi
 
-        rm -f "$WORK_DIR/official_got.txt"
         find "$WORK_DIR" -mindepth 1 -delete 2>/dev/null || true
 
         CPUTIME=$(cat "$CTRL_DIR/time_\${i}.txt" 2>/dev/null || echo "0.000000")
@@ -873,10 +1000,16 @@ run_step() {
                 echo "GOT_B64:$(format_got "$CTRL_DIR/got_\${i}.txt")"
             fi
         fi
-        rm -f "$CTRL_DIR/in_\${i}.txt" "$CTRL_DIR/got_\${i}.txt" "$CTRL_DIR/err_\${i}.txt" "$CTRL_DIR/time_\${i}.txt"
+        rm -f "$CTRL_DIR/in_\${i}.txt" "$CTRL_DIR/got_\${i}.txt" "$CTRL_DIR/err_\${i}.txt" "$CTRL_DIR/time_\${i}.txt" "$CTRL_DIR/official_\${i}.txt"
     fi
 }
 `;
+
+    return scriptTestes;
+}
+
+function gerarBlocoTestesSandbox(tests, timeoutAlunoMs, useOfficialOut = false) {
+    let scriptTestes = gerarDefinicoesTestesSandbox(tests, timeoutAlunoMs, useOfficialOut);
 
     tests.forEach((t, i) => {
         const b64In = Buffer.from(t.input || '', 'utf-8').toString('base64');
@@ -890,25 +1023,35 @@ function montarScriptJob(code, tests, timeoutAlunoMs, jobId, useOfficialOut = fa
     const b64Code = Buffer.from(code, 'utf-8').toString('base64');
     const compileTimeoutMs = Number(process.env.COMPILE_TIMEOUT) || 30000;
     const compileTimeoutSec = Math.max(1, Math.ceil(compileTimeoutMs / 1000));
-    const safeJobId = String(jobId || Date.now()).replace(/[^a-zA-Z0-9_-]/g, '_');
+    const safeJobId = sanitizarJobId(jobId);
     const scriptTestes = gerarBlocoTestesSandbox(tests, timeoutAlunoMs, useOfficialOut);
     const isLeakCheck = Boolean(options && options.leakCheck);
+    const hasHarness = Boolean(options && typeof options.harnessCode === 'string' && options.harnessCode.trim());
+    const harnessObjPath = hasHarness ? `/judge/exec_${safeJobId}/harness.o` : '';
     const gccCmd = isLeakCheck
-        ? 'gcc -Wall main.c /usr/local/lib/cc_leak_wrap.o -o prog -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free -lm'
-        : 'gcc -Wall main.c -o prog -lm';
+        ? `gcc -Wall main.c ${harnessObjPath ? `${harnessObjPath} ` : ''}/judge/lib/cc_leak_wrap.o -o prog -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free -lm`
+        : `gcc -Wall main.c ${harnessObjPath ? `${harnessObjPath} ` : ''}-o prog -lm`;
+    const setupHarness = hasHarness
+        ? `
+echo "${Buffer.from(options.harnessCode, 'utf-8').toString('base64')}" | base64 -d > "$CTRL_DIR/harness.c"
+gcc -O2 -c "$CTRL_DIR/harness.c" -o "$BIN_DIR/harness.o"
+chmod 644 "$BIN_DIR/harness.o"
+rm -f "$CTRL_DIR/harness.c"`
+        : '';
     const setupLeakWrap = isLeakCheck
         ? `
-if [ ! -f /usr/local/lib/cc_leak_wrap.o ] || [ ! -f /var/run/codecheck/leak_wrap_v2_ready ]; then
-    mkdir -p /usr/local/lib
+if [ ! -f /judge/lib/cc_leak_wrap.o ] || [ ! -f /judge/state/leak_wrap_v2_ready ]; then
+    mkdir -p /judge/lib && chmod 755 /judge/lib
     echo "${B64_LEAK_WRAP}" | base64 -d > "$CTRL_DIR/leak_wrap.c"
-    gcc -O2 -c "$CTRL_DIR/leak_wrap.c" -o /usr/local/lib/cc_leak_wrap.o
-    chmod 644 /usr/local/lib/cc_leak_wrap.o
+    gcc -O2 -c "$CTRL_DIR/leak_wrap.c" -o /judge/lib/cc_leak_wrap.o
+    chmod 644 /judge/lib/cc_leak_wrap.o
     rm -f "$CTRL_DIR/leak_wrap.c"
-    touch /var/run/codecheck/leak_wrap_v2_ready
+    touch /judge/state/leak_wrap_v2_ready
 fi`
         : '';
 
     return `#!/usr/bin/env bash
+export TMPDIR="/judge/tmp"
 export http_proxy="http://127.0.0.1:0"
 export https_proxy="http://127.0.0.1:0"
 export HTTP_PROXY="http://127.0.0.1:0"
@@ -916,40 +1059,52 @@ export HTTPS_PROXY="http://127.0.0.1:0"
 export all_proxy="http://127.0.0.1:0"
 unset $(env | cut -d= -f1 | grep -E '^(CODECHECK|KUBERNETES|MONGO|MINIO|LTI|AWS|SECRET|TOKEN|KEY|PASS)') 2>/dev/null || true
 
-CTRL_DIR="/root/ctrl_${safeJobId}"
-BIN_DIR="/var/run/judge_${safeJobId}"
+CTRL_DIR="/judge/ctrl_${safeJobId}"
+BIN_DIR="/judge/exec_${safeJobId}"
 WORK_DIR="/sandbox/job_${safeJobId}"
+PID_FILE="/judge/state/job_${safeJobId}.pid"
+CANCEL_FLAG="/judge/state/cancel_${safeJobId}"
+
+# Job cancelado antes mesmo de começar: não toca em nada (nem nos processos de outro job)
+if [ -f "$CANCEL_FLAG" ]; then rm -f "$CANCEL_FLAG"; exit 0; fi
+mkdir -p /judge/state /judge/tmp 2>/dev/null
+echo $$ > "$PID_FILE"
+touch /judge/state/app_heartbeat 2>/dev/null || true
 
 limpar_ambiente() {
     pkill -9 -u 65534 2>/dev/null || true
     ipcrm -a 2>/dev/null || true
     cd /
     rm -rf "$CTRL_DIR" "$BIN_DIR" "$WORK_DIR"
-    find /tmp /var/tmp /dev/shm -mindepth 1 -user 65534 -exec rm -rf {} + 2>/dev/null || true
+    rm -f "$PID_FILE" "$CANCEL_FLAG"
+    find /dev/shm /tmp /var/tmp -mindepth 1 -user 65534 -exec rm -rf {} + 2>/dev/null || true
 }
 trap limpar_ambiente EXIT
 
 # Esteriliza processos, memória compartilhada IPC (System V) e arquivos residuais antes de iniciar a submissão
 pkill -9 -u 65534 2>/dev/null || true
 ipcrm -a 2>/dev/null || true
-find /tmp /var/tmp /dev/shm -mindepth 1 -user 65534 -exec rm -rf {} + 2>/dev/null || true
+find /dev/shm /tmp /var/tmp -mindepth 1 -user 65534 -exec rm -rf {} + 2>/dev/null || true
 
-mkdir -p /var/run/codecheck && chmod 700 /var/run/codecheck
-chmod 755 /tmp 2>/dev/null || true
-mkdir -p /sandbox && chmod 711 /sandbox
+mkdir -p /judge/bin /judge/lib /judge/state /judge/tmp /sandbox
+chmod 711 /judge /sandbox
+chmod 755 /judge/bin /judge/lib
+chmod 700 /judge/state /judge/tmp
+chmod 755 /dev/shm 2>/dev/null || true
 mkdir -p "$CTRL_DIR" && chmod 700 "$CTRL_DIR"
 mkdir -p "$BIN_DIR" && chmod 755 "$BIN_DIR"
 mkdir -p "$WORK_DIR" && chown 65534:65534 "$WORK_DIR" && chmod 700 "$WORK_DIR"
 
 # Garante que o binário do runner esteja presente e atualizado (inclusive em Warm Pods adotados)
-if [ ! -f /usr/local/bin/runner ] || [ ! -f /var/run/codecheck/runner_v7_ready ]; then
+if [ ! -f /judge/bin/runner ] || [ ! -f /judge/state/runner_v9_ready ]; then
     echo "${B64_RUNNER}" | base64 -d > "$CTRL_DIR/runner.c"
-    gcc -O2 "$CTRL_DIR/runner.c" -o /usr/local/bin/runner
-    chmod 555 /usr/local/bin/runner
+    gcc -O2 "$CTRL_DIR/runner.c" -o /judge/bin/runner
+    chmod 555 /judge/bin/runner
     rm -f "$CTRL_DIR/runner.c"
-    touch /var/run/codecheck/runner_v7_ready
+    touch /judge/state/runner_v9_ready
 fi
 ${setupLeakWrap}
+${setupHarness}
 
 cd "$WORK_DIR"
 echo "${b64Code}" | base64 -d > main.c
@@ -974,6 +1129,7 @@ if [ -n "$COMPILE_ERR" ]; then
 fi
 
 echo "STATUS:COMPILED_OK"
+if [ -f "$CANCEL_FLAG" ]; then exit 0; fi
 
 mv "$WORK_DIR/prog" "$BIN_DIR/prog"
 chown 0:0 "$BIN_DIR/prog"
@@ -987,7 +1143,21 @@ echo "STATUS:ALL_PASSED"
 }
 
 async function executarJobNoPool(code, tests, timeoutAlunoMs, jobId = Date.now(), tentativa = 1, useOfficialOut = false, options = {}) {
-    const podName = await adquirirPod();
+    const token = (options && options.token) || null;
+    if (token) {
+        token.throwIfCancelled();
+        token.setPhase('waiting_pod');
+    }
+    const podName = await adquirirPod(token);
+    if (token && token.cancelled) {
+        // Cancelado no exato instante em que recebeu o Pod: devolve sem executar nada
+        liberarPod(podName, false);
+        throw new CancelamentoError();
+    }
+    if (token) {
+        token.podName = podName;
+        token.setPhase('running');
+    }
     let teveErroGrave = false;
     const inicioJobMs = Date.now();
 
@@ -1000,7 +1170,7 @@ async function executarJobNoPool(code, tests, timeoutAlunoMs, jobId = Date.now()
         const compileTimeoutMs = Number(process.env.COMPILE_TIMEOUT) || 30000;
         const timeoutExecMs = Math.max(timeoutAlunoMs + compileTimeoutMs + 15000, 45000);
 
-        const resultado = await executarComandoNoPod(podName, comando, timeoutExecMs);
+        const resultado = await executarComandoNoPod(podName, comando, timeoutExecMs, token);
         let outputStr = (resultado.stdout || resultado.stderr || '').toString();
 
         // Se o output foi interrompido sem emitir STATUS:, o contêiner ou processo sofreu morte abrupta (ex: OOM-Killer do kernel/K8s)
@@ -1043,10 +1213,17 @@ async function executarJobNoPool(code, tests, timeoutAlunoMs, jobId = Date.now()
 
         return outputStr;
     } catch (err) {
+        if (isCancelamento(err)) {
+            // Mata os processos do job dentro do Pod e limpa /sandbox/job_{id}; se a limpeza não for
+            // confirmada, o Pod é reciclado por segurança (nunca reaproveita um Pod "sujo").
+            const limpo = await matarJobNoPod(podName, jobId);
+            teveErroGrave = !limpo;
+            throw err;
+        }
         teveErroGrave = true;
         // Se foi a 1ª tentativa e o pod falhou na comunicação (ex: pod parado externamente no Docker/K8s),
         // recicla imediatamente e tenta uma nova execução com outro pod de forma transparente
-        if (tentativa === 1) {
+        if (tentativa === 1 && !(token && token.cancelled)) {
             console.warn(`[WarmPool] Pod ${podName} indisponível ou parado (${err.message}). Auto-recuperando e tentando novamente...`);
             liberarPod(podName, true);
             return await executarJobNoPool(code, tests, timeoutAlunoMs, jobId, 2, useOfficialOut, options);
@@ -1089,6 +1266,12 @@ async function verificarEManterPool() {
 
                 // Adota pods saudáveis que já estejam no cluster (ex: após reboot da app)
                 if (!podMap.has(name)) {
+                    const isHardened = pod.spec?.containers?.[0]?.securityContext?.readOnlyRootFilesystem === true;
+                    if (!isHardened) {
+                        console.log(`[WarmPool] Pod legado ${name} sem readOnlyRootFilesystem. Substituindo por pod endurecido...`);
+                        await apiDeletePod(name);
+                        continue;
+                    }
                     const criacao = pod.metadata?.creationTimestamp ? new Date(pod.metadata.creationTimestamp).getTime() : Date.now();
                     const novaEntrada = {
                         name,
@@ -1108,7 +1291,7 @@ async function verificarEManterPool() {
                 const entry = podMap.get(name);
                 if (entry && entry.status === 'idle' && (Date.now() - (entry.lastHeartbeatAt || 0) > 120000)) {
                     entry.lastHeartbeatAt = Date.now();
-                    executarComandoNoPod(name, 'touch /var/run/codecheck/app_heartbeat 2>/dev/null || true', 5000).catch(() => { });
+                    executarComandoNoPod(name, 'touch /judge/state/app_heartbeat 2>/dev/null || true', 5000).catch(() => { });
                 }
             }
         }
@@ -1125,11 +1308,24 @@ async function verificarEManterPool() {
         const podsValidos = podMap.size;
         if (podsValidos < MIN_WARM_PODS) {
             const faltam = MIN_WARM_PODS - podsValidos;
-            console.log(`[WarmPool] Iniciando ${faltam} pod(s) que faltam (Ativos: ${podsValidos} | Teto Máximo: ${MAX_WARM_PODS})...`);
+            console.log(`[WarmPool] Iniciando ${faltam} pod(s) que faltam (Ativos: ${podsValidos} | Teto MAX_CONCURRENT_COMPILATIONS: ${MAX_WARM_PODS})...`);
             for (let i = 0; i < faltam; i++) {
                 criarPodWorker(false).catch(err => {
                     console.warn('[WarmPool] Aviso ao criar pod de reposição:', err.message);
                 });
+            }
+        }
+
+        // Teto dinâmico: se MAX_CONCURRENT_COMPILATIONS foi reduzido (ou pods antigos foram adotados),
+        // desaloca os pods ociosos excedentes.
+        let excedentes = podMap.size - MAX_WARM_PODS;
+        if (excedentes > 0) {
+            for (const entry of Array.from(podMap.values())) {
+                if (excedentes <= 0) break;
+                if (entry.status === 'idle') {
+                    await destruirPod(entry.name, 'acima_do_teto_MAX_CONCURRENT_COMPILATIONS');
+                    excedentes--;
+                }
             }
         }
     } catch (err) {
@@ -1206,6 +1402,7 @@ async function garantirNamespace() {
 async function inicializarPool() {
     if (inicializando) return;
     inicializando = true;
+    console.log(`[WarmPool] Configuração: ${MAX_WARM_PODS} pod(s) worker máximo(s) (MAX_CONCURRENT_COMPILATIONS, mínimo ${MIN_WARM_PODS}).`);
 
     try {
         await garantirNamespace();
@@ -1240,7 +1437,9 @@ module.exports = {
     adquirirPod,
     liberarPod,
     gerarBlocoTestesSandbox,
+    sanitizarJobId,
     MAX_OUTPUT_BYTES,
+    MAX_FAST_PODS: MAX_WARM_PODS,
     B64_RUNNER,
     B64_LEAK_WRAP
 };

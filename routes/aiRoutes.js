@@ -65,7 +65,10 @@ router.get('/ai-job/status/:jobId', async (req, res) => {
             linhas_suspeitas: Array.isArray(statusJob.result.linhas_suspeitas) ? statusJob.result.linhas_suspeitas : [],
             exemplo_ou_estrutura: statusJob.result.exemplo_ou_estrutura || null,
             hintsUsed: statusJob.hintsUsed,
-            maxHints: statusJob.maxHints
+            maxHints: statusJob.maxHints,
+            ...(user.isProfessor && statusJob.result._professorAiWarmth
+                ? { professorAiWarmth: statusJob.result._professorAiWarmth }
+                : {})
         });
     }
 

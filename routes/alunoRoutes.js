@@ -5,6 +5,7 @@ const { rateLimit } = require('express-rate-limit');
 
 const minioService = require('../services/minioService');
 const judgeService = require('../services/judgeService');
+const infraHealth = require('../services/infraHealthService');
 const aiService = require('../services/aiService');
 const aiQueueService = require('../services/aiQueueService');
 const ActivityConfig = require('../models/ActivityConfig');
@@ -241,8 +242,9 @@ router.get('/atividade/timer-status', async (req, res) => {
             serverTime: Date.now()
         });
     } catch (e) {
-        console.error("❌ [Erro timer-status]:", e?.message || e);
-        res.status(500).json({ success: false, error: "Ocorreu um erro interno no servidor ao consultar o cronômetro." });
+        console.error("❌ [Erro /aluno/submissoes]:", e?.message || e);
+        const { statusHttp, payload } = infraHealth.reportarErroInfra(e, 'GET /judge/aluno/submissoes');
+        res.status(statusHttp).json(payload);
     }
 });
 
@@ -295,14 +297,15 @@ router.post('/atividade/iniciar-timer', async (req, res) => {
             serverTime: Date.now()
         });
     } catch (e) {
-        console.error("❌ [Erro timer-status]:", e?.message || e);
-        res.status(500).json({ success: false, error: "Ocorreu um erro interno no servidor ao consultar o cronômetro." });
+        console.error("❌ [Erro /aluno/submissoes]:", e?.message || e);
+        const { statusHttp, payload } = infraHealth.reportarErroInfra(e, 'GET /judge/aluno/submissoes');
+        res.status(statusHttp).json(payload);
     }
 });
 
 // Submissão oficial (protegida com limite de 10 submissões por minuto)
 router.post('/submit', submitLimiter, async (req, res) => {
-    const { code, activityId, listId, exerciseId } = req.body;
+    const { code, activityId, listId, exerciseId, jobId } = req.body;
     const ctx = obterContextoAuth(req);
     const isProfessorReal = ctx.isProfessor;
 
@@ -340,6 +343,9 @@ router.post('/submit', submitLimiter, async (req, res) => {
     if (isRunning) {
         return res.status(429).json({ error: "Você já tem uma compilação em andamento. Aguarde alguns segundos." });
     }
+
+    const jobIdEfetivo = jobId || crypto.randomUUID();
+    const jobToken = judgeService.registrarJob(lockUserKey, jobIdEfetivo, { type: 'submit', containerName });
 
     try {
         let exercicioAlvo = null;
@@ -501,7 +507,7 @@ router.post('/submit', submitLimiter, async (req, res) => {
         if (typeof req.setTimeout === 'function') req.setTimeout(totalTimeoutEsperadoMs + 15000);
         if (typeof res.setTimeout === 'function') res.setTimeout(totalTimeoutEsperadoMs + 15000);
 
-        const resultado = await judgeService.runTests(code, testesParaExecutar, containerName, timeLimit, chaveOrdemTestes, opcoesExercicio);
+        const resultado = await judgeService.runTests(code, testesParaExecutar, containerName, timeLimit, chaveOrdemTestes, opcoesExercicio, jobToken);
 
         const tempoGastoMs = resultado.executionTime || 0;
         const isAccepted = resultado.status === 'Accepted';
@@ -604,34 +610,51 @@ router.post('/submit', submitLimiter, async (req, res) => {
         const logPayload = JSON.stringify(logObj);
         await minioService.salvarArquivo(caminhoLog, logPayload);
 
-        await Submission.create({
-            userId,
-            userName,
-            activityId: effectiveActivityId,
-            courseId: ctx.courseId || null,
-            exerciseId: idExercicioFinal,
-            codePath: caminhoMinio,
-            logPath: caminhoLog,
-            status: resultado.status,
-            isAccepted,
-            executionTime: isAccepted ? tempoGastoMs : null,
-            percentage: typeof resultado.percentage === 'number' ? resultado.percentage : 0,
-            compilationDetails: resultado.details || ''
-        });
+        try {
+            await Submission.create({
+                userId,
+                userName,
+                activityId: effectiveActivityId,
+                courseId: ctx.courseId || null,
+                exerciseId: idExercicioFinal,
+                codePath: caminhoMinio,
+                logPath: caminhoLog,
+                status: resultado.status,
+                isAccepted,
+                executionTime: isAccepted ? tempoGastoMs : null,
+                percentage: typeof resultado.percentage === 'number' ? resultado.percentage : 0,
+                compilationDetails: resultado.details || ''
+            });
+        } catch (dbErr) {
+            await Promise.allSettled([
+                minioService.removerArquivoSeguro(caminhoMinio),
+                minioService.removerArquivoSeguro(caminhoLog)
+            ]);
+            console.error(`[INFRA][ROLLBACK] Removidos objetos órfãos do MinIO após falha no MongoDB (${caminhoMinio}):`, dbErr?.message || dbErr);
+            throw dbErr;
+        }
 
         res.json(respostaResultado);
     } catch (err) {
+        if (judgeService.isCancelamento(err)) {
+            return res.status(200).json({
+                status: 'cancelled',
+                cancelled: true,
+                message: 'Execução cancelada pelo aluno.'
+            });
+        }
         console.error("Erro na submissão:", err);
-        const statusHttp = err?.statusCode || (err?.code === 'SUBMISSION_QUEUE_FULL' ? 503 : 500);
-        res.status(statusHttp).json({ error: sanitizarMensagemErroServidor(err.message) });
+        const { statusHttp, payload } = infraHealth.reportarErroInfra(err, 'POST /judge/submit');
+        res.status(statusHttp).json(payload);
     } finally {
+        judgeService.finalizarJob(jobToken);
         judgeService.liberarTravaUsuario(containerName);
     }
 });
 
 // Execução livre com entrada customizada do aluno (protegida com limite de 10 execuções por minuto)
 router.post('/test-custom', submitLimiter, async (req, res) => {
-    const { code, input, exerciseId, activityId } = req.body;
+    const { code, input, exerciseId, activityId, jobId } = req.body;
     const ctx = obterContextoAuth(req);
     const isProfessor = ctx.isProfessor;
 
@@ -658,6 +681,9 @@ router.post('/test-custom', submitLimiter, async (req, res) => {
     if (isRunning) {
         return res.status(429).json({ error: "Você já tem uma compilação em andamento. Aguarde alguns segundos." });
     }
+
+    const jobIdEfetivo = jobId || crypto.randomUUID();
+    const jobToken = judgeService.registrarJob(lockUserKey, jobIdEfetivo, { type: 'test-custom', containerName });
 
     try {
         if (!isProfessor) {
@@ -733,7 +759,7 @@ router.post('/test-custom', submitLimiter, async (req, res) => {
         if (typeof req.setTimeout === 'function') req.setTimeout(totalTimeoutEsperadoMs + 15000);
         if (typeof res.setTimeout === 'function') res.setTimeout(totalTimeoutEsperadoMs + 15000);
 
-        const resultado = await judgeService.runTests(code, testes, containerName, timeLimit, null, opcoesExercicio);
+        const resultado = await judgeService.runTests(code, testes, containerName, timeLimit, null, opcoesExercicio, jobToken);
 
         const tempoGastoMs = resultado.executionTime || 0;
         const estaTruncado = (resultado.got && String(resultado.got).includes('256 KiB')) ||
@@ -750,12 +776,36 @@ router.post('/test-custom', submitLimiter, async (req, res) => {
             didacticHint: dicaDidatica
         });
     } catch (err) {
+        if (judgeService.isCancelamento(err)) {
+            return res.status(200).json({
+                success: true,
+                status: 'cancelled',
+                cancelled: true,
+                message: 'Execução cancelada pelo aluno.'
+            });
+        }
         console.error("Erro no teste customizado:", err);
-        const statusHttp = err?.statusCode || (err?.code === 'SUBMISSION_QUEUE_FULL' ? 503 : 500);
-        res.status(statusHttp).json({ error: sanitizarMensagemErroServidor(err.message) });
+        const { statusHttp, payload } = infraHealth.reportarErroInfra(err, 'POST /judge/test-custom');
+        res.status(statusHttp).json(payload);
     } finally {
+        judgeService.finalizarJob(jobToken);
         judgeService.liberarTravaUsuario(containerName);
     }
+});
+
+// Cancelamento de submissão/execução em andamento (na fila ou executando no Pod)
+router.post('/cancel/:jobId', async (req, res) => {
+    const ctx = obterContextoAuth(req);
+    if (!ctx.userId) {
+        return res.status(401).json({ success: false, error: "Não autorizado: faça login pelo Moodle." });
+    }
+    const lockUserKey = String(ctx.userId).replace(/[^a-zA-Z0-9]/g, '') || 'anon';
+    const resultadoCancel = judgeService.cancelarJob(lockUserKey, req.params.jobId);
+    return res.json({
+        success: true,
+        status: 'cancelled',
+        ...resultadoCancel
+    });
 });
 
 // Lista de submissões do aluno
@@ -821,8 +871,9 @@ router.get('/aluno/submissoes', async (req, res) => {
 
         res.json({ success: true, submissoes });
     } catch (e) {
-        console.error("❌ [Erro timer-status]:", e?.message || e);
-        res.status(500).json({ success: false, error: "Ocorreu um erro interno no servidor ao consultar o cronômetro." });
+        console.error("❌ [Erro /aluno/submissoes]:", e?.message || e);
+        const { statusHttp, payload } = infraHealth.reportarErroInfra(e, 'GET /judge/aluno/submissoes');
+        res.status(statusHttp).json(payload);
     }
 });
 
@@ -897,7 +948,8 @@ router.get('/aluno/submissao-codigo', async (req, res) => {
         });
     } catch (e) {
         console.error("Erro ao carregar submissão:", e);
-        res.status(500).json({ error: "Erro interno ao consultar submissão." });
+        const { statusHttp, payload } = infraHealth.reportarErroInfra(e, 'GET /judge/aluno/submissao-codigo');
+        res.status(statusHttp).json(payload);
     }
 });
 
@@ -915,8 +967,12 @@ router.get('/get-draft', async (req, res) => {
         try {
             const codigo = await minioService.lerRascunhoProfessor(profId, exerciseId);
             return res.json({ code: codigo });
-        } catch {
-            return res.status(404).json({ error: "Sem solução salva para este exercício." });
+        } catch (e) {
+            if (infraHealth.isErroMinioNaoEncontrado(e)) {
+                return res.status(404).json({ error: "Sem solução salva para este exercício." });
+            }
+            const { statusHttp, payload } = infraHealth.reportarErroInfra(e, 'GET /judge/get-draft (professor)', 'minio');
+            return res.status(statusHttp).json(payload);
         }
     }
 
@@ -944,7 +1000,11 @@ router.get('/get-draft', async (req, res) => {
         const codigo = await minioService.lerRascunho(userId, effectiveActivityId, exerciseId, ctx.auth);
         res.json({ code: codigo });
     } catch (e) {
-        res.status(404).json({ error: "Sem rascunho salvo para este exercício." });
+        if (infraHealth.isErroMinioNaoEncontrado(e)) {
+            return res.status(404).json({ error: "Sem rascunho salvo para este exercício." });
+        }
+        const { statusHttp, payload } = infraHealth.reportarErroInfra(e, 'GET /judge/get-draft');
+        res.status(statusHttp).json(payload);
     }
 });
 
@@ -971,7 +1031,8 @@ router.post('/save-draft', draftLimiter, async (req, res) => {
             return res.json({ success: true, draftSaved: true });
         } catch (e) {
             console.error("Erro ao salvar rascunho de professor no MinIO:", e);
-            return res.status(500).json({ error: "Erro interno ao salvar rascunho do professor." });
+            const { statusHttp, payload } = infraHealth.reportarErroInfra(e, 'POST /judge/save-draft (professor)', 'minio');
+            return res.status(statusHttp).json(payload);
         }
     }
 
@@ -1007,7 +1068,8 @@ router.post('/save-draft', draftLimiter, async (req, res) => {
         res.json({ success: true, draftSaved: true });
     } catch (e) {
         console.error("Erro ao salvar rascunho no MinIO:", e);
-        res.status(500).json({ error: "Erro interno ao salvar rascunho." });
+        const { statusHttp, payload } = infraHealth.reportarErroInfra(e, 'POST /judge/save-draft');
+        res.status(statusHttp).json(payload);
     }
 });
 
@@ -1249,9 +1311,30 @@ router.get('/ranking', async (req, res) => {
         });
     } catch (e) {
         console.error("Erro na rota /ranking:", e?.message || e);
-        res.status(500).json({ success: false, error: "Ocorreu um erro interno no servidor ao carregar o ranking." });
+        const { statusHttp, payload } = infraHealth.reportarErroInfra(e, 'GET /judge/ranking');
+        res.status(statusHttp).json(payload);
     }
 });
+
+function resolverWarmthContexto({ isProfessor, config, effectiveActivityId, previewListId }) {
+    if (!isProfessor) {
+        return {
+            isLinkedList: true,
+            maxWarmthLevel: aiQueueService.normalizarMaxWarmthLevel(config?.aiMaxWarmthLevel)
+        };
+    }
+
+    const previewListIdNorm = typeof previewListId === 'string' ? previewListId.trim() : '';
+    const hasLinkedConfig = Boolean(config && config.listId && effectiveActivityId && effectiveActivityId !== 'preview');
+    const isLinkedList = hasLinkedConfig
+        && previewListIdNorm !== 'individual_preview'
+        && (!previewListIdNorm || String(previewListIdNorm) === String(config.listId));
+    const maxWarmthLevel = isLinkedList
+        ? aiQueueService.normalizarMaxWarmthLevel(config.aiMaxWarmthLevel)
+        : 3;
+
+    return { isLinkedList, maxWarmthLevel };
+}
 
 router.post('/aluno/dica-ia', async (req, res) => {
     const hardTimeoutMs = aiQueueService.getHardTimeoutMs();
@@ -1269,6 +1352,7 @@ router.post('/aluno/dica-ia', async (req, res) => {
     const {
         activityId: bodyActivityId,
         exerciseId,
+        previewListId,
         codigoAluno,
         tipoErro,
         logErro,
@@ -1321,7 +1405,12 @@ router.post('/aluno/dica-ia', async (req, res) => {
                 .select('listId aiSyntaxHints aiLogicHints aiLimitHintsEnabled aiMaxHintsPerExercise aiMaxWarmthLevel')
                 .lean();
         }
-        const maxWarmthLevel = aiQueueService.normalizarMaxWarmthLevel(config?.aiMaxWarmthLevel);
+        const { isLinkedList, maxWarmthLevel } = resolverWarmthContexto({
+            isProfessor: ctx.isProfessor,
+            config,
+            effectiveActivityId,
+            previewListId
+        });
 
         if (!ctx.isProfessor) {
             const flagHabilitada = tipoErroNorm === 'syntax'
@@ -1481,12 +1570,25 @@ router.post('/aluno/dica-ia', async (req, res) => {
                     exerciseId
                 });
             }
+            const professorWarmthCache = ctx.isProfessor
+                ? (cachedHint._professorAiWarmth || {
+                    current: Math.min(
+                        activeStreakHints.length > 0
+                            ? (activeStreakHints[activeStreakHints.length - 1].temperatura || 1)
+                            : 1,
+                        maxWarmthLevel
+                    ),
+                    max: maxWarmthLevel,
+                    isLinkedList
+                })
+                : null;
             return res.json({
                 dica: cachedHint.dica || '',
                 linhas_suspeitas: Array.isArray(cachedHint.linhas_suspeitas) ? cachedHint.linhas_suspeitas : [],
                 exemplo_ou_estrutura: cachedHint.exemplo_ou_estrutura || null,
                 hintsUsed: hintsAtualizado,
-                maxHints
+                maxHints,
+                ...(ctx.isProfessor && professorWarmthCache ? { professorAiWarmth: professorWarmthCache } : {})
             });
         }
 
@@ -1530,7 +1632,7 @@ router.post('/aluno/dica-ia', async (req, res) => {
                     { signal, timeoutMs }
                 );
 
-                aiQueueService.updateActiveStreakHints({
+                const streakAtualizada = aiQueueService.updateActiveStreakHints({
                     userId: ctx.userId,
                     activityId: effectiveActivityId,
                     exerciseId,
@@ -1540,12 +1642,23 @@ router.post('/aluno/dica-ia', async (req, res) => {
                     maxWarmthLevel
                 });
 
+                const tempEfetiva = Number.isInteger(analise.temperatura_efetiva)
+                    ? Math.min(analise.temperatura_efetiva, maxWarmthLevel)
+                    : Math.min(streakAtualizada?.temperaturaAtual || 1, maxWarmthLevel);
+
                 // Filtragem estrita para sigilo absoluto na interface do aluno
                 const resultadoFinal = {
                     dica: analise.dica,
                     linhas_suspeitas: Array.isArray(analise.linhas_suspeitas) ? analise.linhas_suspeitas : [],
                     exemplo_ou_estrutura: analise.exemplo_ou_estrutura || null
                 };
+                if (ctx.isProfessor) {
+                    resultadoFinal._professorAiWarmth = {
+                        current: tempEfetiva,
+                        max: maxWarmthLevel,
+                        isLinkedList
+                    };
+                }
 
                 aiQueueService.setCachedHint(cacheKey, resultadoFinal);
                 return resultadoFinal;
@@ -1568,7 +1681,10 @@ router.post('/aluno/dica-ia', async (req, res) => {
                     linhas_suspeitas: Array.isArray(jobConcluido.result.linhas_suspeitas) ? jobConcluido.result.linhas_suspeitas : [],
                     exemplo_ou_estrutura: jobConcluido.result.exemplo_ou_estrutura || null,
                     hintsUsed: jobConcluido.hintsUsed,
-                    maxHints: jobConcluido.maxHints
+                    maxHints: jobConcluido.maxHints,
+                    ...(ctx.isProfessor && jobConcluido.result._professorAiWarmth
+                        ? { professorAiWarmth: jobConcluido.result._professorAiWarmth }
+                        : {})
                 });
             }
         }
@@ -1621,7 +1737,10 @@ async function handleStatusJobIA(req, res) {
             linhas_suspeitas: Array.isArray(statusJob.result.linhas_suspeitas) ? statusJob.result.linhas_suspeitas : [],
             exemplo_ou_estrutura: statusJob.result.exemplo_ou_estrutura || null,
             hintsUsed: statusJob.hintsUsed,
-            maxHints: statusJob.maxHints
+            maxHints: statusJob.maxHints,
+            ...(ctx.isProfessor && statusJob.result._professorAiWarmth
+                ? { professorAiWarmth: statusJob.result._professorAiWarmth }
+                : {})
         });
     }
 
@@ -1666,5 +1785,7 @@ function handleCancelarJobIA(req, res) {
 
 router.post('/aluno/dica-ia/cancelar/:jobId', handleCancelarJobIA);
 router.delete('/aluno/dica-ia/fila/:jobId', handleCancelarJobIA);
+
+router._resolverWarmthContexto = resolverWarmthContexto;
 
 module.exports = router;

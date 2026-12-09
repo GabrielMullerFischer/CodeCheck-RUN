@@ -1,0 +1,230 @@
+/* ==========================================================================
+   CodeCheck-RUN — Temas Vibrantes Extras + Realce Semântico para C
+   Diferencia scanf/entrada, printf/saída, stdlib, chamadas, tipos, %d/\n e op.
+   ========================================================================== */
+
+/* --- 1. Tema Completo: VS Code Dark+ (vscode-dark) --- */
+.cm-s-vscode-dark.CodeMirror {
+    background: #1e1e1e;
+    color: #d4d4d4;
+}
+.cm-s-vscode-dark .CodeMirror-gutters {
+    background: #1e1e1e;
+    border-right: 1px solid #2d2d2d;
+}
+.cm-s-vscode-dark .CodeMirror-linenumber { color: #858585; }
+.cm-s-vscode-dark .CodeMirror-cursor { border-left: 1px solid #aeafad; }
+.cm-s-vscode-dark div.CodeMirror-selected { background: #264f78; }
+.cm-s-vscode-dark.CodeMirror-focused div.CodeMirror-selected { background: #264f78; }
+.cm-s-vscode-dark .CodeMirror-activeline-background { background: #2a2d2e; }
+.cm-s-vscode-dark .CodeMirror-matchingbracket {
+    color: #ffd700 !important;
+    outline: 1px solid #888888;
+}
+.cm-s-vscode-dark span.cm-comment { color: #6a9955; font-style: italic; }
+.cm-s-vscode-dark span.cm-meta { color: #c586c0; font-weight: 600; }
+.cm-s-vscode-dark span.cm-keyword { color: #c586c0; font-weight: 600; }
+.cm-s-vscode-dark span.cm-type { color: #4ec9b0; font-weight: 600; }
+.cm-s-vscode-dark span.cm-atom { color: #569cd6; }
+.cm-s-vscode-dark span.cm-number { color: #b5cea8; }
+.cm-s-vscode-dark span.cm-string { color: #ce9178; }
+.cm-s-vscode-dark span.cm-string-2 { color: #d7ba7d; }
+.cm-s-vscode-dark span.cm-variable { color: #9cdcfe; }
+.cm-s-vscode-dark span.cm-variable-2 { color: #9cdcfe; }
+.cm-s-vscode-dark span.cm-def { color: #dcdcaa; }
+.cm-s-vscode-dark span.cm-builtin { color: #4ec9b0; }
+.cm-s-vscode-dark span.cm-operator { color: #f48771; }
+
+/* --- 2. Tema Completo: Tokyo Night (tokyo-night) --- */
+.cm-s-tokyo-night.CodeMirror {
+    background: #1a1b26;
+    color: #c0caf5;
+}
+.cm-s-tokyo-night .CodeMirror-gutters {
+    background: #16161e;
+    border-right: 1px solid #24283b;
+}
+.cm-s-tokyo-night .CodeMirror-linenumber { color: #565f89; }
+.cm-s-tokyo-night .CodeMirror-cursor { border-left: 1px solid #c0caf5; }
+.cm-s-tokyo-night div.CodeMirror-selected { background: #33467c; }
+.cm-s-tokyo-night.CodeMirror-focused div.CodeMirror-selected { background: #33467c; }
+.cm-s-tokyo-night .CodeMirror-activeline-background { background: #292e42; }
+.cm-s-tokyo-night .CodeMirror-matchingbracket {
+    color: #ff9e64 !important;
+    outline: 1px solid #7aa2f7;
+}
+.cm-s-tokyo-night span.cm-comment { color: #565f89; font-style: italic; }
+.cm-s-tokyo-night span.cm-meta { color: #bb9af7; font-weight: 600; }
+.cm-s-tokyo-night span.cm-keyword { color: #bb9af7; font-weight: 600; }
+.cm-s-tokyo-night span.cm-type { color: #2ac3de; font-weight: 600; }
+.cm-s-tokyo-night span.cm-atom { color: #f7768e; }
+.cm-s-tokyo-night span.cm-number { color: #ff9e64; }
+.cm-s-tokyo-night span.cm-string { color: #9ece6a; }
+.cm-s-tokyo-night span.cm-string-2 { color: #e0af68; }
+.cm-s-tokyo-night span.cm-variable { color: #c0caf5; }
+.cm-s-tokyo-night span.cm-variable-2 { color: #7dcfff; }
+.cm-s-tokyo-night span.cm-def { color: #7aa2f7; }
+.cm-s-tokyo-night span.cm-builtin { color: #2ac3de; }
+.cm-s-tokyo-night span.cm-operator { color: #89ddff; }
+
+/* --- 3. Realce Semântico Rico em C para Temas Escuros --- */
+.CodeMirror.cm-s-vscode-dark span.cm-c-io-in { color: #4fc1ff; font-weight: 600; }
+.CodeMirror.cm-s-vscode-dark span.cm-c-io-out { color: #dcdcaa; font-weight: 600; }
+.CodeMirror.cm-s-vscode-dark span.cm-c-stdlib { color: #c5a5ff; font-weight: 600; }
+.CodeMirror.cm-s-vscode-dark span.cm-c-call { color: #ffd580; font-weight: 600; }
+.CodeMirror.cm-s-vscode-dark span.cm-c-type { color: #4ec9b0; font-weight: 600; }
+.CodeMirror.cm-s-vscode-dark span.cm-c-fmt { color: #ffd700; font-weight: 700; }
+.CodeMirror.cm-s-vscode-dark span.cm-c-const { color: #569cd6; font-weight: 700; }
+.CodeMirror.cm-s-vscode-dark span.cm-c-op { color: #f48771; }
+
+.CodeMirror.cm-s-tokyo-night span.cm-c-io-in { color: #7dcfff; font-weight: 600; }
+.CodeMirror.cm-s-tokyo-night span.cm-c-io-out { color: #e0af68; font-weight: 600; }
+.CodeMirror.cm-s-tokyo-night span.cm-c-stdlib { color: #7aa2f7; font-weight: 600; }
+.CodeMirror.cm-s-tokyo-night span.cm-c-call { color: #ff9e64; font-weight: 600; }
+.CodeMirror.cm-s-tokyo-night span.cm-c-type { color: #2ac3de; font-weight: 600; }
+.CodeMirror.cm-s-tokyo-night span.cm-c-fmt { color: #f7768e; font-weight: 700; }
+.CodeMirror.cm-s-tokyo-night span.cm-c-const { color: #f7768e; font-weight: 700; }
+.CodeMirror.cm-s-tokyo-night span.cm-c-op { color: #89ddff; }
+
+.CodeMirror.cm-s-dracula span.cm-c-io-in,
+.CodeMirror.cm-s-monokai span.cm-c-io-in,
+.CodeMirror.cm-s-material-darker span.cm-c-io-in,
+.CodeMirror.cm-s-darcula span.cm-c-io-in,
+.CodeMirror.cm-s-nord span.cm-c-io-in,
+.CodeMirror.cm-s-ayu-mirage span.cm-c-io-in,
+.CodeMirror.cm-s-cobalt span.cm-c-io-in {
+    color: #56d4ff;
+    font-weight: 600;
+}
+
+.CodeMirror.cm-s-dracula span.cm-c-io-out,
+.CodeMirror.cm-s-monokai span.cm-c-io-out,
+.CodeMirror.cm-s-material-darker span.cm-c-io-out,
+.CodeMirror.cm-s-darcula span.cm-c-io-out,
+.CodeMirror.cm-s-nord span.cm-c-io-out,
+.CodeMirror.cm-s-ayu-mirage span.cm-c-io-out,
+.CodeMirror.cm-s-cobalt span.cm-c-io-out {
+    color: #ffd866;
+    font-weight: 600;
+}
+
+.CodeMirror.cm-s-dracula span.cm-c-stdlib,
+.CodeMirror.cm-s-monokai span.cm-c-stdlib,
+.CodeMirror.cm-s-material-darker span.cm-c-stdlib,
+.CodeMirror.cm-s-darcula span.cm-c-stdlib,
+.CodeMirror.cm-s-nord span.cm-c-stdlib,
+.CodeMirror.cm-s-ayu-mirage span.cm-c-stdlib,
+.CodeMirror.cm-s-cobalt span.cm-c-stdlib {
+    color: #c792ea;
+    font-weight: 600;
+}
+
+.CodeMirror.cm-s-dracula span.cm-c-call,
+.CodeMirror.cm-s-monokai span.cm-c-call,
+.CodeMirror.cm-s-material-darker span.cm-c-call,
+.CodeMirror.cm-s-darcula span.cm-c-call,
+.CodeMirror.cm-s-nord span.cm-c-call,
+.CodeMirror.cm-s-ayu-mirage span.cm-c-call,
+.CodeMirror.cm-s-cobalt span.cm-c-call {
+    color: #ffb86c;
+    font-weight: 600;
+}
+
+.CodeMirror.cm-s-dracula span.cm-c-type,
+.CodeMirror.cm-s-monokai span.cm-c-type,
+.CodeMirror.cm-s-material-darker span.cm-c-type,
+.CodeMirror.cm-s-darcula span.cm-c-type,
+.CodeMirror.cm-s-nord span.cm-c-type,
+.CodeMirror.cm-s-ayu-mirage span.cm-c-type,
+.CodeMirror.cm-s-cobalt span.cm-c-type {
+    color: #50e3c2;
+    font-weight: 600;
+}
+
+.CodeMirror.cm-s-dracula span.cm-c-fmt,
+.CodeMirror.cm-s-monokai span.cm-c-fmt,
+.CodeMirror.cm-s-material-darker span.cm-c-fmt,
+.CodeMirror.cm-s-darcula span.cm-c-fmt,
+.CodeMirror.cm-s-nord span.cm-c-fmt,
+.CodeMirror.cm-s-ayu-mirage span.cm-c-fmt,
+.CodeMirror.cm-s-cobalt span.cm-c-fmt {
+    color: #ff9e64;
+    font-weight: 700;
+}
+
+.CodeMirror.cm-s-dracula span.cm-c-const,
+.CodeMirror.cm-s-monokai span.cm-c-const,
+.CodeMirror.cm-s-material-darker span.cm-c-const,
+.CodeMirror.cm-s-darcula span.cm-c-const,
+.CodeMirror.cm-s-nord span.cm-c-const,
+.CodeMirror.cm-s-ayu-mirage span.cm-c-const,
+.CodeMirror.cm-s-cobalt span.cm-c-const {
+    color: #ff79c6;
+    font-weight: 700;
+}
+
+.CodeMirror.cm-s-dracula span.cm-c-op,
+.CodeMirror.cm-s-monokai span.cm-c-op,
+.CodeMirror.cm-s-material-darker span.cm-c-op,
+.CodeMirror.cm-s-darcula span.cm-c-op,
+.CodeMirror.cm-s-nord span.cm-c-op,
+.CodeMirror.cm-s-ayu-mirage span.cm-c-op,
+.CodeMirror.cm-s-cobalt span.cm-c-op {
+    color: #ff85a2;
+}
+
+/* --- 4. Realce Semântico Rico em C para Temas Claros --- */
+.CodeMirror.cm-s-default span.cm-c-io-in,
+.CodeMirror.cm-s-eclipse span.cm-c-io-in,
+.CodeMirror.cm-s-idea span.cm-c-io-in {
+    color: #0077b6;
+    font-weight: 600;
+}
+
+.CodeMirror.cm-s-default span.cm-c-io-out,
+.CodeMirror.cm-s-eclipse span.cm-c-io-out,
+.CodeMirror.cm-s-idea span.cm-c-io-out {
+    color: #b45309;
+    font-weight: 600;
+}
+
+.CodeMirror.cm-s-default span.cm-c-stdlib,
+.CodeMirror.cm-s-eclipse span.cm-c-stdlib,
+.CodeMirror.cm-s-idea span.cm-c-stdlib {
+    color: #6d28d9;
+    font-weight: 600;
+}
+
+.CodeMirror.cm-s-default span.cm-c-call,
+.CodeMirror.cm-s-eclipse span.cm-c-call,
+.CodeMirror.cm-s-idea span.cm-c-call {
+    color: #0369a1;
+    font-weight: 600;
+}
+
+.CodeMirror.cm-s-default span.cm-c-type,
+.CodeMirror.cm-s-eclipse span.cm-c-type,
+.CodeMirror.cm-s-idea span.cm-c-type {
+    color: #0f766e;
+    font-weight: 600;
+}
+
+.CodeMirror.cm-s-default span.cm-c-fmt,
+.CodeMirror.cm-s-eclipse span.cm-c-fmt,
+.CodeMirror.cm-s-idea span.cm-c-fmt {
+    color: #c2410c;
+    font-weight: 700;
+}
+
+.CodeMirror.cm-s-default span.cm-c-const,
+.CodeMirror.cm-s-eclipse span.cm-c-const,
+.CodeMirror.cm-s-idea span.cm-c-const {
+    color: #be123c;
+    font-weight: 700;
+}
+
+.CodeMirror.cm-s-default span.cm-c-op,
+.CodeMirror.cm-s-eclipse span.cm-c-op,
+.CodeMirror.cm-s-idea span.cm-c-op {
+    color: #9f1239;
+}

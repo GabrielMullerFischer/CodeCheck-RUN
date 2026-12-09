@@ -16,6 +16,7 @@ const professorRoutes = require('./routes/professorRoutes');
 const alunoRoutes = require('./routes/alunoRoutes');
 const aiRoutes = require('./routes/aiRoutes');
 const judgeService = require('./services/judgeService');
+const infraHealth = require('./services/infraHealthService');
 
 const app = express();
 const server = http.createServer(app);
@@ -34,7 +35,7 @@ async function start() {
         app.use(compression());
 
         app.get('/healthz', (req, res) => {
-            res.status(200).json({ status: 'ok', uptime: process.uptime() });
+            res.status(200).json({ ...infraHealth.obterStatusInfra(), uptime: process.uptime() });
         });
 
         // Middleware de cabeçalhos de segurança HTTP (compatível com Moodle e Tailscale)

@@ -7,8 +7,8 @@
 #   - ${OLLAMA_PVC_SIZE}            (padrão: 10Gi)
 #   - ${OLLAMA_POD_CPU_REQUEST}     (padrão: 1000m)
 #   - ${OLLAMA_POD_CPU_LIMIT}       (padrão: 2000m)
-#   - ${OLLAMA_POD_MEMORY_REQUEST}  (padrão: 2Gi)
-#   - ${OLLAMA_POD_MEMORY_LIMIT}    (padrão: 4Gi)
+#   - ${OLLAMA_POD_MEMORY_REQUEST}  (padrão: 4Gi)
+#   - ${OLLAMA_POD_MEMORY_LIMIT}    (padrão: 8Gi)
 #   - ${OLLAMA_NUM_THREADS}         (padrão: 4)
 #
 # Recursos provisionados:

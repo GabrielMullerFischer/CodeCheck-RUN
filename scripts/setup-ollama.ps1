@@ -145,7 +145,7 @@ function Resolve-K8sHostBridgeIp {
 
 $OllamaModel = Read-EnvValue -FilePath $EnvFile -Key "OLLAMA_MODEL"
 if (-not $OllamaModel) { $OllamaModel = Read-EnvValue -FilePath $EnvExampleFile -Key "OLLAMA_MODEL" }
-if (-not $OllamaModel) { $OllamaModel = "qwen2.5-coder:3b" }
+if (-not $OllamaModel) { $OllamaModel = "qwen2.5-coder:7b" }
 
 $K8sNamespace = Read-EnvValue -FilePath $EnvFile -Key "OLLAMA_K8S_NAMESPACE"
 if (-not $K8sNamespace) { $K8sNamespace = Read-EnvValue -FilePath $EnvExampleFile -Key "OLLAMA_K8S_NAMESPACE" }
