@@ -7,6 +7,7 @@
     <meta name="is-professor" content="{{IS_PROFESSOR_VAL}}">
     <meta name="activity-id" content="{{ACTIVITY_ID}}">
     <meta name="ltik" content="{{LTIK_TOKEN}}">
+    <meta name="moodle-return-url" content="{{RETURN_URL}}">
 
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
@@ -14,7 +15,8 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/dracula.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/monokai.min.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css">
+    <link rel="stylesheet"
+        href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/darcula.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/nord.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/ayu-mirage.min.css">
@@ -137,6 +139,41 @@
         .card-header-tabs .nav-link.disabled {
             color: rgba(255, 255, 255, 0.4) !important;
             cursor: not-allowed;
+        }
+
+        .btn-sair-professor-tab {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 0.5rem 0.9rem;
+            font-size: 1rem;
+            font-weight: 700;
+            line-height: 1.5;
+            white-space: nowrap;
+            border-radius: 4px 4px 0 0;
+            margin-bottom: -0.5rem;
+            cursor: pointer;
+            color: #ffffff;
+            background-color: rgba(255, 255, 255, 0.1);
+            border: none;
+            transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        .btn-sair-professor-tab:hover,
+        .btn-sair-professor-tab:focus {
+            background-color: rgba(255, 255, 255, 0.22);
+            color: #ffffff;
+            outline: none;
+        }
+
+        .btn-sair-professor-tab:focus {
+            box-shadow: 0 0 0 0.2rem rgba(255, 255, 255, 0.25);
+        }
+
+        .btn-sair-professor-tab:active {
+            background-color: #ffffff;
+            color: #00539b;
         }
 
         input[type="search"]::-webkit-search-cancel-button {
@@ -916,6 +953,7 @@
         }
 
         @media (max-width: 767.98px) {
+
             html,
             body {
                 height: auto;
@@ -1170,6 +1208,44 @@
         .item-resumo-selecionado:last-child {
             border-bottom: none;
         }
+
+        .preview-regras-mural {
+            background-color: #ffffff;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            padding: 5px 10px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+            gap: 8px;
+        }
+
+        .preview-regra-chip {
+            align-items: center;
+            gap: 5px;
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            white-space: nowrap;
+            border: 1px solid transparent;
+        }
+
+        .preview-regra-chip-ativo {
+            background-color: #eef6ff;
+            border-color: #b6d4fe;
+            color: #0b5394;
+        }
+
+        .preview-regra-chip-inativo {
+            background-color: #f1f3f5;
+            border-color: #dee2e6;
+            color: #6c757d;
+        }
+
+        .preview-regra-chip-ia {
+            background-color: #fff8eb;
+            border-color: #fdba74;
+            color: #9a3412;
+        }
     </style>
 </head>
 
@@ -1180,9 +1256,14 @@
             <div class="card shadow mb-0 main-container-card">
                 <div class="card-header text-white py-2 px-3 flex-shrink-0" style="background-color: #00539b;">
                     <div class="top-bar-grid">
-                        <div style="justify-self: start;">
+                        <div class="d-flex align-items-end" style="justify-self: start; gap: 12px;">
+                            <button type="button" id="btnSairMoodleProfessor" class="btn-sair-professor-tab"
+                                title="Sair e voltar ao Moodle" aria-label="Sair e voltar ao Moodle">
+                                <i class="fas fa-arrow-left" aria-hidden="true"></i>
+                                <span>Sair</span>
+                            </button>
                             <ul class="nav nav-tabs card-header-tabs border-0 mb-0" id="professorTabs" role="tablist"
-                                style="margin-bottom: -0.5rem !important;">
+                                style="margin-bottom: -0.5rem !important; margin-left: 0 !important;">
                                 <li class="nav-item">
                                     <a class="nav-link font-weight-bold disabled py-2" id="tab-gerenciar-link"
                                         data-toggle="tab" href="#tab-gerenciar" role="tab"
@@ -1246,161 +1327,169 @@
 
                             <div class="prof-scroll-area">
                                 <div class="row">
-                                <div class="col-lg-7 col-md-12 mb-3">
-                                    <div class="card card-standard h-100">
-                                        <div
-                                            class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
-                                            <h6 class="font-weight-bold text-dark mb-0">
-                                                <i class="fas fa-user-graduate text-primary mr-2"></i> Desempenho dos
-                                                Alunos
-                                            </h6>
-                                            <button type="button" id="btnAtualizarTurma"
-                                                class="btn btn-xs btn-outline-primary py-1 px-2 font-weight-bold"
-                                                style="border-radius: 6px;">
-                                                <i class="fas fa-sync-alt mr-1"></i> Atualizar
-                                            </button>
-                                        </div>
-                                        <div class="table-responsive" style="max-height: 540px; overflow-y: auto;">
-                                            <table class="table table-hover align-middle mb-0"
-                                                style="font-size: 0.92rem;">
-                                                <thead class="thead-light">
-                                                    <tr>
-                                                        <th>Aluno </th>
-                                                        <th class="text-center">Progresso</th>
-                                                        <th class="text-center">Tentativas</th>
-                                                        <th class="text-right pr-4">Ação</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody id="tbody-alunos-progresso">
-                                                    <tr>
-                                                        <td colspan="4" class="text-center text-muted py-4">Carregando
-                                                            dados da turma...</td>
-                                                    </tr>
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div class="col-lg-5 col-md-12 mb-3">
-                                    <div class="card card-standard mb-3 bg-white">
-                                        <div class="card-body p-3">
-                                            <div class="row text-center">
-                                                <div class="col-6 border-right">
-                                                    <div class="metric-circle-gauge mb-2 mx-auto"
-                                                        id="gauge-taxa-acerto">
-                                                        <div class="metric-circle-inner" id="circle-taxa-acerto">0%
-                                                        </div>
-                                                    </div>
-                                                    <span
-                                                        class="small font-weight-bold text-muted text-uppercase d-block"
-                                                        style="font-size: 0.72rem;">Taxa de Acertos</span>
-                                                </div>
-                                                <div class="col-6">
-                                                    <div class="metric-circle border-primary text-primary mb-2 mx-auto"
-                                                        id="circle-tempo-medio">-</div>
-                                                    <span
-                                                        class="small font-weight-bold text-muted text-uppercase d-block"
-                                                        style="font-size: 0.72rem;">Tempo Médio</span>
-                                                </div>
+                                    <div class="col-lg-7 col-md-12 mb-3">
+                                        <div class="card card-standard h-100">
+                                            <div
+                                                class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
+                                                <h6 class="font-weight-bold text-dark mb-0">
+                                                    <i class="fas fa-user-graduate text-primary mr-2"></i> Desempenho
+                                                    dos
+                                                    Alunos
+                                                </h6>
+                                                <button type="button" id="btnAtualizarTurma"
+                                                    class="btn btn-xs btn-outline-primary py-1 px-2 font-weight-bold"
+                                                    style="border-radius: 6px;">
+                                                    <i class="fas fa-sync-alt mr-1"></i> Atualizar
+                                                </button>
+                                            </div>
+                                            <div class="table-responsive" style="max-height: 540px; overflow-y: auto;">
+                                                <table class="table table-hover align-middle mb-0"
+                                                    style="font-size: 0.92rem;">
+                                                    <thead class="thead-light">
+                                                        <tr>
+                                                            <th>Aluno </th>
+                                                            <th class="text-center">Progresso</th>
+                                                            <th class="text-center">Tentativas</th>
+                                                            <th class="text-right pr-4">Ação</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody id="tbody-alunos-progresso">
+                                                        <tr>
+                                                            <td colspan="4" class="text-center text-muted py-4">
+                                                                Carregando
+                                                                dados da turma...</td>
+                                                        </tr>
+                                                    </tbody>
+                                                </table>
                                             </div>
                                         </div>
                                     </div>
 
-                                    <div class="card card-standard">
-                                        <div class="card-header bg-white py-3 border-bottom">
-                                            <h6 class="font-weight-bold text-dark mb-0">
-                                                <i class="fas fa-trophy text-warning mr-2"></i> Classificação &
-                                                Eficiência
-                                            </h6>
-                                        </div>
-                                        <div class="p-3">
-                                            <ul class="nav nav-pills nav-fill nav-segmented mb-3" role="tablist">
-                                                <li class="nav-item">
-                                                    <a class="nav-link active font-weight-bold py-1" data-toggle="pill"
-                                                        href="#tab-prof-ranking-geral" role="tab">
-                                                        <i class="fas fa-list-ol mr-1"></i> Geral da Turma
-                                                    </a>
-                                                </li>
-                                                <li class="nav-item">
-                                                    <a class="nav-link font-weight-bold py-1" data-toggle="pill"
-                                                        href="#tab-prof-ranking-exercicio" role="tab">
-                                                        <i class="fas fa-stopwatch mr-1"></i> Por Exercício
-                                                    </a>
-                                                </li>
-                                            </ul>
-
-                                            <div class="tab-content">
-                                                <div class="tab-pane show active" id="tab-prof-ranking-geral"
-                                                    role="tabpanel">
-                                                    <div class="table-responsive"
-                                                        style="max-height: 440px; overflow-y: auto;">
-                                                        <table class="table table-sm table-hover mb-0"
-                                                            style="font-size: 0.88rem;">
-                                                            <thead class="thead-light">
-                                                                <tr>
-                                                                    <th>#</th>
-                                                                    <th>Aluno</th>
-                                                                    <th class="text-center">Resolvidos</th>
-                                                                    <th class="text-right">Tempo Total</th>
-                                                                </tr>
-                                                            </thead>
-                                                            <tbody id="tbody-ranking-turma">
-                                                                <tr>
-                                                                    <td colspan="4" class="text-center text-muted py-3">
-                                                                        Carregando ranking...</td>
-                                                                </tr>
-                                                            </tbody>
-                                                        </table>
+                                    <div class="col-lg-5 col-md-12 mb-3">
+                                        <div class="card card-standard mb-3 bg-white">
+                                            <div class="card-body p-3">
+                                                <div class="row text-center">
+                                                    <div class="col-6 border-right">
+                                                        <div class="metric-circle-gauge mb-2 mx-auto"
+                                                            id="gauge-taxa-acerto">
+                                                            <div class="metric-circle-inner" id="circle-taxa-acerto">0%
+                                                            </div>
+                                                        </div>
+                                                        <span
+                                                            class="small font-weight-bold text-muted text-uppercase d-block"
+                                                            style="font-size: 0.72rem;">Taxa de Acertos</span>
+                                                    </div>
+                                                    <div class="col-6">
+                                                        <div class="metric-circle border-primary text-primary mb-2 mx-auto"
+                                                            id="circle-tempo-medio">-</div>
+                                                        <span
+                                                            class="small font-weight-bold text-muted text-uppercase d-block"
+                                                            style="font-size: 0.72rem;">Tempo Médio</span>
                                                     </div>
                                                 </div>
+                                            </div>
+                                        </div>
 
-                                                <div class="tab-pane" id="tab-prof-ranking-exercicio" role="tabpanel">
-                                                    <div class="form-group mb-2">
-                                                        <label class="small text-muted font-weight-bold mb-1">Selecione
-                                                            o Exercício:</label>
-                                                        <select id="select-prof-ex-ranking"
-                                                            class="form-control form-control-sm font-weight-bold text-dark"></select>
-                                                    </div>
+                                        <div class="card card-standard">
+                                            <div class="card-header bg-white py-3 border-bottom">
+                                                <h6 class="font-weight-bold text-dark mb-0">
+                                                    <i class="fas fa-trophy text-warning mr-2"></i> Classificação &
+                                                    Eficiência
+                                                </h6>
+                                            </div>
+                                            <div class="p-3">
+                                                <ul class="nav nav-pills nav-fill nav-segmented mb-3" role="tablist">
+                                                    <li class="nav-item">
+                                                        <a class="nav-link active font-weight-bold py-1"
+                                                            data-toggle="pill" href="#tab-prof-ranking-geral"
+                                                            role="tab">
+                                                            <i class="fas fa-list-ol mr-1"></i> Geral da Turma
+                                                        </a>
+                                                    </li>
+                                                    <li class="nav-item">
+                                                        <a class="nav-link font-weight-bold py-1" data-toggle="pill"
+                                                            href="#tab-prof-ranking-exercicio" role="tab">
+                                                            <i class="fas fa-stopwatch mr-1"></i> Por Exercício
+                                                        </a>
+                                                    </li>
+                                                </ul>
 
-                                                    <div id="card-prof-lider-ex"
-                                                        class="alert alert-warning border py-2 px-3 mb-2 d-flex justify-content-between align-items-center"
-                                                        style="display: none;">
-                                                        <div>
-                                                            <span
-                                                                class="badge badge-warning text-dark font-weight-bold mr-2"><i
-                                                                    class="fas fa-crown text-warning"></i> Líder</span>
-                                                            <strong id="prof-lider-nome">-</strong>
-                                                            <span class="text-muted ml-2">(<span
-                                                                    id="prof-lider-tempo">-</span>)</span>
+                                                <div class="tab-content">
+                                                    <div class="tab-pane show active" id="tab-prof-ranking-geral"
+                                                        role="tabpanel">
+                                                        <div class="table-responsive"
+                                                            style="max-height: 440px; overflow-y: auto;">
+                                                            <table class="table table-sm table-hover mb-0"
+                                                                style="font-size: 0.88rem;">
+                                                                <thead class="thead-light">
+                                                                    <tr>
+                                                                        <th>#</th>
+                                                                        <th>Aluno</th>
+                                                                        <th class="text-center">Resolvidos</th>
+                                                                        <th class="text-right">Tempo Total</th>
+                                                                    </tr>
+                                                                </thead>
+                                                                <tbody id="tbody-ranking-turma">
+                                                                    <tr>
+                                                                        <td colspan="4"
+                                                                            class="text-center text-muted py-3">
+                                                                            Carregando ranking...</td>
+                                                                    </tr>
+                                                                </tbody>
+                                                            </table>
                                                         </div>
                                                     </div>
 
-                                                    <div class="table-responsive"
-                                                        style="max-height: 360px; overflow-y: auto;">
-                                                        <table class="table table-sm table-hover mb-0"
-                                                            style="font-size: 0.88rem;">
-                                                            <thead class="thead-light">
-                                                                <tr>
-                                                                    <th>#</th>
-                                                                    <th>Aluno</th>
-                                                                    <th class="text-right">Melhor Tempo</th>
-                                                                </tr>
-                                                            </thead>
-                                                            <tbody id="tbody-prof-ranking-exercicio">
-                                                                <tr>
-                                                                    <td colspan="3" class="text-center text-muted py-3">
-                                                                        Selecione um exercício acima.</td>
-                                                                </tr>
-                                                            </tbody>
-                                                        </table>
+                                                    <div class="tab-pane" id="tab-prof-ranking-exercicio"
+                                                        role="tabpanel">
+                                                        <div class="form-group mb-2">
+                                                            <label
+                                                                class="small text-muted font-weight-bold mb-1">Selecione
+                                                                o Exercício:</label>
+                                                            <select id="select-prof-ex-ranking"
+                                                                class="form-control form-control-sm font-weight-bold text-dark"></select>
+                                                        </div>
+
+                                                        <div id="card-prof-lider-ex"
+                                                            class="alert alert-warning border py-2 px-3 mb-2 d-flex justify-content-between align-items-center"
+                                                            style="display: none;">
+                                                            <div>
+                                                                <span
+                                                                    class="badge badge-warning text-dark font-weight-bold mr-2"><i
+                                                                        class="fas fa-crown text-warning"></i>
+                                                                    Líder</span>
+                                                                <strong id="prof-lider-nome">-</strong>
+                                                                <span class="text-muted ml-2">(<span
+                                                                        id="prof-lider-tempo">-</span>)</span>
+                                                            </div>
+                                                        </div>
+
+                                                        <div class="table-responsive"
+                                                            style="max-height: 360px; overflow-y: auto;">
+                                                            <table class="table table-sm table-hover mb-0"
+                                                                style="font-size: 0.88rem;">
+                                                                <thead class="thead-light">
+                                                                    <tr>
+                                                                        <th>#</th>
+                                                                        <th>Aluno</th>
+                                                                        <th class="text-right">Melhor Tempo</th>
+                                                                    </tr>
+                                                                </thead>
+                                                                <tbody id="tbody-prof-ranking-exercicio">
+                                                                    <tr>
+                                                                        <td colspan="3"
+                                                                            class="text-center text-muted py-3">
+                                                                            Selecione um exercício acima.</td>
+                                                                    </tr>
+                                                                </tbody>
+                                                            </table>
+                                                        </div>
                                                     </div>
                                                 </div>
                                             </div>
                                         </div>
                                     </div>
                                 </div>
-                            </div>
                             </div>
                         </div>
 
@@ -1448,14 +1537,17 @@
                                             <div class="prof-listas-split">
                                                 <div class="prof-listas-col">
                                                     <div class="prof-listas-toolbar mb-2 flex-shrink-0">
-                                                        <h5 class="font-weight-bold text-secondary mb-0">Atividades Cadastradas</h5>
+                                                        <h5 class="font-weight-bold text-secondary mb-0">Atividades
+                                                            Cadastradas</h5>
                                                         <div class="prof-listas-actions">
-                                                            <div class="input-group standard-search-group prof-listas-search">
+                                                            <div
+                                                                class="input-group standard-search-group prof-listas-search">
                                                                 <div class="input-group-prepend">
                                                                     <span class="input-group-text bg-white"><i
                                                                             class="fas fa-search text-muted"></i></span>
                                                                 </div>
-                                                                <input type="search" id="input-busca-lista" class="form-control"
+                                                                <input type="search" id="input-busca-lista"
+                                                                    class="form-control"
                                                                     placeholder="Pesquisar lista...">
                                                             </div>
                                                             <button type="button" id="btnIrCriarLista"
@@ -1465,7 +1557,8 @@
                                                         </div>
                                                     </div>
 
-                                                    <div class="scrollable-list prof-flex-list p-2 mb-0" id="container-listas-salvas"></div>
+                                                    <div class="scrollable-list prof-flex-list p-2 mb-0"
+                                                        id="container-listas-salvas"></div>
                                                 </div>
 
                                                 <div class="prof-config-col">
@@ -1476,9 +1569,11 @@
                                                         </div>
                                                         <div class="prof-config-body">
                                                             <div>
-                                                                <div class="d-flex align-items-center justify-content-between" style="gap: 8px;">
+                                                                <div class="d-flex align-items-center justify-content-between"
+                                                                    style="gap: 8px;">
                                                                     <div class="custom-control custom-switch">
-                                                                        <input type="checkbox" class="custom-control-input"
+                                                                        <input type="checkbox"
+                                                                            class="custom-control-input"
                                                                             id="chk-guia-estruturas" checked>
                                                                         <label
                                                                             class="custom-control-label font-weight-bold text-dark cursor-pointer mb-0"
@@ -1488,7 +1583,8 @@
                                                                     </div>
                                                                     <button type="button"
                                                                         class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
-                                                                        data-target="#desc-guia-estruturas" aria-expanded="false"
+                                                                        data-target="#desc-guia-estruturas"
+                                                                        aria-expanded="false"
                                                                         title="Mostrar ou ocultar explicação">
                                                                         <i class="fas fa-chevron-down"></i>
                                                                     </button>
@@ -1496,16 +1592,23 @@
                                                                 <div id="desc-guia-estruturas"
                                                                     class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0 prof-config-desc"
                                                                     style="display: none; border-radius: 6px; line-height: 1.5;">
-                                                                    Disponibiliza ao estudante um catálogo de consulta rápida com a sintaxe e exemplos das estruturas fundamentais da linguagem ativa (entrada/saída, laços, condicionais, vetores e funções), sem fornecer soluções prontas. Você pode testar a visualização pelo Modo Aluno.
+                                                                    Disponibiliza ao estudante um catálogo de consulta
+                                                                    rápida com a sintaxe e exemplos das estruturas
+                                                                    fundamentais da linguagem ativa (entrada/saída,
+                                                                    laços, condicionais, vetores e funções), sem
+                                                                    fornecer soluções prontas. Você pode testar a
+                                                                    visualização pelo Modo Aluno.
                                                                 </div>
                                                             </div>
 
                                                             <hr class="my-2">
 
                                                             <div>
-                                                                <div class="d-flex align-items-center justify-content-between" style="gap: 8px;">
+                                                                <div class="d-flex align-items-center justify-content-between"
+                                                                    style="gap: 8px;">
                                                                     <div class="custom-control custom-switch">
-                                                                        <input type="checkbox" class="custom-control-input"
+                                                                        <input type="checkbox"
+                                                                            class="custom-control-input"
                                                                             id="chk-limite-tentativas">
                                                                         <label
                                                                             class="custom-control-label font-weight-bold text-dark cursor-pointer mb-0"
@@ -1515,7 +1618,8 @@
                                                                     </div>
                                                                     <button type="button"
                                                                         class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
-                                                                        data-target="#desc-limite-tentativas" aria-expanded="false"
+                                                                        data-target="#desc-limite-tentativas"
+                                                                        aria-expanded="false"
                                                                         title="Mostrar ou ocultar explicação">
                                                                         <i class="fas fa-chevron-down"></i>
                                                                     </button>
@@ -1535,16 +1639,21 @@
                                                                 <div id="desc-limite-tentativas"
                                                                     class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0 prof-config-desc"
                                                                     style="display: none; border-radius: 6px; line-height: 1.5;">
-                                                                    Limita o número máximo de submissões avaliadas por exercício ao valor definido. Ao atingir o limite, o envio de novas respostas para aquele exercício é bloqueado.
+                                                                    Limita o número máximo de submissões avaliadas por
+                                                                    exercício ao valor definido. Ao atingir o limite, o
+                                                                    envio de novas respostas para aquele exercício é
+                                                                    bloqueado.
                                                                 </div>
                                                             </div>
 
                                                             <hr class="my-2">
 
                                                             <div>
-                                                                <div class="d-flex align-items-center justify-content-between" style="gap: 8px;">
+                                                                <div class="d-flex align-items-center justify-content-between"
+                                                                    style="gap: 8px;">
                                                                     <div class="custom-control custom-switch">
-                                                                        <input type="checkbox" class="custom-control-input"
+                                                                        <input type="checkbox"
+                                                                            class="custom-control-input"
                                                                             id="chk-tempo-atividade">
                                                                         <label
                                                                             class="custom-control-label font-weight-bold text-dark cursor-pointer mb-0"
@@ -1554,7 +1663,8 @@
                                                                     </div>
                                                                     <button type="button"
                                                                         class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
-                                                                        data-target="#desc-tempo-atividade" aria-expanded="false"
+                                                                        data-target="#desc-tempo-atividade"
+                                                                        aria-expanded="false"
                                                                         title="Mostrar ou ocultar explicação">
                                                                         <i class="fas fa-chevron-down"></i>
                                                                     </button>
@@ -1575,16 +1685,21 @@
                                                                 <div id="desc-tempo-atividade"
                                                                     class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0 prof-config-desc"
                                                                     style="display: none; border-radius: 6px; line-height: 1.5;">
-                                                                    Assim que o aluno iniciar a atividade, um cronômetro regressivo será exibido na tela. Após o término do tempo, não será mais possível enviar novas submissões.
+                                                                    Assim que o aluno iniciar a atividade, um cronômetro
+                                                                    regressivo será exibido na tela. Após o término do
+                                                                    tempo, não será mais possível enviar novas
+                                                                    submissões.
                                                                 </div>
                                                             </div>
 
                                                             <hr class="my-2">
 
                                                             <div>
-                                                                <div class="d-flex align-items-center justify-content-between" style="gap: 8px;">
+                                                                <div class="d-flex align-items-center justify-content-between"
+                                                                    style="gap: 8px;">
                                                                     <div class="custom-control custom-switch">
-                                                                        <input type="checkbox" class="custom-control-input"
+                                                                        <input type="checkbox"
+                                                                            class="custom-control-input"
                                                                             id="chk-suporte-ia" checked>
                                                                         <label
                                                                             class="custom-control-label font-weight-bold text-dark cursor-pointer mb-0"
@@ -1594,7 +1709,8 @@
                                                                     </div>
                                                                     <button type="button"
                                                                         class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
-                                                                        data-target="#desc-suporte-ia" aria-expanded="false"
+                                                                        data-target="#desc-suporte-ia"
+                                                                        aria-expanded="false"
                                                                         title="Mostrar ou ocultar explicação">
                                                                         <i class="fas fa-chevron-down"></i>
                                                                     </button>
@@ -1602,13 +1718,17 @@
                                                                 <div id="desc-suporte-ia"
                                                                     class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0 prof-config-desc"
                                                                     style="display: none; border-radius: 6px; line-height: 1.5;">
-                                                                    Permite que o estudante solicite uma dica orientada sempre que ocorrer um erro de compilação, execução ou falha nos casos de teste após compilar o código.
+                                                                    Permite que o estudante solicite uma dica orientada
+                                                                    sempre que ocorrer um erro de compilação, execução
+                                                                    ou falha nos casos de teste após compilar o código.
                                                                 </div>
-                                                                <div id="box-suporte-ia" class="prof-ia-subbox" style="display: block;">
+                                                                <div id="box-suporte-ia" class="prof-ia-subbox"
+                                                                    style="display: block;">
                                                                     <div class="d-flex align-items-center flex-wrap"
                                                                         style="gap: 16px;">
                                                                         <div class="custom-control custom-checkbox">
-                                                                            <input type="checkbox" class="custom-control-input"
+                                                                            <input type="checkbox"
+                                                                                class="custom-control-input"
                                                                                 id="chk-ia-syntax" checked>
                                                                             <label
                                                                                 class="custom-control-label small font-weight-bold text-dark cursor-pointer"
@@ -1617,7 +1737,8 @@
                                                                             </label>
                                                                         </div>
                                                                         <div class="custom-control custom-checkbox">
-                                                                            <input type="checkbox" class="custom-control-input"
+                                                                            <input type="checkbox"
+                                                                                class="custom-control-input"
                                                                                 id="chk-ia-logic" checked>
                                                                             <label
                                                                                 class="custom-control-label small font-weight-bold text-dark cursor-pointer"
@@ -1629,15 +1750,18 @@
                                                                     <div class="d-flex align-items-center flex-wrap mt-2"
                                                                         style="gap: 10px;">
                                                                         <div class="custom-control custom-checkbox">
-                                                                            <input type="checkbox" class="custom-control-input"
+                                                                            <input type="checkbox"
+                                                                                class="custom-control-input"
                                                                                 id="chk-ia-limit-hints">
                                                                             <label
                                                                                 class="custom-control-label small font-weight-bold text-dark cursor-pointer"
                                                                                 for="chk-ia-limit-hints">
-                                                                                Limitar quantidade de dicas por exercício
+                                                                                Limitar quantidade de dicas por
+                                                                                exercício
                                                                             </label>
                                                                         </div>
-                                                                        <div id="box-ia-max-hints" class="align-items-center"
+                                                                        <div id="box-ia-max-hints"
+                                                                            class="align-items-center"
                                                                             style="display: none;">
                                                                             <input type="number" id="input-ia-max-hints"
                                                                                 class="form-control form-control-sm text-center font-weight-bold"
@@ -1656,7 +1780,8 @@
                                                                                     class="form-control form-control-sm font-weight-bold flex-shrink-0"
                                                                                     style="width: 64px; border: 1px solid #dee2e6; border-radius: 6px;">
                                                                                     <option value="1">1</option>
-                                                                                    <option value="2" selected>2</option>
+                                                                                    <option value="2" selected>2
+                                                                                    </option>
                                                                                     <option value="3">3</option>
                                                                                 </select>
                                                                             </div>
@@ -1668,62 +1793,103 @@
                                                                                 <i class="fas fa-chevron-down"></i>
                                                                             </button>
                                                                         </div>
-                                                                        <div id="desc-ia-aquecimento" class="mt-2 prof-ia-desc-wrap" style="display: none;">
+                                                                        <div id="desc-ia-aquecimento"
+                                                                            class="mt-2 prof-ia-desc-wrap"
+                                                                            style="display: none;">
                                                                             <div class="alert alert-warning py-2 px-3 small mt-0 mb-2"
                                                                                 style="border-radius: 6px; line-height: 1.5;">
-                                                                                <i class="fas fa-exclamation-triangle mr-1"></i>
-                                                                                <strong>Atenção: como funciona a temperatura da
-                                                                                    IA:</strong> A temperatura define até qual grau de
-                                                                                detalhamento a IA pode avançar caso o aluno fique
-                                                                                travado consecutivamente no mesmo problema (iniciando
-                                                                                sempre na <strong>Temperatura 1</strong>). A cada pedido
-                                                                                de dica, a IA analisa o histórico de erros anteriores do
-                                                                                aluno naquele exercício: enquanto ele persistir no
-                                                                                mesmo erro, o auxílio sobe gradualmente até o limite
-                                                                                escolhido acima; assim que a IA identifica que o aluno
-                                                                                resolveu aquele ponto, ou caso o erro mude para outra
-                                                                                linha, estrutura ou etapa, a temperatura é resetada
+                                                                                <i
+                                                                                    class="fas fa-exclamation-triangle mr-1"></i>
+                                                                                <strong>Atenção: como funciona a
+                                                                                    temperatura da
+                                                                                    IA:</strong> A temperatura define
+                                                                                até qual grau de
+                                                                                detalhamento a IA pode avançar caso o
+                                                                                aluno fique
+                                                                                travado consecutivamente no mesmo
+                                                                                problema (iniciando
+                                                                                sempre na <strong>Temperatura
+                                                                                    1</strong>). A cada pedido
+                                                                                de dica, a IA analisa o histórico de
+                                                                                erros anteriores do
+                                                                                aluno naquele exercício: enquanto ele
+                                                                                persistir no
+                                                                                mesmo erro, o auxílio sobe gradualmente
+                                                                                até o limite
+                                                                                escolhido acima; assim que a IA
+                                                                                identifica que o aluno
+                                                                                resolveu aquele ponto, ou caso o erro
+                                                                                mude para outra
+                                                                                linha, estrutura ou etapa, a temperatura
+                                                                                é resetada
                                                                                 automaticamente para <strong>1</strong>.
                                                                             </div>
                                                                             <div class="alert alert-info py-2 px-3 small border-0 mb-0"
                                                                                 style="border-radius: 6px; line-height: 1.55;">
                                                                                 <div class="font-weight-bold mb-1">
-                                                                                    <i class="fas fa-info-circle mr-1"></i> O que cada
+                                                                                    <i
+                                                                                        class="fas fa-info-circle mr-1"></i>
+                                                                                    O que cada
                                                                                     temperatura libera:
                                                                                 </div>
                                                                                 <ul class="mb-0 pl-3">
                                                                                     <li class="mb-1">
-                                                                                        <strong>Temperatura 1:</strong> Fornece apenas
-                                                                                        diagnóstico conceitual e lógico detalhado
-                                                                                        explicando o motivo do erro e os passos de
-                                                                                        raciocínio para corrigi-lo, <strong>sem mostrar
-                                                                                            nenhum trecho de código ou sintaxe em
+                                                                                        <strong>Temperatura 1:</strong>
+                                                                                        Fornece apenas
+                                                                                        diagnóstico conceitual e lógico
+                                                                                        detalhado
+                                                                                        explicando o motivo do erro e os
+                                                                                        passos de
+                                                                                        raciocínio para corrigi-lo,
+                                                                                        <strong>sem mostrar
+                                                                                            nenhum trecho de código ou
+                                                                                            sintaxe em
                                                                                             C</strong>.
                                                                                     </li>
                                                                                     <li class="mb-1">
-                                                                                        <strong>Temperatura 2:</strong> Se o aluno
-                                                                                        persistir consecutivamente no mesmo erro, quando
-                                                                                        identifica dificuldade de sintaxe ou estrutura,
-                                                                                        exibe um <strong>exemplo genérico e isolado da
-                                                                                            estrutura</strong> com explicação de suas
-                                                                                        partes; quando o erro é apenas lógico, aprofunda
-                                                                                        o diagnóstico rastreando o fluxo com um exemplo
-                                                                                        de entrada, <strong>sem entregar o código
+                                                                                        <strong>Temperatura 2:</strong>
+                                                                                        Se o aluno
+                                                                                        persistir consecutivamente no
+                                                                                        mesmo erro, quando
+                                                                                        identifica dificuldade de
+                                                                                        sintaxe ou estrutura,
+                                                                                        exibe um <strong>exemplo
+                                                                                            genérico e isolado da
+                                                                                            estrutura</strong> com
+                                                                                        explicação de suas
+                                                                                        partes; quando o erro é apenas
+                                                                                        lógico, aprofunda
+                                                                                        o diagnóstico rastreando o fluxo
+                                                                                        com um exemplo
+                                                                                        de entrada, <strong>sem entregar
+                                                                                            o código
                                                                                             corrigido</strong>.
                                                                                     </li>
                                                                                     <li>
-                                                                                        <strong>Temperatura 3:</strong> Se o aluno
-                                                                                        <strong>já tiver iniciado o código</strong> e
-                                                                                        continuar preso no mesmo erro após as dicas
-                                                                                        anteriores, a IA monta um <strong>esqueleto
-                                                                                            parcial comentado com lacunas para
-                                                                                            completar</strong> (ex.: <code>/* complete a
-                                                                                            condição aqui */</code>) a partir do trecho
-                                                                                        escrito pelo próprio aluno, indicando como
-                                                                                        organizar a estrutura no código dele
-                                                                                        <strong>sem nunca entregar a solução
-                                                                                            pronta</strong> (caso o editor ainda esteja
-                                                                                        vazio/intocado, limita-se ao exemplo genérico da
+                                                                                        <strong>Temperatura 3:</strong>
+                                                                                        Se o aluno
+                                                                                        <strong>já tiver iniciado o
+                                                                                            código</strong> e
+                                                                                        continuar preso no mesmo erro
+                                                                                        após as dicas
+                                                                                        anteriores, a IA monta um
+                                                                                        <strong>esqueleto
+                                                                                            parcial comentado com
+                                                                                            lacunas para
+                                                                                            completar</strong> (ex.:
+                                                                                        <code>/* complete a
+                                                                                            condição aqui */</code>) a
+                                                                                        partir do trecho
+                                                                                        escrito pelo próprio aluno,
+                                                                                        indicando como
+                                                                                        organizar a estrutura no código
+                                                                                        dele
+                                                                                        <strong>sem nunca entregar a
+                                                                                            solução
+                                                                                            pronta</strong> (caso o
+                                                                                        editor ainda esteja
+                                                                                        vazio/intocado, limita-se ao
+                                                                                        exemplo genérico da
                                                                                         Temperatura 2).
                                                                                     </li>
                                                                                 </ul>
@@ -1741,7 +1907,8 @@
                                                 style="gap: 10px;">
                                                 <span class="font-weight-bold"
                                                     style="font-size: 0.96rem; color: #00407a;">
-                                                    <i class="fas fa-info-circle text-primary mr-2"></i>Selecione uma lista para vincular à turma
+                                                    <i class="fas fa-info-circle text-primary mr-2"></i>Selecione uma
+                                                    lista para vincular à turma
                                                 </span>
                                                 <button type="button" id="btnVincularLista"
                                                     class="btn btn-success btn-lg px-5 font-weight-bold shadow-sm"
@@ -1768,7 +1935,8 @@
                                                     </div>
                                                 </div>
                                             </div>
-                                            <div class="scrollable-list prof-flex-list p-2 mb-0" id="container-banco-universal"></div>
+                                            <div class="scrollable-list prof-flex-list p-2 mb-0"
+                                                id="container-banco-universal"></div>
                                         </div>
                                     </div>
                                 </div>
@@ -1778,7 +1946,8 @@
                                     <div id="banner-geracao-background"
                                         class="alert alert-info py-2 px-3 mb-3 border-0 shadow-sm align-items-center justify-content-between flex-wrap flex-shrink-0"
                                         style="display: none; gap: 10px; border-radius: 8px;">
-                                        <span id="texto-banner-geracao-background" class="small font-weight-bold text-dark">
+                                        <span id="texto-banner-geracao-background"
+                                            class="small font-weight-bold text-dark">
                                             Gerando casos em segundo plano...
                                         </span>
                                         <button type="button" id="btnCancelarGeracaoBackground"
@@ -1880,9 +2049,11 @@
                                                     style="font-size: 0.92rem;"></span>
                                             </div>
 
-                                            <div class="scrollable-list prof-flex-list p-2 mb-2" id="container-exercicios-disponiveis"></div>
+                                            <div class="scrollable-list prof-flex-list p-2 mb-2"
+                                                id="container-exercicios-disponiveis"></div>
 
-                                            <div class="barra-selecionados-inferior prof-footer-bar" id="barra-selecionados-inferior">
+                                            <div class="barra-selecionados-inferior prof-footer-bar"
+                                                id="barra-selecionados-inferior">
                                                 <div class="barra-selecionados-header">
                                                     <div class="barra-selecionados-toggle"
                                                         id="btnToggleResumoSelecionados" role="button" tabindex="0"
@@ -1948,20 +2119,26 @@
 
         <div id="area-preview" style="display: none; position: relative;">
             <div class="d-flex flex-column h-100">
-                <div class="mb-2 flex-shrink-0 d-flex align-items-center flex-wrap" style="gap: 10px;">
+                <div class="mb-2 flex-shrink-0 d-flex align-items-center justify-content-between flex-wrap"
+                    style="gap: 10px;">
                     <button type="button" id="btnVoltarConfig" class="btn btn-warning shadow-sm font-weight-bold">
                         <i class="fas fa-arrow-left mr-1"></i> Voltar para Configurações
                     </button>
-                    <span id="badge-temp-ia-preview"
-                        class="badge border shadow-sm d-none align-items-center px-3 py-2 font-weight-bold"
-                        style="font-size: 0.85rem; background-color: #fff8eb; color: #9a3412; border-color: #fdba74 !important; border-radius: 6px;"
-                        title="Visível apenas para o professor">
-                        <i id="icone-temp-ia-preview" class="fas fa-thermometer-half mr-2 text-warning"></i>
-                        <span id="texto-temp-ia-preview">IA: Temp. máx. 3</span>
-                    </span>
+                    <div id="barra-regras-preview-prof"
+                        class="preview-regras-mural d-none align-items-center flex-wrap ml-auto"
+                        title="Resumo das configurações visível apenas para o professor">
+                        <span id="badge-regra-guia-preview" class="preview-regra-chip d-none"></span>
+                        <span id="badge-regra-tentativas-preview" class="preview-regra-chip d-none"></span>
+                        <span id="badge-regra-tempo-preview" class="preview-regra-chip d-none"></span>
+                        <span id="badge-temp-ia-preview" class="preview-regra-chip preview-regra-chip-ia d-none">
+                            <i id="icone-temp-ia-preview" class="fas fa-thermometer-half text-warning"></i>
+                            <span id="texto-temp-ia-preview">IA: Temp. máx. 3</span>
+                        </span>
+                    </div>
                 </div>
                 <iframe id="iframe-aluno" src="about:blank"
-                    style="width: 100%; flex: 1; min-height: 0; border: none; border-radius: 8px;" class="shadow-sm"></iframe>
+                    style="width: 100%; flex: 1; min-height: 0; border: none; border-radius: 8px;"
+                    class="shadow-sm"></iframe>
             </div>
         </div>
 
@@ -2584,15 +2761,14 @@
                         <div class="card p-3 mb-3 bg-light border rounded">
                             <div class="d-flex align-items-center justify-content-between" style="gap: 8px;">
                                 <div class="custom-control custom-switch mb-0">
-                                    <input type="checkbox" class="custom-control-input" id="modal-ativ-chk-guia-estruturas"
-                                        checked>
+                                    <input type="checkbox" class="custom-control-input"
+                                        id="modal-ativ-chk-guia-estruturas" checked>
                                     <label class="custom-control-label font-weight-bold text-dark cursor-pointer mb-0"
                                         for="modal-ativ-chk-guia-estruturas">
                                         Ativar Guia de Estruturas Básicas
                                     </label>
                                 </div>
-                                <button type="button"
-                                    class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
+                                <button type="button" class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
                                     data-target="#modal-ativ-desc-guia-estruturas" aria-expanded="false"
                                     title="Mostrar ou ocultar explicação">
                                     <i class="fas fa-chevron-down"></i>
@@ -2601,7 +2777,10 @@
                             <div id="modal-ativ-desc-guia-estruturas"
                                 class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0"
                                 style="display: none; border-radius: 6px; line-height: 1.5;">
-                                Disponibiliza ao estudante um catálogo de consulta rápida com a sintaxe e exemplos das estruturas fundamentais da linguagem ativa (entrada/saída, laços, condicionais, vetores e funções), sem fornecer soluções prontas. Você pode testar a visualização pelo Modo Aluno.
+                                Disponibiliza ao estudante um catálogo de consulta rápida com a sintaxe e exemplos das
+                                estruturas fundamentais da linguagem ativa (entrada/saída, laços, condicionais, vetores
+                                e funções), sem fornecer soluções prontas. Você pode testar a visualização pelo Modo
+                                Aluno.
                             </div>
                         </div>
 
@@ -2614,8 +2793,7 @@
                                         Limite de Tentativas por Exercício
                                     </label>
                                 </div>
-                                <button type="button"
-                                    class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
+                                <button type="button" class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
                                     data-target="#modal-ativ-desc-tentativas" aria-expanded="false"
                                     title="Mostrar ou ocultar explicação">
                                     <i class="fas fa-chevron-down"></i>
@@ -2634,7 +2812,8 @@
                             <div id="modal-ativ-desc-tentativas"
                                 class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0"
                                 style="display: none; border-radius: 6px; line-height: 1.5;">
-                                Limita o número máximo de submissões avaliadas por exercício ao valor definido. Ao atingir o limite, o envio de novas respostas para aquele exercício é bloqueado.
+                                Limita o número máximo de submissões avaliadas por exercício ao valor definido. Ao
+                                atingir o limite, o envio de novas respostas para aquele exercício é bloqueado.
                             </div>
                         </div>
 
@@ -2647,8 +2826,7 @@
                                         Tempo Limite para Realização da Atividade
                                     </label>
                                 </div>
-                                <button type="button"
-                                    class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
+                                <button type="button" class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
                                     data-target="#modal-ativ-desc-tempo" aria-expanded="false"
                                     title="Mostrar ou ocultar explicação">
                                     <i class="fas fa-chevron-down"></i>
@@ -2662,10 +2840,10 @@
                                     class="form-control form-control-sm text-center font-weight-bold" min="5" max="720"
                                     step="5" value="60" onwheel="this.blur()" style="width: 85px;">
                             </div>
-                            <div id="modal-ativ-desc-tempo"
-                                class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0"
+                            <div id="modal-ativ-desc-tempo" class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0"
                                 style="display: none; border-radius: 6px; line-height: 1.5;">
-                                Assim que o aluno iniciar a atividade, um cronômetro regressivo será exibido na tela. Após o término do tempo, não será mais possível enviar novas submissões.
+                                Assim que o aluno iniciar a atividade, um cronômetro regressivo será exibido na tela.
+                                Após o término do tempo, não será mais possível enviar novas submissões.
                             </div>
                         </div>
 
@@ -2679,8 +2857,7 @@
                                         Ativar suporte com IA
                                     </label>
                                 </div>
-                                <button type="button"
-                                    class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
+                                <button type="button" class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
                                     data-target="#modal-ativ-desc-suporte-ia" aria-expanded="false"
                                     title="Mostrar ou ocultar explicação">
                                     <i class="fas fa-chevron-down"></i>
@@ -2689,7 +2866,8 @@
                             <div id="modal-ativ-desc-suporte-ia"
                                 class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0"
                                 style="display: none; border-radius: 6px; line-height: 1.5;">
-                                Permite que o estudante solicite uma dica orientada sempre que ocorrer um erro de compilação, execução ou falha nos casos de teste após compilar o código.
+                                Permite que o estudante solicite uma dica orientada sempre que ocorrer um erro de
+                                compilação, execução ou falha nos casos de teste após compilar o código.
                             </div>
                             <div id="modal-ativ-box-suporte-ia" class="ml-4 mt-2" style="display: block;">
                                 <div class="d-flex align-items-center flex-wrap" style="gap: 16px;">
@@ -2760,7 +2938,8 @@
                                             travado
                                             consecutivamente no mesmo problema (iniciando sempre na <strong>Temperatura
                                                 1</strong>). A cada pedido de dica, a IA analisa o histórico de erros
-                                            anteriores do aluno naquele exercício: enquanto ele persistir no mesmo erro, o
+                                            anteriores do aluno naquele exercício: enquanto ele persistir no mesmo erro,
+                                            o
                                             auxílio sobe gradualmente até o limite escolhido acima; assim que a IA
                                             identifica que o aluno resolveu aquele ponto, ou caso o erro mude para outra
                                             linha, estrutura ou etapa, a temperatura é resetada automaticamente para
@@ -2773,26 +2952,35 @@
                                             </div>
                                             <ul class="mb-0 pl-3">
                                                 <li class="mb-1">
-                                                    <strong>Temperatura 1:</strong> Fornece apenas diagnóstico conceitual e
-                                                    lógico detalhado explicando o motivo do erro e os passos de raciocínio
-                                                    para corrigi-lo, <strong>sem mostrar nenhum trecho de código ou sintaxe
+                                                    <strong>Temperatura 1:</strong> Fornece apenas diagnóstico
+                                                    conceitual e
+                                                    lógico detalhado explicando o motivo do erro e os passos de
+                                                    raciocínio
+                                                    para corrigi-lo, <strong>sem mostrar nenhum trecho de código ou
+                                                        sintaxe
                                                         em C</strong>.
                                                 </li>
                                                 <li class="mb-1">
-                                                    <strong>Temperatura 2:</strong> Se o aluno persistir consecutivamente no
-                                                    mesmo erro, quando identifica dificuldade de sintaxe ou estrutura, exibe
+                                                    <strong>Temperatura 2:</strong> Se o aluno persistir
+                                                    consecutivamente no
+                                                    mesmo erro, quando identifica dificuldade de sintaxe ou estrutura,
+                                                    exibe
                                                     um <strong>exemplo genérico e isolado da estrutura</strong> com
-                                                    explicação de suas partes; quando o erro é apenas lógico, aprofunda o
-                                                    diagnóstico rastreando o fluxo com um exemplo de entrada, <strong>sem
+                                                    explicação de suas partes; quando o erro é apenas lógico, aprofunda
+                                                    o
+                                                    diagnóstico rastreando o fluxo com um exemplo de entrada,
+                                                    <strong>sem
                                                         entregar o código corrigido</strong>.
                                                 </li>
                                                 <li>
-                                                    <strong>Temperatura 3:</strong> Se o aluno <strong>já tiver iniciado o
+                                                    <strong>Temperatura 3:</strong> Se o aluno <strong>já tiver iniciado
+                                                        o
                                                         código</strong> e continuar preso no mesmo erro após as dicas
                                                     anteriores, a IA monta um <strong>esqueleto parcial comentado com
                                                         lacunas para completar</strong> (ex.: <code>/* complete a condição
                                                         aqui */</code>) a partir do trecho escrito pelo próprio aluno,
-                                                    indicando como organizar a estrutura no código dele <strong>sem nunca
+                                                    indicando como organizar a estrutura no código dele <strong>sem
+                                                        nunca
                                                         entregar a solução pronta</strong> (caso o editor ainda esteja
                                                     vazio/intocado, limita-se ao exemplo genérico da Temperatura 2).
                                                 </li>
@@ -2993,7 +3181,8 @@
                             <span id="modalVerListaQtd" class="badge badge-info p-2 font-weight-bold">0
                                 exercícios</span>
                         </div>
-                        <div id="modalVerListaDescricao" class="alert alert-light border small text-secondary py-2 px-3 mb-3"
+                        <div id="modalVerListaDescricao"
+                            class="alert alert-light border small text-secondary py-2 px-3 mb-3"
                             style="display: none; white-space: pre-line;"></div>
                         <div id="modalVerListaConteudo"></div>
                     </div>
@@ -3030,7 +3219,8 @@
                     <div class="modal-body p-3" style="max-height: 520px; overflow-y: auto;">
                         <div class="mb-3 d-flex justify-content-between align-items-center flex-wrap pb-2 border-bottom"
                             style="gap: 8px;">
-                            <div id="modalVerExMetaBadges" class="d-flex align-items-center flex-wrap" style="gap: 6px;"></div>
+                            <div id="modalVerExMetaBadges" class="d-flex align-items-center flex-wrap"
+                                style="gap: 6px;"></div>
                             <div class="d-flex align-items-center">
                                 <span class="text-muted small font-weight-bold mr-2">
                                     <i class="fas fa-stopwatch mr-1 text-warning"></i> Tempo Limite:
@@ -3045,13 +3235,15 @@
                                 style="white-space: pre-line;"></div>
                         </div>
                         <div id="modalVerExTemplateContainer" class="mb-3" style="display: none;">
-                            <div class="d-flex justify-content-between align-items-center flex-wrap mb-1" style="gap: 6px;">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap mb-1"
+                                style="gap: 6px;">
                                 <label class="font-weight-bold text-secondary mb-0">
                                     <i class="fas fa-lock mr-1 text-muted"></i> Código-Base / Assinatura:
                                 </label>
                                 <span id="modalVerExSignatureInfo" class="small font-weight-bold text-dark"></span>
                             </div>
-                            <pre id="modalVerExTemplateCode" class="p-2 border rounded bg-light mb-0 code-textarea-monospace"
+                            <pre id="modalVerExTemplateCode"
+                                class="p-2 border rounded bg-light mb-0 code-textarea-monospace"
                                 style="max-height: 220px; overflow: auto; font-size: 0.84rem; white-space: pre;"></pre>
                         </div>
                         <div>
@@ -3186,7 +3378,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js"></script>
     <script src="/js/cmSyntaxC.js?v=20261209_2"></script>
     <script src="/js/funcaoC.js?v=20261114_2"></script>
-    <script src="/js/professor.js?v=20261209_3"></script>
+    <script src="/js/professor.js?v=20261209_7"></script>
 </body>
 
 </html>

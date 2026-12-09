@@ -1,6 +1,7 @@
 document.addEventListener('DOMContentLoaded', () => {
     const urlParams = new URLSearchParams(window.location.search);
     const ltiToken = urlParams.get('ltik') || document.querySelector('meta[name="ltik"]')?.content || '';
+    const moodleReturnUrl = (document.querySelector('meta[name="moodle-return-url"]')?.content || '').trim();
 
     function comLtik(url) {
         if (!ltiToken) return url;
@@ -12,6 +13,28 @@ document.addEventListener('DOMContentLoaded', () => {
     // 1. Estado, Constantes, Referências DOM e Utilitários Gerais
     // =========================================================================
     const $ = (id) => document.getElementById(id);
+
+    const btnSairMoodleProfessor = $('btnSairMoodleProfessor');
+    if (btnSairMoodleProfessor) {
+        btnSairMoodleProfessor.addEventListener('click', () => {
+            if (/^https?:\/\//i.test(moodleReturnUrl)) {
+                if (window.top && window.top !== window.self) {
+                    try {
+                        window.top.location.href = moodleReturnUrl;
+                        return;
+                    } catch { }
+                }
+                window.location.href = moodleReturnUrl;
+                return;
+            }
+
+            if (window.history.length > 1) {
+                window.history.back();
+            } else {
+                window.close();
+            }
+        });
+    }
 
     function atualizarEstadoBotaoExplicacao(btn, aberto) {
         if (!btn) return;
@@ -61,6 +84,10 @@ document.addEventListener('DOMContentLoaded', () => {
             areaPreview: $('area-preview'),
             iframeAluno: $('iframe-aluno'),
             btnVoltarConfig: $('btnVoltarConfig'),
+            barraRegrasPreviewProf: $('barra-regras-preview-prof'),
+            badgeRegraGuiaPreview: $('badge-regra-guia-preview'),
+            badgeRegraTentativasPreview: $('badge-regra-tentativas-preview'),
+            badgeRegraTempoPreview: $('badge-regra-tempo-preview'),
             badgeTempIaPreview: $('badge-temp-ia-preview'),
             iconeTempIaPreview: $('icone-temp-ia-preview'),
             textoTempIaPreview: $('texto-temp-ia-preview'),
@@ -210,6 +237,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const {
         setupProfessor, areaPreview, iframeAluno, btnVoltarConfig,
+        barraRegrasPreviewProf, badgeRegraGuiaPreview, badgeRegraTentativasPreview, badgeRegraTempoPreview,
         badgeTempIaPreview, iconeTempIaPreview, textoTempIaPreview,
         tabGerenciarLink, tabArquivosLink, subtabMinhasListasLink, subtabMeusExerciciosLink
     } = dom.layout;
@@ -1737,11 +1765,115 @@ int main() {
         renderizarResumoSelecionadosInferior();
     }
 
+    let previewEhListaVinculada = false;
+
+    function definirChipRegraPreview(el, visivel, classeEstado, iconClass, texto) {
+        if (!el) return;
+        if (!visivel) {
+            el.classList.add('d-none');
+            el.classList.remove('d-inline-flex', 'preview-regra-chip-ativo', 'preview-regra-chip-inativo', 'preview-regra-chip-ia');
+            return;
+        }
+        el.className = `preview-regra-chip ${classeEstado} d-inline-flex`;
+        el.innerHTML = `<i class="${iconClass}" aria-hidden="true"></i><span>${escapeHtml(texto)}</span>`;
+    }
+
+    function atualizarVisibilidadeMuralPreview() {
+        if (!barraRegrasPreviewProf) return;
+        const temChipVisivel = [
+            badgeRegraGuiaPreview,
+            badgeRegraTentativasPreview,
+            badgeRegraTempoPreview,
+            badgeTempIaPreview
+        ].some(el => el && !el.classList.contains('d-none'));
+
+        if (temChipVisivel) {
+            barraRegrasPreviewProf.classList.remove('d-none');
+            barraRegrasPreviewProf.classList.add('d-flex');
+        } else {
+            barraRegrasPreviewProf.classList.add('d-none');
+            barraRegrasPreviewProf.classList.remove('d-flex');
+        }
+    }
+
+    function atualizarMuralRegrasPreview(isLinkedList) {
+        if (!isLinkedList) {
+            definirChipRegraPreview(badgeRegraGuiaPreview, false);
+            definirChipRegraPreview(badgeRegraTentativasPreview, false);
+            definirChipRegraPreview(badgeRegraTempoPreview, false);
+            atualizarVisibilidadeMuralPreview();
+            return;
+        }
+
+        const cfg = window.atividadeAtivaConfig || {};
+        const guiaAtivo = cfg.enableSyntaxGuide !== false;
+        definirChipRegraPreview(
+            badgeRegraGuiaPreview,
+            true,
+            guiaAtivo ? 'preview-regra-chip-ativo' : 'preview-regra-chip-inativo',
+            'fas fa-book',
+            guiaAtivo
+                ? 'Guia de estruturas básicas: Ativado'
+                : 'Guia de estruturas básicas: Desativado'
+        );
+
+        const tentativasAtivo = !!cfg.isEvaluative;
+        const maxTent = Number(cfg.maxAttempts) || 3;
+        definirChipRegraPreview(
+            badgeRegraTentativasPreview,
+            true,
+            tentativasAtivo ? 'preview-regra-chip-ativo' : 'preview-regra-chip-inativo',
+            'fas fa-redo-alt',
+            tentativasAtivo
+                ? `Limite de tentativas por exercício: ${maxTent}`
+                : 'Limite de tentativas por exercício: Desativado'
+        );
+
+        const tempoMin = parseInt(cfg.timeLimitMinutes, 10) || 0;
+        const tempoAtivo = !!cfg.hasTimeLimit && tempoMin > 0;
+        definirChipRegraPreview(
+            badgeRegraTempoPreview,
+            true,
+            tempoAtivo ? 'preview-regra-chip-ativo' : 'preview-regra-chip-inativo',
+            'fas fa-stopwatch',
+            tempoAtivo
+                ? `Tempo limite para realizar a atividade: ${tempoMin} min`
+                : 'Tempo limite para realizar a atividade: Desativado'
+        );
+
+        atualizarBadgeTempIaPreview({
+            max: normalizarWarmthProf(cfg.aiMaxWarmthLevel),
+            current: null,
+            isLinkedList: true
+        });
+    }
+
     function atualizarBadgeTempIaPreview(info) {
         if (!badgeTempIaPreview) return;
+
+        const cfg = window.atividadeAtivaConfig || {};
+        const iaDesativadaNaLista = previewEhListaVinculada && !cfg.aiSyntaxHints && !cfg.aiLogicHints;
+
         if (!info || typeof info.max !== 'number') {
-            badgeTempIaPreview.classList.add('d-none');
-            badgeTempIaPreview.classList.remove('d-inline-flex');
+            if (iaDesativadaNaLista) {
+                badgeTempIaPreview.className = 'preview-regra-chip preview-regra-chip-inativo d-inline-flex';
+                if (iconeTempIaPreview) iconeTempIaPreview.className = 'fas fa-ban';
+                if (textoTempIaPreview) textoTempIaPreview.textContent = 'IA: Desativada';
+                badgeTempIaPreview.title = 'Suporte com IA desativado nas regras desta atividade.';
+            } else {
+                badgeTempIaPreview.classList.add('d-none');
+                badgeTempIaPreview.classList.remove('d-inline-flex');
+            }
+            atualizarVisibilidadeMuralPreview();
+            return;
+        }
+
+        if (iaDesativadaNaLista) {
+            badgeTempIaPreview.className = 'preview-regra-chip preview-regra-chip-inativo d-inline-flex';
+            if (iconeTempIaPreview) iconeTempIaPreview.className = 'fas fa-ban';
+            if (textoTempIaPreview) textoTempIaPreview.textContent = 'IA: Desativada';
+            badgeTempIaPreview.title = 'Suporte com IA desativado nas regras desta atividade.';
+            atualizarVisibilidadeMuralPreview();
             return;
         }
 
@@ -1749,35 +1881,43 @@ int main() {
         const current = (typeof info.current === 'number' && info.current >= 1)
             ? Math.min(max, Math.round(info.current))
             : null;
-        const isLinked = !!info.isLinkedList;
-        const origem = isLinked ? 'vinculada' : 'teste';
+        const isLinked = !!info.isLinkedList || previewEhListaVinculada;
+
+        badgeTempIaPreview.className = 'preview-regra-chip preview-regra-chip-ia d-inline-flex';
 
         if (textoTempIaPreview) {
             textoTempIaPreview.textContent = current !== null
-                ? `IA: Temp. ${current}/${max} (${origem})`
-                : `IA: Temp. máx. ${max} (${origem})`;
+                ? `IA: Temp. ${current}/${max}`
+                : `IA: Temp. máx. ${max}`;
         }
 
         if (iconeTempIaPreview) {
             if (current === 3) {
-                iconeTempIaPreview.className = 'fas fa-thermometer-full mr-2 text-danger';
+                iconeTempIaPreview.className = 'fas fa-thermometer-full text-danger';
             } else if (current === 1) {
-                iconeTempIaPreview.className = 'fas fa-thermometer-quarter mr-2 text-info';
+                iconeTempIaPreview.className = 'fas fa-thermometer-quarter text-info';
             } else {
-                iconeTempIaPreview.className = 'fas fa-thermometer-half mr-2 text-warning';
+                iconeTempIaPreview.className = 'fas fa-thermometer-half text-warning';
             }
         }
 
         badgeTempIaPreview.title = isLinked
-            ? `Visível apenas para o professor — Lista vinculada à atividade (temperatura máxima configurada: ${max}).`
-            : `Visível apenas para o professor — Modo de teste fora da lista vinculada (temperatura máxima liberada: ${max}).`;
+            ? `Visível apenas para o professor — Lista vinculada à atividade. Temperatura máxima: ${max}.`
+            : `Visível apenas para o professor — Modo de teste fora da lista vinculada. Temperatura máxima: ${max}.`;
 
-        badgeTempIaPreview.classList.remove('d-none');
-        badgeTempIaPreview.classList.add('d-inline-flex');
+        atualizarVisibilidadeMuralPreview();
     }
 
     function abrirVisualizadorAluno(paramsQuery) {
-        atualizarBadgeTempIaPreview(null);
+        const qp = new URLSearchParams(paramsQuery || '');
+        const listIdParam = qp.get('listId');
+        previewEhListaVinculada = Boolean(idListaAtivaVinculada && listIdParam && String(listIdParam) === String(idListaAtivaVinculada));
+
+        atualizarMuralRegrasPreview(previewEhListaVinculada);
+        if (!previewEhListaVinculada) {
+            atualizarBadgeTempIaPreview(null);
+        }
+
         if (setupProfessor) setupProfessor.style.display = 'none';
         if (areaPreview) areaPreview.style.display = 'block';
         const targetUrl = `/?mode=preview&${paramsQuery}` + (ltiToken ? `&ltik=${ltiToken}` : '');
@@ -2712,9 +2852,9 @@ int main() {
                             <strong class="text-dark" style="font-size: 1.02rem;">${escapeHtml(lista.title)}</strong>
                             <span class="badge badge-light border text-muted ml-2">${lista.exercises ? lista.exercises.length : 0} exercícios</span>
                             ${isOficial
-                        ? '<span class="badge badge-primary font-weight-bold ml-2 shadow-sm"><i class="fas fa-certificate text-warning mr-1"></i>CodeCheck-RUN</span>'
-                        : `<small class="text-muted ml-3"><i class="fas fa-user-edit mr-1"></i>${escapeHtml(lista.authorName || 'Professor')}</small>`
-                    }
+                    ? '<span class="badge badge-primary font-weight-bold ml-2 shadow-sm"><i class="fas fa-certificate text-warning mr-1"></i>CodeCheck-RUN</span>'
+                    : `<small class="text-muted ml-3"><i class="fas fa-user-edit mr-1"></i>${escapeHtml(lista.authorName || 'Professor')}</small>`
+                }
                         </div>
                         ${descLista ? `<div class="small text-muted text-truncate mt-1" style="font-size: 0.8rem;" title="${escapeHtml(descLista)}">${escapeHtml(descLista)}</div>` : ''}
                     </div>
@@ -3089,6 +3229,8 @@ int main() {
 
     if (btnVoltarConfig) {
         btnVoltarConfig.onclick = () => {
+            previewEhListaVinculada = false;
+            atualizarMuralRegrasPreview(false);
             atualizarBadgeTempIaPreview(null);
             if (areaPreview) areaPreview.style.display = 'none';
             if (setupProfessor) setupProfessor.style.display = 'block';
