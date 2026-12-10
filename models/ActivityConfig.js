@@ -23,6 +23,7 @@ const ActivityConfigSchema = new mongoose.Schema({
         }
     },
     enableSyntaxGuide: { type: Boolean, default: true },
+    ltiAgsContext: { type: mongoose.Schema.Types.Mixed, default: null },
     updatedAt: { type: Date, default: Date.now }
 });
 

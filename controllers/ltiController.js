@@ -5,6 +5,8 @@ const ActivityConfig = require('../models/ActivityConfig');
 const Exercise = require('../models/Exercise');
 const ExerciseList = require('../models/ExerciseList');
 const ActivityAttempt = require('../models/ActivityAttempt');
+const StudentListGrade = require('../models/StudentListGrade');
+const gradeService = require('../services/gradeService');
 const { construirAuthContext, extrairRolesIsProfessor, comporIdentificadorAtividade } = require('../config/authContext');
 
 function escapeHtml(str) {
@@ -195,6 +197,16 @@ async function setup(app) {
             : '';
 
         const activityId = comporIdentificadorAtividade(rawActivityId, courseId);
+        const ep = token.platformContext?.endpoint || null;
+        const ltiAgsContext = gradeService.extrairContextoAgsDoToken(token);
+        console.log('[LTI AGS] onConnect:', JSON.stringify({
+            activityId,
+            isProf: !!isProf,
+            hasEndpoint: Boolean(ep),
+            lineitem: ep?.lineitem || null,
+            lineitems: ep?.lineitems || null,
+            scopes: Array.isArray(ep?.scope) ? ep.scope.length : 0
+        }));
 
         req.session.userId = token.user;
         req.session.isProfessor = !!isProf;
@@ -203,7 +215,20 @@ async function setup(app) {
         req.session.courseId = courseId;
         req.session.userName = userName;
         req.session.returnUrl = returnUrl;
+        if (ltiAgsContext) {
+            req.session.ltiAgsContext = ltiAgsContext;
+        }
         req.auth = construirAuthContext(req, res);
+
+        if (ltiAgsContext && activityId) {
+            ActivityConfig.updateOne({ activityId }, { $set: { ltiAgsContext } }).catch(() => { });
+            if (!isProf && token.user) {
+                StudentListGrade.updateMany(
+                    { activityId, userId: String(token.user) },
+                    { $set: { ltiContext: ltiAgsContext } }
+                ).catch(() => { });
+            }
+        }
 
         req.session.save(() => {
             renderTemplate(res, req, userName, activityId);
@@ -211,4 +236,4 @@ async function setup(app) {
     });
 }
 
-module.exports = { setup };
+module.exports = { setup, lti };

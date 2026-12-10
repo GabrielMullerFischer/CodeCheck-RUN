@@ -8,6 +8,7 @@ const ExerciseListSchema = new mongoose.Schema({
     courseId: { type: String, default: null, index: true },
     isPublic: { type: Boolean, default: true },
     exercises: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Exercise' }],
+    exerciseWeights: { type: mongoose.Schema.Types.Mixed, default: {} },
     createdAt: { type: Date, default: Date.now },
     updatedAt: { type: Date, default: Date.now }
 });

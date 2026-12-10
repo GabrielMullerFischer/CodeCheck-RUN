@@ -8,9 +8,12 @@ const ActivityConfig = require('../models/ActivityConfig');
 const Submission = require('../models/Submission');
 const ActivityAttempt = require('../models/ActivityAttempt');
 const AiHintUsage = require('../models/AiHintUsage');
+const StudentListGrade = require('../models/StudentListGrade');
 const minioService = require('../services/minioService');
 const aiService = require('../services/aiService');
 const aiQueueService = require('../services/aiQueueService');
+const gradeService = require('../services/gradeService');
+const { lti } = require('../controllers/ltiController');
 const FuncaoC = require('../public/js/funcaoC');
 
 const MAX_TIME_LIMIT_MS = parseInt(process.env.MAX_EXECUTION_TIME_LIMIT_MS, 10) || 120000;
@@ -721,6 +724,34 @@ router.put('/exercicio/:id', verificarProfessor, async (req, res) => {
     }
 });
 
+async function removerExercicioDasListasERecalcular(filtroLista, objId, exIdStr) {
+    const listasAfetadas = await ExerciseList.find(filtroLista)
+        .select('_id exercises exerciseWeights')
+        .lean();
+    if (!listasAfetadas || listasAfetadas.length === 0) return [];
+
+    await ExerciseList.updateMany(filtroLista, {
+        $pull: { exercises: objId },
+        $unset: { [`exerciseWeights.${exIdStr}`]: 1 }
+    });
+
+    for (const l of listasAfetadas) {
+        const remainingIds = (l.exercises || []).map(e => String(e)).filter(e => e !== exIdStr);
+        const remainingWeights = gradeService.normalizarPesosLista(remainingIds, l.exerciseWeights);
+        const configs = await ActivityConfig.find({ listId: l._id }).select('activityId').lean();
+        for (const cfg of configs) {
+            await gradeService.recalcularNotasLista({
+                activityId: cfg.activityId,
+                listId: l._id,
+                exerciseIds: remainingIds,
+                exerciseWeights: remainingWeights
+            }).catch(() => { });
+        }
+    }
+
+    return listasAfetadas.map(l => String(l._id));
+}
+
 router.delete('/exercicio/:id', verificarProfessor, async (req, res) => {
     try {
         const { id } = req.params;
@@ -746,16 +777,25 @@ router.delete('/exercicio/:id', verificarProfessor, async (req, res) => {
             const filtroLista = ctx.courseId
                 ? { authorId: meuId, courseId: ctx.courseId, exercises: objId }
                 : { authorId: meuId, exercises: objId };
-            await ExerciseList.updateMany(filtroLista, { $pull: { exercises: objId } });
-            return res.json({ success: true, message: "Exercício removido das listas desta disciplina com sucesso." });
+            const affectedListIds = await removerExercicioDasListasERecalcular(filtroLista, objId, String(id));
+            return res.json({
+                success: true,
+                message: "Exercício removido das listas desta disciplina com sucesso.",
+                affectedListIds
+            });
         }
 
+        let affectedListIds = [];
         if (removeFromAllLists === 'true') {
             const usadoPorOutroProfessor = await ExerciseList.exists({
                 exercises: objId,
                 authorId: { $ne: meuId }
             });
-            await ExerciseList.updateMany({ authorId: meuId, exercises: objId }, { $pull: { exercises: objId } });
+            affectedListIds = await removerExercicioDasListasERecalcular(
+                { authorId: meuId, exercises: objId },
+                objId,
+                String(id)
+            );
             if (usadoPorOutroProfessor) {
                 ex.isArchived = true;
                 await ex.save();
@@ -768,7 +808,7 @@ router.delete('/exercicio/:id', verificarProfessor, async (req, res) => {
             await ex.save();
         }
 
-        res.json({ success: true });
+        res.json({ success: true, affectedListIds });
     } catch (e) {
         console.error("❌ [Erro ao excluir exercício]:", e?.message || e);
         res.status(500).json({ success: false, error: "Ocorreu um erro interno no servidor ao excluir o exercício." });
@@ -777,7 +817,7 @@ router.delete('/exercicio/:id', verificarProfessor, async (req, res) => {
 
 router.post('/lista', verificarProfessor, async (req, res) => {
     try {
-        const { title, exercises, isPrivate } = req.body;
+        const { title, exercises, exerciseWeights, isPrivate } = req.body;
         const ctx = obterContextoAuth(req);
         const authorId = ctx.userId || 'preview_user';
         const authorName = ctx.userName || 'Professor';
@@ -810,9 +850,12 @@ router.post('/lista', verificarProfessor, async (req, res) => {
             return res.status(400).json({ success: false, error: "Você já possui uma lista cadastrada com este título nesta disciplina." });
         }
 
+        const pesosNorm = gradeService.normalizarPesosLista(idsValidos, exerciseWeights);
+
         const lista = await ExerciseList.create({
             title: tituloFormatado,
             exercises: idsValidos,
+            exerciseWeights: pesosNorm,
             authorId,
             authorName,
             courseId: ctx.courseId || null,
@@ -987,7 +1030,7 @@ router.post('/lista-ia', verificarProfessor, async (req, res) => {
 router.put('/lista/:id', verificarProfessor, async (req, res) => {
     try {
         const { id } = req.params;
-        const { title, exercises, isPrivate } = req.body;
+        const { title, exercises, exerciseWeights, isPrivate } = req.body;
         const ctx = obterContextoAuth(req);
         const meuId = String(ctx.userId || 'preview_user');
 
@@ -1016,6 +1059,11 @@ router.put('/lista/:id', verificarProfessor, async (req, res) => {
             }
         }
 
+        const pesosNorm = gradeService.normalizarPesosLista(
+            idsValidos,
+            exerciseWeights !== undefined ? exerciseWeights : lista.exerciseWeights
+        );
+
         // Verifica se a lista é oficial, de outro docente ou de outra disciplina
         const deveClonarLista = lista.authorId === 'codecheck_oficial' ||
             (String(lista.authorId) !== meuId && meuId !== 'preview_user') ||
@@ -1028,6 +1076,7 @@ router.put('/lista/:id', verificarProfessor, async (req, res) => {
                 authorName: ctx.userName || 'Professor',
                 courseId: ctx.courseId || null,
                 exercises: idsValidos,
+                exerciseWeights: pesosNorm,
                 isPublic: !isPrivate
             });
 
@@ -1037,13 +1086,36 @@ router.put('/lista/:id', verificarProfessor, async (req, res) => {
             return res.json({ success: true, lista: novaLista, cloned: true });
         }
 
+        const idsNovosSet = new Set(idsValidos.map(e => String(e)));
+        const exerciciosAlterados = idsOriginais.size !== idsNovosSet.size || [...idsNovosSet].some(exId => !idsOriginais.has(exId));
+
         lista.title = (title || '').trim();
         lista.exercises = idsValidos;
+        lista.exerciseWeights = pesosNorm;
+        lista.markModified('exerciseWeights');
         lista.isPublic = !isPrivate;
         lista.updatedAt = new Date();
         await lista.save();
 
-        res.json({ success: true, lista });
+        const configsVinculadas = await ActivityConfig.find({ listId: lista._id }).select('activityId').lean();
+        const activityIdsParaRecalcular = new Set(configsVinculadas.map(c => String(c.activityId)));
+        if (ctx.activityId) {
+            activityIdsParaRecalcular.add(String(ctx.activityId));
+        }
+        for (const aid of activityIdsParaRecalcular) {
+            await gradeService.recalcularNotasLista({
+                activityId: aid,
+                listId: lista._id,
+                exerciseIds: idsValidos,
+                exerciseWeights: pesosNorm
+            }).catch(() => { });
+        }
+
+        const activeListAffected = Boolean(
+            ctx.activityId && configsVinculadas.some(c => String(c.activityId) === String(ctx.activityId))
+        );
+
+        res.json({ success: true, lista, exerciciosAlterados, activeListAffected });
     } catch (e) {
         console.error("❌ [Erro PUT /lista/:id]:", e?.message || e);
         res.status(500).json({ success: false, error: "Ocorreu um erro interno no servidor ao atualizar a lista." });
@@ -1150,6 +1222,7 @@ router.post('/atividade/vincular', verificarProfessor, async (req, res) => {
         const aiMaxHintsInt = aiQueueService.normalizarMaxHints(aiMaxHintsPerExercise);
         const aiMaxWarmthInt = normalizarWarmthLevel(aiMaxWarmthLevel);
         const enableSyntaxGuideBool = normalizarEnableSyntaxGuide(enableSyntaxGuide);
+        const ltiAgsContext = gradeService.extrairContextoAgsDoToken(res.locals?.token) || req.session?.ltiAgsContext || null;
 
         await ActivityConfig.findOneAndUpdate(
             { activityId },
@@ -1167,6 +1240,7 @@ router.post('/atividade/vincular', verificarProfessor, async (req, res) => {
                 aiMaxHintsPerExercise: aiMaxHintsInt,
                 aiMaxWarmthLevel: aiMaxWarmthInt,
                 enableSyntaxGuide: enableSyntaxGuideBool,
+                ...(ltiAgsContext ? { ltiAgsContext } : {}),
                 updatedAt: new Date()
             },
             { upsert: true }
@@ -1176,6 +1250,7 @@ router.post('/atividade/vincular', verificarProfessor, async (req, res) => {
             await ActivityAttempt.deleteMany({ activityId });
             await Submission.deleteMany({ activityId });
             await AiHintUsage.deleteMany({ activityId });
+            await StudentListGrade.deleteMany({ activityId });
             aiQueueService.clearActivityAiState(activityId);
             await minioService.limparArquivosAtividade(activityId);
         }
@@ -1275,7 +1350,7 @@ async function obterIdsContextoProfessor(req, candidateActivityId) {
     const idListaVinculadaStr = vinculo && vinculo.listId ? String(vinculo.listId._id || vinculo.listId) : null;
 
     const todasMinhasListas = await ExerciseList.find({ authorId: meuId })
-        .select('_id title description authorId authorName courseId isPublic exercises')
+        .select('_id title description authorId authorName courseId isPublic exercises exerciseWeights')
         .sort({ _id: -1 })
         .lean();
 
@@ -1590,7 +1665,8 @@ router.get('/professor/lista/:id/detalhes', verificarProfessor, async (req, res)
                 description: ex.description || '',
                 folder: normalizarPastaExercicio(ex.folder),
                 timeLimit: ex.timeLimit || DEFAULT_TIME_LIMIT_MS,
-                exerciseMode: normalizarModoExercicio(ex.exerciseMode)
+                exerciseMode: normalizarModoExercicio(ex.exerciseMode),
+                weight: gradeService.obterPesoExercicio(lista.exerciseWeights, ex._id)
             }))
             : [];
 
@@ -1603,6 +1679,7 @@ router.get('/professor/lista/:id/detalhes', verificarProfessor, async (req, res)
                 authorId: lista.authorId,
                 authorName: lista.authorName,
                 isPublic: lista.isPublic,
+                exerciseWeights: gradeService.normalizarPesosLista(exercises.map(e => e._id), lista.exerciseWeights),
                 exercises
             }
         });
@@ -1622,10 +1699,10 @@ router.get('/professor/turma-metricas', verificarProfessor, async (req, res) => 
         if (!activityId) return res.status(400).json({ success: false, error: "activityId ausente." });
 
         const config = await ActivityConfig.findOne({ activityId })
-            .select('listId')
+            .select('listId ltiAgsContext')
             .populate({
                 path: 'listId',
-                select: '_id title exercises',
+                select: '_id title exercises exerciseWeights',
                 populate: { path: 'exercises', select: '_id title' }
             })
             .lean();
@@ -1635,18 +1712,31 @@ router.get('/professor/turma-metricas', verificarProfessor, async (req, res) => 
         }
 
         const exercicios = config.listId.exercises || [];
+        const exerciciosIds = exercicios.map(ex => String(ex._id));
+        const exerciseWeights = gradeService.normalizarPesosLista(exerciciosIds, config.listId.exerciseWeights);
         const mapaExercicios = {};
         exercicios.forEach(ex => {
             mapaExercicios[String(ex._id)] = ex.title;
         });
 
-        const submissoes = await Submission.find({
-            activityId,
-            userId: { $nin: ['professor_test', 'preview_user'] }
-        })
-            .select('_id userId userName exerciseId status isAccepted executionTime codePath createdAt')
-            .sort({ createdAt: -1 })
-            .lean();
+        const [submissoes, studentGradesDocs] = await Promise.all([
+            Submission.find({
+                activityId,
+                userId: { $nin: ['professor_test', 'preview_user'] }
+            })
+                .select('_id userId userName exerciseId status isAccepted executionTime codePath createdAt')
+                .sort({ createdAt: -1 })
+                .lean(),
+            StudentListGrade.find({
+                activityId,
+                listId: config.listId._id
+            }).lean()
+        ]);
+
+        const gradesByUser = {};
+        studentGradesDocs.forEach(g => {
+            gradesByUser[String(g.userId)] = g;
+        });
 
         let totalGeralEnvios = 0;
         let totalGeralAceitos = 0;
@@ -1665,6 +1755,7 @@ router.get('/professor/turma-metricas', verificarProfessor, async (req, res) => 
             return {
                 exerciseId: ex._id,
                 title: ex.title,
+                weight: exerciseWeights[String(ex._id)] || 1,
                 totalEnvios,
                 enviosAceitos,
                 alunosQueResolveram,
@@ -1752,9 +1843,42 @@ router.get('/professor/turma-metricas', verificarProfessor, async (req, res) => 
             }
         });
 
+        // Garante inclusão de alunos que já receberam nota docente mesmo sem submissões registradas
+        studentGradesDocs.forEach(g => {
+            if (!alunosMap[g.userId]) {
+                alunosMap[g.userId] = {
+                    userId: g.userId,
+                    userName: g.userName || 'Aluno',
+                    resolvidos: new Set(),
+                    melhoresTemposPorEx: {},
+                    submissoesAcertos: [],
+                    submissoesErros: [],
+                    submissoes: [],
+                    ultimaAtividade: g.updatedAt
+                };
+            }
+        });
+
         const ranking = Object.values(alunosMap).map(aluno => {
             const somaTempos = Object.values(aluno.melhoresTemposPorEx).reduce((acc, t) => acc + t, 0);
             const tempoTotalMs = somaTempos < 10 ? Number(somaTempos.toFixed(2)) : (somaTempos < 100 ? Number(somaTempos.toFixed(1)) : Math.round(somaTempos));
+
+            const gradeDoc = gradesByUser[String(aluno.userId)] || null;
+            const exerciseGradesMap = {};
+            if (gradeDoc && Array.isArray(gradeDoc.exerciseGrades)) {
+                gradeDoc.exerciseGrades.forEach(entry => {
+                    exerciseGradesMap[String(entry.exerciseId)] = {
+                        grade: entry.grade,
+                        feedback: entry.feedback || '',
+                        gradedAt: entry.gradedAt || null
+                    };
+                });
+            }
+            const calc = gradeService.calcularNotaConsolidada(
+                exerciciosIds,
+                exerciseWeights,
+                gradeDoc ? gradeDoc.exerciseGrades : []
+            );
 
             return {
                 userId: aluno.userId,
@@ -1765,7 +1889,13 @@ router.get('/professor/turma-metricas', verificarProfessor, async (req, res) => 
                 submissoesAcertos: aluno.submissoesAcertos,
                 submissoesErros: aluno.submissoesErros,
                 submissoes: aluno.submissoes,
-                totalTentativas: aluno.submissoes.length
+                totalTentativas: aluno.submissoes.length,
+                gradedCount: calc.gradedCount,
+                consolidatedGrade: calc.consolidatedGrade,
+                moodleSyncStatus: gradeDoc ? (gradeDoc.moodleSyncStatus || (calc.gradedCount > 0 ? 'pending' : 'none')) : 'none',
+                lastSyncedAt: gradeDoc ? (gradeDoc.lastSyncedAt || null) : null,
+                lastSyncError: gradeDoc ? (gradeDoc.lastSyncError || null) : null,
+                exerciseGradesMap
             };
         }).sort((a, b) => {
             if (b.totalResolvidos !== a.totalResolvidos) return b.totalResolvidos - a.totalResolvidos;
@@ -1776,8 +1906,17 @@ router.get('/professor/turma-metricas', verificarProfessor, async (req, res) => 
         const mediaMs = totalGeralAceitos > 0 ? (somaTempoAceitos / totalGeralAceitos) : 0;
         const tempoMedioMs = mediaMs < 10 ? Number(mediaMs.toFixed(2)) : (mediaMs < 100 ? Number(mediaMs.toFixed(1)) : Math.round(mediaMs));
 
+        const ltiAgsAvailable = Boolean(
+            gradeService.extrairContextoAgsDoToken(res.locals?.token) ||
+            gradeService.construirTokenAgsEfetivo(res.locals?.token, config.ltiAgsContext || req.session?.ltiAgsContext)
+        );
+
         res.json({
             success: true,
+            listId: String(config.listId._id),
+            listTitle: config.listId.title || '',
+            exerciseWeights,
+            ltiAgsAvailable,
             totalExercicios: exercicios.length,
             metricasExercicios,
             taxaGeralAcertos,
@@ -1789,6 +1928,329 @@ router.get('/professor/turma-metricas', verificarProfessor, async (req, res) => 
     } catch (e) {
         console.error("Erro nas métricas:", e);
         res.status(500).json({ success: false, error: "Ocorreu um erro interno no servidor ao carregar métricas da turma." });
+    }
+});
+
+// Salva/atualiza pesos por exercício na lista vinculada e recalcula notas consolidadas
+router.put('/professor/lists/:listId/weights', verificarProfessor, async (req, res) => {
+    try {
+        const { listId } = req.params;
+        if (!ehObjectIdValido(String(listId))) {
+            return res.status(400).json({ success: false, error: "ID de lista inválido." });
+        }
+
+        const resolvido = resolverActivityIdProfessor(req, req.body.activityId || req.query.activityId);
+        if (resolvido.error) {
+            return res.status(resolvido.status).json({ success: false, error: resolvido.error });
+        }
+        const activityId = resolvido.activityId;
+        const ctx = obterContextoAuth(req);
+        const meuId = String(ctx.userId || 'preview_user');
+
+        const lista = await ExerciseList.findById(listId);
+        if (!lista) {
+            return res.status(404).json({ success: false, error: "Lista não encontrada." });
+        }
+
+        const ehAutor = meuId === 'preview_user' || String(lista.authorId) === meuId;
+        const ehListaVinculadaAtiv = activityId
+            ? await ActivityConfig.exists({ activityId, listId: lista._id })
+            : false;
+
+        if (!ehAutor && !ehListaVinculadaAtiv) {
+            return res.status(403).json({ success: false, error: "Sem permissão para alterar pesos desta lista." });
+        }
+
+        const exerciseIds = (lista.exercises || []).map(id => String(id._id || id));
+        const pesosNorm = gradeService.normalizarPesosLista(exerciseIds, req.body.exerciseWeights);
+
+        lista.exerciseWeights = pesosNorm;
+        lista.markModified('exerciseWeights');
+        lista.updatedAt = new Date();
+        await lista.save();
+
+        let updatedStudents = 0;
+        if (activityId) {
+            updatedStudents = await gradeService.recalcularNotasLista({
+                activityId,
+                listId: lista._id,
+                exerciseIds,
+                exerciseWeights: pesosNorm
+            });
+        }
+
+        return res.json({
+            success: true,
+            listId: String(lista._id),
+            exerciseWeights: pesosNorm,
+            updatedStudents
+        });
+    } catch (e) {
+        console.error("❌ [Erro PUT /professor/lists/:listId/weights]:", e?.message || e);
+        return res.status(500).json({ success: false, error: "Erro interno ao salvar pesos da lista." });
+    }
+});
+
+// Atribui nota e observação do professor para um exercício de um aluno (e opcionalmente envia ao Moodle)
+router.post('/professor/lists/:listId/grades/exercise', verificarProfessor, async (req, res) => {
+    try {
+        const { listId } = req.params;
+        if (!ehObjectIdValido(String(listId))) {
+            return res.status(400).json({ success: false, error: "ID de lista inválido." });
+        }
+
+        const resolvido = resolverActivityIdProfessor(req, req.body.activityId || req.query.activityId);
+        if (resolvido.error) {
+            return res.status(resolvido.status).json({ success: false, error: resolvido.error });
+        }
+        const activityId = resolvido.activityId;
+        if (!activityId) {
+            return res.status(400).json({ success: false, error: "activityId ausente." });
+        }
+
+        const { studentId, studentName, exerciseId, grade, feedback, syncNow } = req.body;
+        if (!studentId) {
+            return res.status(400).json({ success: false, error: "studentId ausente." });
+        }
+        if (!exerciseId || !ehObjectIdValido(String(exerciseId))) {
+            return res.status(400).json({ success: false, error: "exerciseId inválido." });
+        }
+
+        const numericGrade = Number(grade);
+        if (!Number.isFinite(numericGrade) || numericGrade < 0 || numericGrade > 10) {
+            return res.status(400).json({ success: false, error: "A nota do exercício deve estar entre 0 e 10." });
+        }
+
+        const lista = await ExerciseList.findById(listId).select('_id title exercises exerciseWeights').lean();
+        if (!lista) {
+            return res.status(404).json({ success: false, error: "Lista não encontrada." });
+        }
+
+        const exerciseIds = (lista.exercises || []).map(id => String(id._id || id));
+        if (!exerciseIds.includes(String(exerciseId))) {
+            return res.status(400).json({ success: false, error: "Este exercício não pertence à lista selecionada." });
+        }
+
+        const ctx = obterContextoAuth(req);
+        const notaArredondada = Math.round(numericGrade * 100) / 100;
+        const feedbackLimpo = typeof feedback === 'string' ? feedback.trim().slice(0, 2000) : '';
+
+        let gradeDoc = await StudentListGrade.findOne({
+            activityId,
+            listId: lista._id,
+            userId: String(studentId)
+        });
+
+        if (!gradeDoc) {
+            gradeDoc = new StudentListGrade({
+                activityId,
+                listId: lista._id,
+                courseId: ctx.courseId || null,
+                userId: String(studentId),
+                userName: String(studentName || 'Aluno'),
+                exerciseGrades: []
+            });
+        } else if (studentName) {
+            gradeDoc.userName = String(studentName);
+        }
+
+        const existingIdx = gradeDoc.exerciseGrades.findIndex(g => String(g.exerciseId) === String(exerciseId));
+        const novaEntrada = {
+            exerciseId: String(exerciseId),
+            grade: notaArredondada,
+            feedback: feedbackLimpo,
+            gradedBy: String(ctx.userId || 'professor'),
+            gradedAt: new Date()
+        };
+        if (existingIdx !== -1) {
+            gradeDoc.exerciseGrades[existingIdx] = novaEntrada;
+        } else {
+            gradeDoc.exerciseGrades.push(novaEntrada);
+        }
+
+        const weights = gradeService.normalizarPesosLista(exerciseIds, lista.exerciseWeights);
+        const calc = gradeService.calcularNotaConsolidada(exerciseIds, weights, gradeDoc.exerciseGrades);
+
+        gradeDoc.consolidatedGrade = calc.consolidatedGrade;
+        gradeDoc.gradedCount = calc.gradedCount;
+        gradeDoc.totalExercises = calc.totalExercises;
+        gradeDoc.moodleSyncStatus = 'pending';
+        gradeDoc.lastSyncError = null;
+        gradeDoc.updatedAt = new Date();
+        await gradeDoc.save();
+
+        let syncResult = null;
+        if (syncNow === true || syncNow === 'true') {
+            const actCfg = await ActivityConfig.findOne({ activityId }).select('ltiAgsContext').lean();
+            syncResult = await gradeService.publicarNotaMoodleLti({
+                ltiProvider: lti,
+                idtoken: res.locals?.token,
+                fallbackAgsContext: gradeDoc.ltiContext || actCfg?.ltiAgsContext || req.session?.ltiAgsContext,
+                studentId: gradeDoc.userId,
+                scoreGiven: gradeDoc.consolidatedGrade,
+                listTitle: lista.title,
+                listId: String(lista._id),
+                comment: feedbackLimpo
+            });
+
+            if (syncResult.ok) {
+                gradeDoc.moodleSyncStatus = 'synced';
+                gradeDoc.lastSyncedGrade = gradeDoc.consolidatedGrade;
+                gradeDoc.lastSyncedAt = new Date();
+                gradeDoc.lastSyncError = null;
+            } else {
+                gradeDoc.lastSyncError = syncResult.reason || 'Falha ao enviar ao Moodle.';
+                console.warn('[LTI AGS] grade/exercise sync não enviado:', JSON.stringify({
+                    activityId,
+                    studentId: gradeDoc.userId,
+                    hasLiveToken: Boolean(res.locals?.token),
+                    liveEndpoint: res.locals?.token?.platformContext?.endpoint || null,
+                    hasFallback: Boolean(gradeDoc.ltiContext || actCfg?.ltiAgsContext || req.session?.ltiAgsContext),
+                    reason: syncResult.reason || null
+                }));
+            }
+            await gradeDoc.save();
+        }
+
+        return res.json({
+            success: true,
+            studentGrade: {
+                userId: gradeDoc.userId,
+                userName: gradeDoc.userName,
+                consolidatedGrade: gradeDoc.consolidatedGrade,
+                gradedCount: gradeDoc.gradedCount,
+                totalExercises: gradeDoc.totalExercises,
+                moodleSyncStatus: gradeDoc.moodleSyncStatus,
+                lastSyncedAt: gradeDoc.lastSyncedAt,
+                lastSyncError: gradeDoc.lastSyncError,
+                exerciseGrades: gradeDoc.exerciseGrades
+            },
+            syncResult
+        });
+    } catch (e) {
+        console.error("❌ [Erro POST /professor/lists/:listId/grades/exercise]:", e?.message || e);
+        return res.status(500).json({ success: false, error: "Erro interno ao salvar nota do exercício." });
+    }
+});
+
+// Sincronização individual ou em lote das notas consolidadas com o Moodle via LTI 1.3 AGS
+router.post('/professor/lists/:listId/grades/sync', verificarProfessor, async (req, res) => {
+    try {
+        const { listId } = req.params;
+        if (!ehObjectIdValido(String(listId))) {
+            return res.status(400).json({ success: false, error: "ID de lista inválido." });
+        }
+
+        const resolvido = resolverActivityIdProfessor(req, req.body.activityId || req.query.activityId);
+        if (resolvido.error) {
+            return res.status(resolvido.status).json({ success: false, error: resolvido.error });
+        }
+        const activityId = resolvido.activityId;
+        if (!activityId) {
+            return res.status(400).json({ success: false, error: "activityId ausente." });
+        }
+
+        const { studentIds, syncAll } = req.body || {};
+        const lista = await ExerciseList.findById(listId).select('_id title exercises exerciseWeights').lean();
+        if (!lista) {
+            return res.status(404).json({ success: false, error: "Lista não encontrada." });
+        }
+
+        const filtro = {
+            activityId,
+            listId: lista._id,
+            consolidatedGrade: { $ne: null }
+        };
+
+        if (syncAll === true) {
+            filtro.moodleSyncStatus = 'pending';
+        } else if (Array.isArray(studentIds) && studentIds.length > 0) {
+            filtro.userId = { $in: studentIds.map(id => String(id)) };
+        } else {
+            return res.status(400).json({
+                success: false,
+                error: "Informe studentIds ou syncAll: true para sincronizar notas com o Moodle."
+            });
+        }
+
+        const gradeDocs = await StudentListGrade.find(filtro);
+        const actCfg = await ActivityConfig.findOne({ activityId }).select('ltiAgsContext').lean();
+        const fallbackGlobal = actCfg?.ltiAgsContext || req.session?.ltiAgsContext || null;
+
+        let syncedCount = 0;
+        let failedCount = 0;
+        let skippedCount = 0;
+        const results = [];
+
+        for (const doc of gradeDocs) {
+            const pubRes = await gradeService.publicarNotaMoodleLti({
+                ltiProvider: lti,
+                idtoken: res.locals?.token,
+                fallbackAgsContext: doc.ltiContext || fallbackGlobal,
+                studentId: doc.userId,
+                scoreGiven: doc.consolidatedGrade,
+                listTitle: lista.title,
+                listId: String(lista._id)
+            });
+
+            if (pubRes.ok) {
+                syncedCount++;
+                doc.moodleSyncStatus = 'synced';
+                doc.lastSyncedGrade = doc.consolidatedGrade;
+                doc.lastSyncedAt = new Date();
+                doc.lastSyncError = null;
+                await doc.save();
+                results.push({
+                    userId: doc.userId,
+                    userName: doc.userName,
+                    status: 'synced',
+                    scoreGiven: doc.consolidatedGrade
+                });
+            } else {
+                console.warn('[LTI AGS] grade/sync não enviado:', JSON.stringify({
+                    activityId,
+                    studentId: doc.userId,
+                    hasLiveToken: Boolean(res.locals?.token),
+                    liveEndpoint: res.locals?.token?.platformContext?.endpoint || null,
+                    hasFallback: Boolean(doc.ltiContext || fallbackGlobal),
+                    skipped: Boolean(pubRes.skipped),
+                    reason: pubRes.reason || null
+                }));
+                if (pubRes.skipped) {
+                    skippedCount++;
+                    doc.lastSyncError = pubRes.reason || null;
+                    await doc.save();
+                    results.push({
+                        userId: doc.userId,
+                        userName: doc.userName,
+                        status: 'skipped',
+                        reason: pubRes.reason
+                    });
+                } else {
+                    failedCount++;
+                    doc.lastSyncError = pubRes.reason || 'Erro ao enviar nota.';
+                    await doc.save();
+                    results.push({
+                        userId: doc.userId,
+                        userName: doc.userName,
+                        status: 'failed',
+                        reason: pubRes.reason
+                    });
+                }
+            }
+        }
+
+        return res.json({
+            success: true,
+            totalRequested: gradeDocs.length,
+            syncedCount,
+            failedCount,
+            skippedCount,
+            results
+        });
+    } catch (e) {
+        console.error("❌ [Erro POST /professor/lists/:listId/grades/sync]:", e?.message || e);
+        return res.status(500).json({ success: false, error: "Erro interno ao sincronizar notas com o Moodle." });
     }
 });
 
@@ -2007,6 +2469,7 @@ router.post('/atividade/desvincular', verificarProfessor, async (req, res) => {
         await ActivityAttempt.deleteMany({ activityId });
         await Submission.deleteMany({ activityId });
         await AiHintUsage.deleteMany({ activityId });
+        await StudentListGrade.deleteMany({ activityId });
         await minioService.limparArquivosAtividade(activityId);
 
         res.json({ success: true });

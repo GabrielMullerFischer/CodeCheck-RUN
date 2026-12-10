@@ -97,6 +97,13 @@ async function start() {
         app.use(express.urlencoded({ extended: true, limit: '1mb' }));
         app.use('/judge', alunoRoutes);
         app.use('/judge', professorRoutes);
+        app.use('/professor', (req, res, next) => {
+            if (req.path.startsWith('/lists/')) {
+                req.url = '/professor' + req.url;
+                return professorRoutes(req, res, next);
+            }
+            return next();
+        });
         app.use('/api', aiRoutes);
 
         const PORT = process.env.PORT || 3000;
