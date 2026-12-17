@@ -325,7 +325,7 @@ router.get('/atividade/exercicios', async (req, res) => {
         let config = null;
         if (effectiveActivityId && effectiveActivityId !== 'preview') {
             config = await ActivityConfig.findOne({ activityId: effectiveActivityId })
-                .select('listId hasTimeLimit timeLimitMinutes aiSyntaxHints aiLogicHints aiLimitHintsEnabled aiMaxHintsPerExercise aiMaxWarmthLevel enableSyntaxGuide')
+                .select('listId hasTimeLimit timeLimitMinutes aiSyntaxHints aiLogicHints aiLimitHintsEnabled aiMaxHintsPerExercise aiMaxWarmthLevel enableSyntaxGuide useGradingSystem')
                 .lean();
             if (!targetListId && config) {
                 targetListId = config.listId;
@@ -354,6 +354,7 @@ router.get('/atividade/exercicios', async (req, res) => {
                     aiLimitHintsEnabled: !!config.aiLimitHintsEnabled,
                     aiMaxHintsPerExercise: config.aiLimitHintsEnabled ? aiQueueService.normalizarMaxHints(config.aiMaxHintsPerExercise) : null,
                     enableSyntaxGuide: config.enableSyntaxGuide !== false,
+                    useGradingSystem: Boolean(config.useGradingSystem),
                     language: 'c',
                     lista: {
                         _id: targetListId,
@@ -365,7 +366,7 @@ router.get('/atividade/exercicios', async (req, res) => {
         }
 
         const listaCompleta = await ExerciseList.findById(targetListId)
-            .select('_id title authorId isPublic language exercises')
+            .select('_id title authorId isPublic language exercises exerciseWeights')
             .populate({
                 path: 'exercises',
                 select: '_id title description timeLimit exerciseMode templateCode functionSignature floatPrecision tests'
@@ -390,12 +391,29 @@ router.get('/atividade/exercicios', async (req, res) => {
             }
         }
 
+        const showQuestionPoints = Boolean(config && config.useGradingSystem && isListaVinculadaAtiv);
+        const exerciciosRaw = Array.isArray(listaCompleta.exercises) ? listaCompleta.exercises.filter(Boolean) : [];
+        const exerciciosIds = exerciciosRaw.map(ex => String(ex._id));
+        const weightsMap = showQuestionPoints
+            ? gradeService.normalizarPesosLista(exerciciosIds, listaCompleta.exerciseWeights)
+            : {};
+        const totalWeight = showQuestionPoints
+            ? exerciciosIds.reduce((acc, id) => acc + (weightsMap[id] || 1), 0)
+            : 0;
+
         const listaObj = {
             _id: listaCompleta._id,
             title: listaCompleta.title,
-            exercises: Array.isArray(listaCompleta.exercises)
-                ? listaCompleta.exercises.filter(Boolean).map(sanitizarExercicioModoAluno)
-                : []
+            exercises: exerciciosRaw.map(ex => {
+                const sanitizado = sanitizarExercicioModoAluno(ex);
+                if (showQuestionPoints && totalWeight > 0) {
+                    const w = weightsMap[String(ex._id)] || 1;
+                    sanitizado.pointsValue = Math.round(((w / totalWeight) * 10 + Number.EPSILON) * 100) / 100;
+                } else {
+                    sanitizado.pointsValue = null;
+                }
+                return sanitizado;
+            })
         };
 
         let aiHintsUsedByExercise = {};
@@ -447,6 +465,7 @@ router.get('/atividade/exercicios', async (req, res) => {
             aiMaxHintsPerExercise: aiLimitEnabledAluno ? aiQueueService.normalizarMaxHints(config?.aiMaxHintsPerExercise) : null,
             aiHintsUsedByExercise,
             enableSyntaxGuide: enableSyntaxGuideEfetivo,
+            useGradingSystem: showQuestionPoints,
             language: listaCompleta.language || 'c',
             ...(isProfessor ? { professorAiWarmth: professorAiWarmthPayload } : {}),
             lista: listaObj
@@ -1165,7 +1184,7 @@ router.delete('/lista/:id', verificarProfessor, async (req, res) => {
 
 router.post('/atividade/vincular', verificarProfessor, async (req, res) => {
     try {
-        const { activityId: bodyActivityId, listId, isEvaluative, maxAttempts, hasTimeLimit, timeLimitMinutes, aiSyntaxHints, aiLogicHints, aiLimitHintsEnabled, aiMaxHintsPerExercise, aiMaxWarmthLevel, enableSyntaxGuide, force } = req.body;
+        const { activityId: bodyActivityId, listId, isEvaluative, maxAttempts, hasTimeLimit, timeLimitMinutes, aiSyntaxHints, aiLogicHints, aiLimitHintsEnabled, aiMaxHintsPerExercise, aiMaxWarmthLevel, enableSyntaxGuide, useGradingSystem, force } = req.body;
         const resolvido = resolverActivityIdProfessor(req, bodyActivityId);
         if (resolvido.error) {
             return res.status(resolvido.status).json({ success: false, error: resolvido.error });
@@ -1222,6 +1241,7 @@ router.post('/atividade/vincular', verificarProfessor, async (req, res) => {
         const aiMaxHintsInt = aiQueueService.normalizarMaxHints(aiMaxHintsPerExercise);
         const aiMaxWarmthInt = normalizarWarmthLevel(aiMaxWarmthLevel);
         const enableSyntaxGuideBool = normalizarEnableSyntaxGuide(enableSyntaxGuide);
+        const useGradingSystemBool = useGradingSystem === true || useGradingSystem === 'true';
         const ltiAgsContext = gradeService.extrairContextoAgsDoToken(res.locals?.token) || req.session?.ltiAgsContext || null;
 
         await ActivityConfig.findOneAndUpdate(
@@ -1240,6 +1260,7 @@ router.post('/atividade/vincular', verificarProfessor, async (req, res) => {
                 aiMaxHintsPerExercise: aiMaxHintsInt,
                 aiMaxWarmthLevel: aiMaxWarmthInt,
                 enableSyntaxGuide: enableSyntaxGuideBool,
+                useGradingSystem: useGradingSystemBool,
                 ...(ltiAgsContext ? { ltiAgsContext } : {}),
                 updatedAt: new Date()
             },
@@ -1264,7 +1285,7 @@ router.post('/atividade/vincular', verificarProfessor, async (req, res) => {
 
 router.post('/atividade/config', verificarProfessor, async (req, res) => {
     try {
-        const { activityId: bodyActivityId, isEvaluative, maxAttempts, hasTimeLimit, timeLimitMinutes, aiSyntaxHints, aiLogicHints, aiLimitHintsEnabled, aiMaxHintsPerExercise, aiMaxWarmthLevel, enableSyntaxGuide } = req.body;
+        const { activityId: bodyActivityId, isEvaluative, maxAttempts, hasTimeLimit, timeLimitMinutes, aiSyntaxHints, aiLogicHints, aiLimitHintsEnabled, aiMaxHintsPerExercise, aiMaxWarmthLevel, enableSyntaxGuide, useGradingSystem } = req.body;
         const resolvido = resolverActivityIdProfessor(req, bodyActivityId);
         if (resolvido.error) {
             return res.status(resolvido.status).json({ success: false, error: resolvido.error });
@@ -1312,6 +1333,7 @@ router.post('/atividade/config', verificarProfessor, async (req, res) => {
                 aiMaxHintsPerExercise: aiMaxHintsInt,
                 aiMaxWarmthLevel: aiMaxWarmthInt,
                 enableSyntaxGuide: enableSyntaxGuideBool,
+                ...(useGradingSystem !== undefined ? { useGradingSystem: (useGradingSystem === true || useGradingSystem === 'true') } : {}),
                 updatedAt: new Date()
             },
             { upsert: true }
@@ -1331,6 +1353,33 @@ router.post('/atividade/config', verificarProfessor, async (req, res) => {
     } catch (e) {
         console.error("❌ [Erro /atividade/config]:", e?.message || e);
         res.status(500).json({ success: false, error: "Ocorreu um erro interno no servidor ao salvar as configurações da atividade." });
+    }
+});
+
+router.patch('/atividade/sistema-notas', verificarProfessor, async (req, res) => {
+    try {
+        const { activityId: bodyActivityId, useGradingSystem } = req.body || {};
+        const resolvido = resolverActivityIdProfessor(req, bodyActivityId);
+        if (resolvido.error) {
+            return res.status(resolvido.status).json({ success: false, error: resolvido.error });
+        }
+        const activityId = resolvido.activityId;
+        if (!activityId) {
+            return res.status(400).json({ success: false, error: "activityId ausente." });
+        }
+        const useGradingSystemBool = useGradingSystem === true || useGradingSystem === 'true';
+        const updated = await ActivityConfig.findOneAndUpdate(
+            { activityId },
+            { $set: { useGradingSystem: useGradingSystemBool, updatedAt: new Date() } },
+            { new: true }
+        ).lean();
+        if (!updated) {
+            return res.status(404).json({ success: false, error: "Nenhuma atividade vinculada encontrada para atualizar o sistema de notas." });
+        }
+        return res.json({ success: true, useGradingSystem: useGradingSystemBool });
+    } catch (e) {
+        console.error("❌ [Erro PATCH /atividade/sistema-notas]:", e?.message || e);
+        return res.status(500).json({ success: false, error: "Erro interno ao atualizar configuração do sistema de notas." });
     }
 });
 
@@ -1410,7 +1459,7 @@ router.get('/professor/dados', verificarProfessor, async (req, res) => {
         const activityId = resolvido.activityId;
         const vinculo = activityId
             ? await ActivityConfig.findOne({ activityId })
-                .select('listId isEvaluative maxAttempts hasTimeLimit timeLimitMinutes aiSyntaxHints aiLogicHints aiLimitHintsEnabled aiMaxHintsPerExercise aiMaxWarmthLevel enableSyntaxGuide')
+                .select('listId isEvaluative maxAttempts hasTimeLimit timeLimitMinutes aiSyntaxHints aiLogicHints aiLimitHintsEnabled aiMaxHintsPerExercise aiMaxWarmthLevel enableSyntaxGuide useGradingSystem')
                 .populate({ path: 'listId', select: '_id title' })
                 .lean()
             : null;
@@ -1431,6 +1480,7 @@ router.get('/professor/dados', verificarProfessor, async (req, res) => {
             aiMaxHintsPerExercise: aiQueueService.normalizarMaxHints(vinculo?.aiMaxHintsPerExercise),
             aiMaxWarmthLevel: normalizarWarmthLevel(vinculo?.aiMaxWarmthLevel),
             enableSyntaxGuide: vinculo ? vinculo.enableSyntaxGuide !== false : true,
+            useGradingSystem: Boolean(vinculo?.useGradingSystem),
             defaultAiMaxHints: aiQueueService.getDefaultMaxHints(),
             maxExecutionTimeLimitMs: MAX_TIME_LIMIT_MS,
             defaultExecutionTimeLimitMs: DEFAULT_TIME_LIMIT_MS,
@@ -1870,6 +1920,8 @@ router.get('/professor/turma-metricas', verificarProfessor, async (req, res) => 
                     exerciseGradesMap[String(entry.exerciseId)] = {
                         grade: entry.grade,
                         feedback: entry.feedback || '',
+                        gradedSubmissionId: entry.gradedSubmissionId || null,
+                        gradedCodePath: entry.gradedCodePath || null,
                         gradedAt: entry.gradedAt || null
                     };
                 });
@@ -1970,6 +2022,7 @@ router.put('/professor/lists/:listId/weights', verificarProfessor, async (req, r
         await lista.save();
 
         let updatedStudents = 0;
+        let useGradingSystemFinal = false;
         if (activityId) {
             updatedStudents = await gradeService.recalcularNotasLista({
                 activityId,
@@ -1977,13 +2030,21 @@ router.put('/professor/lists/:listId/weights', verificarProfessor, async (req, r
                 exerciseIds,
                 exerciseWeights: pesosNorm
             });
+            if (req.body?.useGradingSystem !== false) {
+                await ActivityConfig.updateOne(
+                    { activityId },
+                    { $set: { useGradingSystem: true, updatedAt: new Date() } }
+                );
+                useGradingSystemFinal = true;
+            }
         }
 
         return res.json({
             success: true,
             listId: String(lista._id),
             exerciseWeights: pesosNorm,
-            updatedStudents
+            updatedStudents,
+            ...(activityId ? { useGradingSystem: useGradingSystemFinal } : {})
         });
     } catch (e) {
         console.error("❌ [Erro PUT /professor/lists/:listId/weights]:", e?.message || e);
@@ -2008,7 +2069,7 @@ router.post('/professor/lists/:listId/grades/exercise', verificarProfessor, asyn
             return res.status(400).json({ success: false, error: "activityId ausente." });
         }
 
-        const { studentId, studentName, exerciseId, grade, feedback, syncNow } = req.body;
+        const { studentId, studentName, exerciseId, grade, feedback, syncNow, submissionId } = req.body;
         if (!studentId) {
             return res.status(400).json({ success: false, error: "studentId ausente." });
         }
@@ -2054,11 +2115,30 @@ router.post('/professor/lists/:listId/grades/exercise', verificarProfessor, asyn
             gradeDoc.userName = String(studentName);
         }
 
+        let pinnedSub = null;
+        if (submissionId && ehObjectIdValido(String(submissionId))) {
+            pinnedSub = await Submission.findOne({
+                _id: submissionId,
+                userId: String(studentId),
+                activityId,
+                exerciseId: String(exerciseId)
+            }).select('_id codePath').lean();
+        }
+        if (!pinnedSub) {
+            pinnedSub = await Submission.findOne({
+                userId: String(studentId),
+                activityId,
+                exerciseId: String(exerciseId)
+            }).sort({ createdAt: -1 }).select('_id codePath').lean();
+        }
+
         const existingIdx = gradeDoc.exerciseGrades.findIndex(g => String(g.exerciseId) === String(exerciseId));
         const novaEntrada = {
             exerciseId: String(exerciseId),
             grade: notaArredondada,
             feedback: feedbackLimpo,
+            gradedSubmissionId: pinnedSub ? String(pinnedSub._id) : null,
+            gradedCodePath: pinnedSub?.codePath || null,
             gradedBy: String(ctx.userId || 'professor'),
             gradedAt: new Date()
         };

@@ -4,6 +4,8 @@ const ExerciseGradeEntrySchema = new mongoose.Schema({
     exerciseId: { type: String, required: true },
     grade: { type: Number, min: 0, max: 10, required: true },
     feedback: { type: String, default: '' },
+    gradedSubmissionId: { type: String, default: null },
+    gradedCodePath: { type: String, default: null },
     gradedBy: { type: String, default: null },
     gradedAt: { type: Date, default: Date.now }
 }, { _id: false });

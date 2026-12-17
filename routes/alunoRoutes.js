@@ -13,6 +13,7 @@ const ExerciseList = require('../models/ExerciseList');
 const Exercise = require('../models/Exercise');
 const Submission = require('../models/Submission');
 const ActivityAttempt = require('../models/ActivityAttempt');
+const StudentListGrade = require('../models/StudentListGrade');
 
 const MAX_TIME_LIMIT_MS = parseInt(process.env.MAX_EXECUTION_TIME_LIMIT_MS, 10) || 120000;
 const DEFAULT_TIME_LIMIT_MS = parseInt(process.env.DEFAULT_TIME_LIMIT_MS || process.env.DEFAULT_EXECUTION_TIME_LIMIT_MS, 10) || 5000;
@@ -581,12 +582,26 @@ router.post('/submit', submitLimiter, async (req, res) => {
             }
         }
 
+        let caminhoAvaliadaProtegida = null;
+        if (idExercicioFinal) {
+            const gradeDocProt = await StudentListGrade.findOne({
+                activityId: effectiveActivityId,
+                userId: String(userId)
+            }).sort({ updatedAt: -1 }).select('exerciseGrades').lean();
+            const entryProt = gradeDocProt?.exerciseGrades?.find(g => String(g.exerciseId) === String(idExercicioFinal));
+            if (entryProt?.gradedCodePath) {
+                caminhoAvaliadaProtegida = entryProt.gradedCodePath;
+            }
+        }
+
+        const caminhosProtegidos = [caminhoMaisRapidoProtegido, caminhoAvaliadaProtegida].filter(Boolean);
+
         const caminhoMinio = await minioService.arquivarSubmissao(
             userId,
             effectiveActivityId,
             idExercicioFinal,
             code,
-            caminhoMaisRapidoProtegido,
+            caminhosProtegidos.length > 0 ? caminhosProtegidos : null,
             ctx.auth
         );
 
@@ -821,7 +836,7 @@ router.get('/aluno/submissoes', async (req, res) => {
     // Se é professor em teste/preview (não está consultando um aluno específico via req.query.userId),
     // retorna lista vazia pois testes de professor não são salvos.
     if (isProfessor && !req.query.userId) {
-        return res.json({ success: true, submissoes: [] });
+        return res.json({ success: true, submissoes: [], avaliacaoProfessor: null });
     }
 
     if (isProfessor && ctx.activityId && req.query.activityId && !pertenceMesmaAtividade(req.query.activityId, ctx)) {
@@ -838,12 +853,13 @@ router.get('/aluno/submissoes', async (req, res) => {
     }
 
     if (!effectiveActivityId || effectiveActivityId === 'preview') {
-        return res.json({ success: true, submissoes: [] });
+        return res.json({ success: true, submissoes: [], avaliacaoProfessor: null });
     }
 
     try {
+        let configAtividade = null;
         if (!isProfessor) {
-            const configAtividade = await ActivityConfig.findOne({ activityId: effectiveActivityId })
+            configAtividade = await ActivityConfig.findOne({ activityId: effectiveActivityId })
                 .select('listId')
                 .populate({ path: 'listId', select: 'exercises' })
                 .lean();
@@ -867,9 +883,51 @@ router.get('/aluno/submissoes', async (req, res) => {
             .select(camposSubmissao)
             .lean();
 
-        const submissoes = ultimasSubmissoes.reverse();
+        let submissoes = ultimasSubmissoes.reverse();
 
-        res.json({ success: true, submissoes });
+        let avaliacaoProfessor = null;
+        if (!isProfessor && configAtividade?.listId?._id) {
+            const gradeDoc = await StudentListGrade.findOne({
+                activityId: effectiveActivityId,
+                listId: configAtividade.listId._id,
+                userId: String(userId)
+            }).select('consolidatedGrade exerciseGrades').lean();
+            const entry = gradeDoc?.exerciseGrades?.find(g => String(g.exerciseId) === String(exerciseId));
+            if (entry && typeof entry.grade === 'number') {
+                avaliacaoProfessor = {
+                    grade: entry.grade,
+                    feedback: typeof entry.feedback === 'string' ? entry.feedback : '',
+                    gradedAt: entry.gradedAt || null,
+                    gradedSubmissionId: entry.gradedSubmissionId ? String(entry.gradedSubmissionId) : null,
+                    consolidatedGrade: typeof gradeDoc.consolidatedGrade === 'number' ? gradeDoc.consolidatedGrade : null
+                };
+            }
+        }
+
+        if (avaliacaoProfessor?.gradedSubmissionId && ehObjectIdValido(String(avaliacaoProfessor.gradedSubmissionId))) {
+            const pinnedId = String(avaliacaoProfessor.gradedSubmissionId);
+            const jaPresente = submissoes.some(s => String(s._id) === pinnedId);
+            if (!jaPresente) {
+                const pinnedDoc = await Submission.findOne({
+                    _id: pinnedId,
+                    userId,
+                    activityId: effectiveActivityId,
+                    exerciseId
+                }).select(camposSubmissao).lean();
+                if (pinnedDoc) {
+                    submissoes.push(pinnedDoc);
+                    submissoes.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+                }
+            }
+        }
+
+        const pinnedIdFinal = avaliacaoProfessor?.gradedSubmissionId ? String(avaliacaoProfessor.gradedSubmissionId) : null;
+        submissoes = submissoes.map(s => ({
+            ...s,
+            isGradedSubmission: Boolean(pinnedIdFinal && String(s._id) === pinnedIdFinal)
+        }));
+
+        res.json({ success: true, submissoes, avaliacaoProfessor });
     } catch (e) {
         console.error("❌ [Erro /aluno/submissoes]:", e?.message || e);
         const { statusHttp, payload } = infraHealth.reportarErroInfra(e, 'GET /judge/aluno/submissoes');

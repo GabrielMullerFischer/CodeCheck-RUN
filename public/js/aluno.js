@@ -62,7 +62,19 @@ document.addEventListener('DOMContentLoaded', async () => {
             navHistoricoSubmissoes: $('nav-historico-submissoes'),
             btnSubAnterior: $('btnSubAnterior'),
             btnSubProximo: $('btnSubProximo'),
-            labelHistoricoSub: $('labelHistoricoSub')
+            btnSubIrAtual: $('btnSubIrAtual'),
+            labelHistoricoSub: $('labelHistoricoSub'),
+            containerNotaAluno: $('container-nota-aluno'),
+            badgeValorQuestaoAluno: $('badge-valor-questao-aluno'),
+            textoValorQuestaoAluno: $('texto-valor-questao-aluno'),
+            btnNotaAlunoPill: $('btn-nota-aluno-pill'),
+            textoNotaAluno: $('texto-nota-aluno'),
+            blocoComentarioNotaAluno: $('bloco-comentario-nota-aluno'),
+            iconeSetaNotaAluno: $('icone-seta-nota-aluno'),
+            btnIrSubmissaoAvaliada: $('btn-ir-submissao-avaliada'),
+            popoverComentarioProfessor: $('popover-comentario-professor'),
+            textoRevisaoProfessorAluno: $('texto-revisao-professor-aluno'),
+            btnFecharRevisaoAluno: $('btn-fechar-revisao-aluno')
         },
         guia: {
             btnSairMoodle: $('btnSairMoodle'),
@@ -113,7 +125,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     const {
         btnSubmit, wrapperBtnSubmit, resultDiv, customInputStdin,
         btnExecutarTesteCustom, wrapperBtnTesteCustom, resultTesteCustom,
-        navHistoricoSubmissoes, btnSubAnterior, btnSubProximo, labelHistoricoSub
+        navHistoricoSubmissoes, btnSubAnterior, btnSubProximo, btnSubIrAtual, labelHistoricoSub,
+        containerNotaAluno, badgeValorQuestaoAluno, textoValorQuestaoAluno, btnNotaAlunoPill, textoNotaAluno, iconeSetaNotaAluno,
+        blocoComentarioNotaAluno, btnIrSubmissaoAvaliada, popoverComentarioProfessor, textoRevisaoProfessorAluno, btnFecharRevisaoAluno
     } = dom.submissao;
     const {
         btnSairMoodle, containerBtnGuiaEstruturas, btnAbrirGuiaEstruturas, btnFecharGuiaEstruturas,
@@ -214,6 +228,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     let enableSyntaxGuideAtividade = true;
+    let useGradingSystemAtividade = false;
     let linguagemAtivaGuia = 'c';
     let guiaEstruturasAberto = false;
     let categoriaAtivaGuia = 'Todas';
@@ -3229,6 +3244,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             labelHistoricoSub.innerHTML = '<span class="text-dark"><i class="fas fa-pencil-alt mr-1 text-primary"></i> Rascunho Atual</span>';
             btnSubProximo.disabled = true;
             btnSubProximo.className = 'btn btn-outline-secondary px-2 font-weight-bold disabled';
+            if (btnSubIrAtual) {
+                btnSubIrAtual.disabled = true;
+                btnSubIrAtual.className = 'btn btn-outline-secondary px-2 font-weight-bold disabled';
+            }
+            if (btnIrSubmissaoAvaliada) {
+                btnIrSubmissaoAvaliada.classList.remove('ativo');
+            }
             btnSubAnterior.disabled = false;
             btnSubAnterior.className = 'btn btn-outline-primary px-2 font-weight-bold';
 
@@ -3242,16 +3264,32 @@ document.addEventListener('DOMContentLoaded', async () => {
             editorCM.setOption('readOnly', true);
 
             const sub = listaSubmissoesMeta[indiceSubmissaoAtiva];
+            const ehAvaliada = Boolean(
+                sub?.isGradedSubmission ||
+                (avaliacaoProfessorAtual?.gradedSubmissionId && String(sub?._id) === String(avaliacaoProfessorAtual.gradedSubmissionId))
+            );
             const badgeCor = sub.isAccepted ? 'text-success' : 'text-danger';
             const iconStatus = sub.isAccepted ? 'fa-check-circle' : 'fa-times-circle';
 
-            labelHistoricoSub.innerHTML = `<span class="${badgeCor}"><i class="fas ${iconStatus} mr-1"></i> Envio ${indiceSubmissaoAtiva + 1}/${total}</span>`;
+            if (ehAvaliada) {
+                labelHistoricoSub.innerHTML = `<span class="text-success"><i class="fas fa-award mr-1"></i> Avaliada (${indiceSubmissaoAtiva + 1}/${total})</span>`;
+            } else {
+                labelHistoricoSub.innerHTML = `<span class="${badgeCor}"><i class="fas ${iconStatus} mr-1"></i> Envio ${indiceSubmissaoAtiva + 1}/${total}</span>`;
+            }
+
+            if (btnIrSubmissaoAvaliada) {
+                btnIrSubmissaoAvaliada.classList.toggle('ativo', ehAvaliada);
+            }
 
             btnSubAnterior.disabled = (indiceSubmissaoAtiva === 0);
             btnSubAnterior.className = `btn ${indiceSubmissaoAtiva === 0 ? 'btn-outline-secondary disabled' : 'btn-outline-primary'} px-2 font-weight-bold`;
 
             btnSubProximo.disabled = false;
             btnSubProximo.className = 'btn btn-outline-primary px-2 font-weight-bold';
+            if (btnSubIrAtual) {
+                btnSubIrAtual.disabled = false;
+                btnSubIrAtual.className = 'btn btn-outline-primary px-2 font-weight-bold';
+            }
 
             if (btnRestaurarCodigo) {
                 btnRestaurarCodigo.innerHTML = '<i class="fas fa-file-import mr-1"></i> Usar este código no Rascunho';
@@ -3423,6 +3461,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     }
                 }
                 enableSyntaxGuideAtividade = data.enableSyntaxGuide !== false;
+                useGradingSystemAtividade = Boolean(data.useGradingSystem);
                 if (window.SyntaxGuideData && typeof window.SyntaxGuideData.normalizarLinguagem === 'function') {
                     linguagemAtivaGuia = window.SyntaxGuideData.normalizarLinguagem(data.language || (data.lista && data.lista.language) || 'c');
                 }
@@ -3673,6 +3712,132 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
+    function formatarNotaAluno(val) {
+        if (val === null || val === undefined || val === '') return '-';
+        const n = Number(val);
+        if (!Number.isFinite(n)) return '-';
+        return String(Math.round((n + Number.EPSILON) * 100) / 100);
+    }
+
+    function fecharPopoverNotaAluno() {
+        if (popoverComentarioProfessor) popoverComentarioProfessor.style.display = 'none';
+        if (btnNotaAlunoPill) {
+            btnNotaAlunoPill.classList.remove('aberto');
+            btnNotaAlunoPill.setAttribute('aria-expanded', 'false');
+        }
+    }
+
+    let avaliacaoProfessorAtual = null;
+
+    function renderizarNotaProfessorAluno(avaliacao) {
+        fecharPopoverNotaAluno();
+        avaliacaoProfessorAtual = (avaliacao && typeof avaliacao.grade === 'number') ? avaliacao : null;
+        if (!containerNotaAluno) return;
+
+        const exAtual = (Array.isArray(listaExercicios) && indiceAtual >= 0) ? listaExercicios[indiceAtual] : null;
+        const temValorQuestao = Boolean(
+            useGradingSystemAtividade &&
+            exAtual &&
+            typeof exAtual.pointsValue === 'number' &&
+            Number.isFinite(exAtual.pointsValue) &&
+            exAtual.pointsValue > 0
+        );
+
+        if (!avaliacaoProfessorAtual) {
+            if (badgeValorQuestaoAluno && textoValorQuestaoAluno) {
+                if (temValorQuestao) {
+                    const unidadePts = Math.abs(exAtual.pointsValue - 1) < 0.001 ? 'ponto' : 'pontos';
+                    textoValorQuestaoAluno.textContent = `${formatarNotaAluno(exAtual.pointsValue)} ${unidadePts}`;
+                    badgeValorQuestaoAluno.style.display = 'inline-flex';
+                } else {
+                    badgeValorQuestaoAluno.style.display = 'none';
+                    textoValorQuestaoAluno.textContent = '-';
+                }
+            }
+            if (btnNotaAlunoPill) btnNotaAlunoPill.style.display = 'none';
+            if (btnIrSubmissaoAvaliada) btnIrSubmissaoAvaliada.style.display = 'none';
+            if (textoRevisaoProfessorAluno) textoRevisaoProfessorAluno.textContent = '';
+            containerNotaAluno.style.display = temValorQuestao ? 'inline-flex' : 'none';
+            return;
+        }
+
+        if (badgeValorQuestaoAluno) {
+            badgeValorQuestaoAluno.style.display = 'none';
+        }
+        containerNotaAluno.style.display = 'inline-flex';
+        if (btnNotaAlunoPill && textoNotaAluno) {
+            btnNotaAlunoPill.style.display = 'inline-flex';
+            if (temValorQuestao) {
+                const pontosObtidos = Math.round((((avaliacaoProfessorAtual.grade / 10) * exAtual.pointsValue) + Number.EPSILON) * 100) / 100;
+                textoNotaAluno.textContent = `Nota: ${formatarNotaAluno(pontosObtidos)}/${formatarNotaAluno(exAtual.pointsValue)}`;
+            } else {
+                textoNotaAluno.textContent = `Nota: ${formatarNotaAluno(avaliacaoProfessorAtual.grade)}/10`;
+            }
+        }
+
+        if (btnIrSubmissaoAvaliada) {
+            const temSubAvaliada = Boolean(avaliacaoProfessorAtual.gradedSubmissionId);
+            btnIrSubmissaoAvaliada.style.display = temSubAvaliada ? 'inline-flex' : 'none';
+        }
+
+        const comentario = typeof avaliacaoProfessorAtual.feedback === 'string' ? avaliacaoProfessorAtual.feedback.trim() : '';
+        if (comentario) {
+            if (blocoComentarioNotaAluno) {
+                blocoComentarioNotaAluno.classList.remove('d-none');
+                blocoComentarioNotaAluno.classList.add('d-inline-flex');
+            }
+            if (iconeSetaNotaAluno) iconeSetaNotaAluno.style.display = 'inline-block';
+            btnNotaAlunoPill.classList.remove('sem-comentario');
+            btnNotaAlunoPill.classList.add('com-comentario');
+            btnNotaAlunoPill.title = 'Clique para ler a revisão do professor';
+            if (textoRevisaoProfessorAluno) textoRevisaoProfessorAluno.textContent = comentario;
+        } else {
+            if (blocoComentarioNotaAluno) {
+                blocoComentarioNotaAluno.classList.remove('d-inline-flex');
+                blocoComentarioNotaAluno.classList.add('d-none');
+            }
+            if (iconeSetaNotaAluno) iconeSetaNotaAluno.style.display = 'none';
+            btnNotaAlunoPill.classList.remove('com-comentario');
+            btnNotaAlunoPill.classList.add('sem-comentario');
+            btnNotaAlunoPill.title = 'Nota atribuída pelo professor';
+            if (textoRevisaoProfessorAluno) textoRevisaoProfessorAluno.textContent = '';
+        }
+    }
+
+    if (btnNotaAlunoPill && popoverComentarioProfessor) {
+        btnNotaAlunoPill.addEventListener('click', (e) => {
+            if (!btnNotaAlunoPill.classList.contains('com-comentario')) return;
+            e.stopPropagation();
+            const estaAberto = popoverComentarioProfessor.style.display === 'block';
+            if (estaAberto) {
+                fecharPopoverNotaAluno();
+            } else {
+                popoverComentarioProfessor.style.display = 'block';
+                btnNotaAlunoPill.classList.add('aberto');
+                btnNotaAlunoPill.setAttribute('aria-expanded', 'true');
+            }
+        });
+    }
+
+    if (btnFecharRevisaoAluno) {
+        btnFecharRevisaoAluno.addEventListener('click', (e) => {
+            e.stopPropagation();
+            fecharPopoverNotaAluno();
+        });
+    }
+
+    document.addEventListener('click', (e) => {
+        if (containerNotaAluno && !containerNotaAluno.contains(e.target)) {
+            fecharPopoverNotaAluno();
+        }
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            fecharPopoverNotaAluno();
+        }
+    });
+
     async function carregarHistoricoSubmissoesExercicio(exerciseId) {
         if (!navHistoricoSubmissoes) return;
         indiceSubmissaoAtiva = -1;
@@ -3681,6 +3846,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             const listParam = listId ? `&listId=${listId}` : '';
             const res = await fetch(`/judge/aluno/submissoes?activityId=${activityId || 'preview'}&exerciseId=${exerciseId}${listParam}` + (ltiToken ? `&ltik=${ltiToken}` : ''));
             const data = await res.json();
+
+            if (res.ok && data.success) {
+                renderizarNotaProfessorAluno(data.avaliacaoProfessor || null);
+            } else {
+                renderizarNotaProfessorAluno(null);
+            }
 
             if (res.ok && data.success && data.submissoes && data.submissoes.length > 0) {
                 listaSubmissoesMeta = data.submissoes;
@@ -3701,6 +3872,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 atualizarBotoesHistorico();
             }
         } catch {
+            renderizarNotaProfessorAluno(null);
             listaSubmissoesMeta = [];
             navHistoricoSubmissoes.style.display = 'none';
             atualizarBotoesHistorico();
@@ -3751,6 +3923,23 @@ document.addEventListener('DOMContentLoaded', async () => {
         };
     }
 
+    async function voltarParaRascunhoAtual() {
+        const exAtual = listaExercicios[indiceAtual];
+        if (!exAtual) return;
+        indiceSubmissaoAtiva = -1;
+        atualizarBotoesHistorico();
+        setCodigoNoEditor(rascunhosSessao[exAtual._id] || '');
+        posicionarCursorAposAspas();
+
+        if (listaSubmissoesMeta.length > 0) {
+            const ultima = listaSubmissoesMeta[listaSubmissoesMeta.length - 1];
+            await buscarCarregarCodigoSubmissao(ultima._id, true);
+        } else {
+            resultDiv.innerHTML = '';
+            removerDestaqueErro();
+        }
+    }
+
     if (btnSubProximo) {
         btnSubProximo.onclick = async () => {
             const exAtual = listaExercicios[indiceAtual];
@@ -3761,19 +3950,33 @@ document.addEventListener('DOMContentLoaded', async () => {
                 atualizarBotoesHistorico();
                 await buscarCarregarCodigoSubmissao(listaSubmissoesMeta[indiceSubmissaoAtiva]._id);
             } else {
-                indiceSubmissaoAtiva = -1;
-                atualizarBotoesHistorico();
-                setCodigoNoEditor(rascunhosSessao[exAtual._id] || '');
-                posicionarCursorAposAspas();
-
-                if (listaSubmissoesMeta.length > 0) {
-                    const ultima = listaSubmissoesMeta[listaSubmissoesMeta.length - 1];
-                    await buscarCarregarCodigoSubmissao(ultima._id, true);
-                } else {
-                    resultDiv.innerHTML = '';
-                    removerDestaqueErro();
-                }
+                await voltarParaRascunhoAtual();
             }
+        };
+    }
+
+    if (btnSubIrAtual) {
+        btnSubIrAtual.onclick = voltarParaRascunhoAtual;
+    }
+
+    if (btnIrSubmissaoAvaliada) {
+        btnIrSubmissaoAvaliada.onclick = async () => {
+            const exAtual = listaExercicios[indiceAtual];
+            if (!exAtual || !avaliacaoProfessorAtual?.gradedSubmissionId || listaSubmissoesMeta.length === 0) return;
+
+            const targetId = String(avaliacaoProfessorAtual.gradedSubmissionId);
+            const idxAvaliada = listaSubmissoesMeta.findIndex(s =>
+                String(s._id) === targetId || s.isGradedSubmission === true
+            );
+            if (idxAvaliada === -1) return;
+
+            if (indiceSubmissaoAtiva === -1) {
+                flushAutoSave(exAtual._id, editorCM.getValue());
+            }
+
+            indiceSubmissaoAtiva = idxAvaliada;
+            atualizarBotoesHistorico();
+            await buscarCarregarCodigoSubmissao(listaSubmissoesMeta[idxAvaliada]._id);
         };
     }
 
@@ -3787,6 +3990,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         indiceAtual = index;
         const ex = listaExercicios[indiceAtual];
+        renderizarNotaProfessorAluno(null);
         notificarTempIaProfessor(ex._id);
         indiceSubmissaoAtiva = -1;
         listaSubmissoesMeta = [];

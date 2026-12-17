@@ -145,6 +145,7 @@ document.addEventListener('DOMContentLoaded', () => {
             modalAtivBoxTempo: $('modal-ativ-box-tempo'),
             modalAtivInputTempo: $('modal-ativ-input-tempo'),
             modalAtivChkGuiaEstruturas: $('modal-ativ-chk-guia-estruturas'),
+            modalAtivChkSistemaNotas: $('modal-ativ-chk-sistema-notas'),
             modalAtivChkSuporteIA: $('modal-ativ-chk-suporte-ia'),
             modalAtivBoxSuporteIA: $('modal-ativ-box-suporte-ia'),
             modalAtivChkIaSyntax: $('modal-ativ-chk-ia-syntax'),
@@ -261,7 +262,7 @@ document.addEventListener('DOMContentLoaded', () => {
         boxSuporteIA, chkIaSyntax, chkIaLogic, chkIaLimitHints, boxIaMaxHints,
         inputIaMaxHints, selectIaMaxWarmth, badgeCotaIA, modalAtivChkTentativas,
         modalAtivBoxTentativas, modalAtivInputTentativas, modalAtivChkTempo,
-        modalAtivBoxTempo, modalAtivInputTempo, modalAtivChkGuiaEstruturas,
+        modalAtivBoxTempo, modalAtivInputTempo, modalAtivChkGuiaEstruturas, modalAtivChkSistemaNotas,
         modalAtivChkSuporteIA, modalAtivBoxSuporteIA, modalAtivChkIaSyntax,
         modalAtivChkIaLogic, modalAtivChkIaLimitHints, modalAtivBoxIaMaxHints,
         modalAtivInputIaMaxHints, modalAtivSelectIaMaxWarmth, btnSalvarConfigAtividadeModal
@@ -332,7 +333,79 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let exerciciosSelecionadosNovaLista = [];
     let pesosListaEdicao = {};
+    let pesosListaEdicaoManual = false;
     let pesosListaAtiva = {};
+
+    function calcularDistribuicaoIgual10(qtd) {
+        if (!Number.isInteger(qtd) || qtd <= 0) return [];
+        const totalCents = 1000;
+        const baseCents = Math.floor(totalCents / qtd);
+        const resto = totalCents - baseCents * qtd;
+        const valores = [];
+        for (let i = 0; i < qtd; i++) {
+            const cents = baseCents + (i < resto ? 1 : 0);
+            valores.push(Math.round(cents) / 100);
+        }
+        return valores;
+    }
+
+    function normalizarPesosParaEscala10(ids, rawMap) {
+        const result = {};
+        if (!Array.isArray(ids) || ids.length === 0) return result;
+        const mapa = rawMap && typeof rawMap === 'object' ? rawMap : {};
+        const brutos = ids.map((id) => {
+            const v = Number(mapa[id]);
+            return (Number.isFinite(v) && v > 0) ? v : null;
+        });
+
+        if (brutos.every(v => v === null)) {
+            const iguais = calcularDistribuicaoIgual10(ids.length);
+            ids.forEach((id, idx) => {
+                result[id] = iguais[idx];
+            });
+            return result;
+        }
+
+        const preenchidos = brutos.map(v => (v !== null ? v : 1));
+        const soma = preenchidos.reduce((acc, v) => acc + v, 0);
+        if (soma <= 0) {
+            const iguais = calcularDistribuicaoIgual10(ids.length);
+            ids.forEach((id, idx) => {
+                result[id] = iguais[idx];
+            });
+            return result;
+        }
+
+        if (Math.abs(soma - 10) <= 0.02) {
+            ids.forEach((id, idx) => {
+                result[id] = Math.max(0.1, Math.round(preenchidos[idx] * 100) / 100);
+            });
+            return result;
+        }
+
+        const cents = preenchidos.map(v => Math.max(10, Math.round((v / soma) * 1000)));
+        const somaCents = cents.reduce((acc, c) => acc + c, 0);
+        if (somaCents !== 1000 && cents.length > 0) {
+            const idxMaior = cents.reduce((best, val, i) => (val > cents[best] ? i : best), 0);
+            if (cents[idxMaior] + (1000 - somaCents) >= 10) {
+                cents[idxMaior] += (1000 - somaCents);
+            }
+        }
+        ids.forEach((id, idx) => {
+            result[id] = Math.round(cents[idx]) / 100;
+        });
+        return result;
+    }
+
+    function formatarStatusSoma10(soma) {
+        if (!Number.isFinite(soma) || soma <= 0) {
+            return { texto: 'Defina os valores', classe: 'badge-secondary' };
+        }
+        if (Math.abs(soma - 10) < 0.02) {
+            return { texto: '10 pts fechados', classe: 'badge-success' };
+        }
+        return { texto: 'Proporcional (10 pts)', classe: 'badge-warning text-dark' };
+    }
     let alunosSelecionadosMoodle = new Set();
     let ltiAgsDisponivelAtiv = false;
     let pastaAtivaExercicios = null;
@@ -959,6 +1032,10 @@ int main() {
         }
     });
 
+    window.jQuery('#modalHistoricoAluno').on('hidden.bs.modal', () => {
+        fecharPainelComentarioDossie();
+    });
+
     function prepararModalVerExercicioCarregando(showImportButton, isRetornoParaLista) {
         const tituloEl = $('modalVerExTitulo');
         const metaBadgesEl = $('modalVerExMetaBadges');
@@ -1478,6 +1555,9 @@ int main() {
             if (modalAtivChkGuiaEstruturas) {
                 modalAtivChkGuiaEstruturas.checked = cfg.enableSyntaxGuide !== false;
             }
+            if (modalAtivChkSistemaNotas) {
+                modalAtivChkSistemaNotas.checked = !!cfg.useGradingSystem;
+            }
 
             recolherExplicacoesRegras($('modalEditarAtividade'));
 
@@ -1537,7 +1617,8 @@ int main() {
                         aiLimitHintsEnabled: aiLimitHintsModal,
                         aiMaxHintsPerExercise: Math.max(aiMaxHintsModal, 1),
                         aiMaxWarmthLevel: aiMaxWarmthModal,
-                        enableSyntaxGuide: !!(modalAtivChkGuiaEstruturas && modalAtivChkGuiaEstruturas.checked)
+                        enableSyntaxGuide: !!(modalAtivChkGuiaEstruturas && modalAtivChkGuiaEstruturas.checked),
+                        useGradingSystem: !!(modalAtivChkSistemaNotas && modalAtivChkSistemaNotas.checked)
                     })
                 });
 
@@ -1651,13 +1732,24 @@ int main() {
                 if (listaVinculadaComSucesso) {
                     const usarNotas = await confirmarAcao({
                         titulo: 'Sistema de Notas',
-                        mensagem: 'Você vai usar o sistema de notas nesta atividade?\n\nSe escolher "Sim", você poderá configurar agora o peso de cada exercício da lista.',
-                        textoConfirmar: 'Sim, Configurar Pesos',
+                        mensagem: 'Você vai usar o sistema de notas nesta atividade?\n\nSe escolher "Sim", o valor de cada questão (total de 10 pts) ficará visível para os alunos e você poderá ajustá-los agora.',
+                        textoConfirmar: 'Sim, Configurar Valores',
                         textoCancelar: 'Não',
                         corConfirmar: 'btn-primary',
                         icone: 'fa-balance-scale text-primary'
                     });
-                    if (usarNotas) {
+                    const ativarSistemaNotas = Boolean(usarNotas);
+                    try {
+                        await fetch(comLtik('/judge/atividade/sistema-notas'), {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ activityId, useGradingSystem: ativarSistemaNotas })
+                        });
+                        if (window.atividadeAtivaConfig) {
+                            window.atividadeAtivaConfig.useGradingSystem = ativarSistemaNotas;
+                        }
+                    } catch { }
+                    if (ativarSistemaNotas) {
                         await abrirModalPesosListaAtiva({ forcarRecarga: true });
                     }
                 }
@@ -1755,6 +1847,7 @@ int main() {
         if (chkPriv) chkPriv.checked = false;
         exerciciosSelecionadosNovaLista = [];
         pesosListaEdicao = {};
+        pesosListaEdicaoManual = false;
         if (badgeModoEdicaoLista) {
             badgeModoEdicaoLista.style.display = 'none';
             badgeModoEdicaoLista.textContent = '';
@@ -1785,12 +1878,16 @@ int main() {
         exerciciosSelecionadosNovaLista = Array.isArray(lista.exercises)
             ? lista.exercises.map(ex => String(ex._id || ex))
             : [];
-        pesosListaEdicao = {};
         const pesosOrig = lista.exerciseWeights && typeof lista.exerciseWeights === 'object' ? lista.exerciseWeights : {};
-        exerciciosSelecionadosNovaLista.forEach(exId => {
-            const val = Number(pesosOrig[exId]);
-            pesosListaEdicao[exId] = (Number.isFinite(val) && val > 0) ? val : 1;
-        });
+        pesosListaEdicao = normalizarPesosParaEscala10(exerciciosSelecionadosNovaLista, pesosOrig);
+        if (exerciciosSelecionadosNovaLista.length > 0) {
+            const esperadoIgual = 10 / exerciciosSelecionadosNovaLista.length;
+            pesosListaEdicaoManual = exerciciosSelecionadosNovaLista.some(
+                exId => Math.abs(Number(pesosListaEdicao[exId]) - esperadoIgual) > 0.02
+            );
+        } else {
+            pesosListaEdicaoManual = false;
+        }
 
         if (badgeModoEdicaoLista) {
             badgeModoEdicaoLista.textContent = `Editando: ${lista.title}`;
@@ -1878,14 +1975,46 @@ int main() {
         }
 
         const topoBarra = document.createElement('div');
-        topoBarra.className = 'd-flex justify-content-between align-items-center px-3 py-1 bg-light border-bottom small';
+        topoBarra.className = 'd-flex justify-content-between align-items-center px-3 py-2 bg-light border-bottom small flex-wrap';
+        topoBarra.style.gap = '8px';
         topoBarra.innerHTML = `
-            <span class="text-muted font-weight-bold">Ordem e Peso das Questões</span>
-            <button type="button" id="btnIgualarPesosEdicaoLista" class="btn btn-xs btn-outline-secondary py-0 px-2 font-weight-bold">
-                <i class="fas fa-equals mr-1"></i> Igualar Pesos (1.0)
+            <div class="d-flex align-items-center flex-wrap" style="gap: 6px;">
+                <span class="text-muted font-weight-bold">Ordem e Valor das Questões</span>
+                <span id="badge-total-pontos-edicao" class="badge border font-weight-bold"></span>
+                <button type="button" class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
+                    data-target="#desc-valor-questoes-edicao" aria-expanded="false"
+                    title="Mostrar ou ocultar explicação">
+                    <i class="fas fa-chevron-down"></i>
+                </button>
+            </div>
+            <button type="button" id="btnIgualarPesosEdicaoLista" class="btn btn-outline-secondary btn-igualar-pontos">
+                <i class="fas fa-equals"></i> Dividir Igualmente (10 pts)
             </button>
         `;
         painelSelecionadosExpandido.appendChild(topoBarra);
+
+        const descEdicaoEl = document.createElement('div');
+        descEdicaoEl.id = 'desc-valor-questoes-edicao';
+        descEdicaoEl.className = 'alert alert-info py-2 px-3 small border-0 mx-3 my-2 prof-config-desc';
+        descEdicaoEl.style.display = 'none';
+        descEdicaoEl.style.borderRadius = '6px';
+        descEdicaoEl.style.lineHeight = '1.5';
+        descEdicaoEl.innerHTML = 'Defina quantos pontos cada questão vale na nota final da lista (padrão soma <strong>10 pts</strong>, ex.: 1.5 e 8.5). Na correção, cada questão continua valendo de <strong>0 a 10</strong>, e o sistema calcula a média proporcional automaticamente (inclusive se você alterar valores ou remover questões depois).';
+        painelSelecionadosExpandido.appendChild(descEdicaoEl);
+
+        const atualizarBadgeTotalEdicao = () => {
+            const badgeTotal = $('badge-total-pontos-edicao');
+            if (!badgeTotal) return;
+            let soma = 0;
+            exerciciosSelecionadosNovaLista.forEach(id => {
+                const v = Number(pesosListaEdicao[id]);
+                if (Number.isFinite(v) && v > 0) soma += v;
+            });
+            const status = formatarStatusSoma10(soma);
+            badgeTotal.className = `badge ${status.classe} font-weight-bold`;
+            badgeTotal.textContent = `Total: ${formatarNotaListaProf(soma)} pts`;
+            badgeTotal.title = status.texto;
+        };
 
         const todosEx = window.todosMeusExerciciosCache || [];
         exerciciosSelecionadosNovaLista.forEach((exId, idx) => {
@@ -1907,41 +2036,62 @@ int main() {
                     </div>
                 </div>
                 <div class="d-flex align-items-center flex-shrink-0" style="gap: 6px;">
-                    <div class="d-flex align-items-center" style="gap: 4px;" title="Peso desta questão na média ponderada da lista">
-                        <span class="text-muted small font-weight-bold" style="font-size: 0.72rem;">Peso:</span>
-                        <input type="number" class="form-control form-control-sm text-center font-weight-bold input-peso-ex-lista"
+                    <div class="d-flex align-items-center" style="gap: 5px;" title="Valor desta questão na composição dos 10 pts da lista">
+                        <span class="text-muted small font-weight-bold">Valor:</span>
+                        <input type="number" class="form-control form-control-sm input-valor-questao input-peso-ex-lista"
                             data-exid="${escapeHtml(exId)}" min="0.1" max="100" step="0.5" value="${pesoAtual}"
-                            onwheel="this.blur()" style="width: 62px; height: 24px; padding: 1px 4px; font-size: 0.78rem;">
+                            onwheel="this.blur()">
+                        <span class="text-muted small font-weight-bold">pts</span>
                     </div>
-                    <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-1 btn-subir-sel" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''} title="Mover para cima">
-                        <i class="fas fa-chevron-up" style="font-size: 0.72rem;"></i>
+                    <button type="button" class="btn btn-outline-secondary btn-lista-ordem btn-subir-sel" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''} title="Mover para cima">
+                        <i class="fas fa-chevron-up"></i>
                     </button>
-                    <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-1 btn-descer-sel" data-idx="${idx}" ${idx === exerciciosSelecionadosNovaLista.length - 1 ? 'disabled' : ''} title="Mover para baixo">
-                        <i class="fas fa-chevron-down" style="font-size: 0.72rem;"></i>
+                    <button type="button" class="btn btn-outline-secondary btn-lista-ordem btn-descer-sel" data-idx="${idx}" ${idx === exerciciosSelecionadosNovaLista.length - 1 ? 'disabled' : ''} title="Mover para baixo">
+                        <i class="fas fa-chevron-down"></i>
                     </button>
-                    <button type="button" class="btn btn-xs btn-outline-danger py-0 px-2 btn-remover-sel" data-exid="${escapeHtml(exId)}" title="Remover da lista">
-                        &times;
+                    <button type="button" class="btn btn-outline-danger btn-lista-ordem btn-remover-sel" data-exid="${escapeHtml(exId)}" title="Remover da lista">
+                        <i class="fas fa-times"></i>
                     </button>
                 </div>
             `;
             painelSelecionadosExpandido.appendChild(row);
         });
 
+        atualizarBadgeTotalEdicao();
+
         const btnIgualarEdicao = $('btnIgualarPesosEdicaoLista');
         if (btnIgualarEdicao) {
             btnIgualarEdicao.onclick = () => {
-                exerciciosSelecionadosNovaLista.forEach(exId => { pesosListaEdicao[exId] = 1; });
-                painelSelecionadosExpandido.querySelectorAll('.input-peso-ex-lista').forEach(inp => {
-                    inp.value = '1';
+                pesosListaEdicaoManual = false;
+                const dist = calcularDistribuicaoIgual10(exerciciosSelecionadosNovaLista.length);
+                exerciciosSelecionadosNovaLista.forEach((exId, i) => {
+                    pesosListaEdicao[exId] = dist[i];
                 });
+                painelSelecionadosExpandido.querySelectorAll('.input-peso-ex-lista').forEach(inp => {
+                    const exId = inp.dataset.exid;
+                    if (Object.prototype.hasOwnProperty.call(pesosListaEdicao, exId)) {
+                        inp.value = String(pesosListaEdicao[exId]);
+                    }
+                });
+                atualizarBadgeTotalEdicao();
             };
         }
         painelSelecionadosExpandido.querySelectorAll('.input-peso-ex-lista').forEach(inp => {
+            inp.addEventListener('input', () => {
+                const v = parseFloat(inp.value);
+                if (Number.isFinite(v) && v > 0) {
+                    pesosListaEdicao[inp.dataset.exid] = Math.min(100, Math.round(v * 100) / 100);
+                    pesosListaEdicaoManual = true;
+                }
+                atualizarBadgeTotalEdicao();
+            });
             inp.addEventListener('change', () => {
                 const v = parseFloat(inp.value);
-                const valNorm = (Number.isFinite(v) && v > 0) ? Math.min(100, Math.round(v * 100) / 100) : 1;
+                const valNorm = (Number.isFinite(v) && v > 0) ? Math.min(100, Math.round(v * 100) / 100) : 0.1;
                 inp.value = valNorm;
                 pesosListaEdicao[inp.dataset.exid] = valNorm;
+                pesosListaEdicaoManual = true;
+                atualizarBadgeTotalEdicao();
             });
         });
 
@@ -2013,7 +2163,16 @@ int main() {
             delete pesosListaEdicao[idStr];
         } else {
             exerciciosSelecionadosNovaLista.push(idStr);
-            if (!pesosListaEdicao[idStr]) pesosListaEdicao[idStr] = 1;
+            if (pesosListaEdicaoManual) {
+                const sugestao = Math.max(0.5, Math.round((10 / Math.max(1, exerciciosSelecionadosNovaLista.length)) * 100) / 100);
+                if (!pesosListaEdicao[idStr]) pesosListaEdicao[idStr] = sugestao;
+            }
+        }
+        if (!pesosListaEdicaoManual) {
+            const dist = calcularDistribuicaoIgual10(exerciciosSelecionadosNovaLista.length);
+            exerciciosSelecionadosNovaLista.forEach((id, i) => {
+                pesosListaEdicao[id] = dist[i];
+            });
         }
         atualizarBadgesCriarLista();
     }
@@ -2542,7 +2701,8 @@ int main() {
                 aiLimitHintsEnabled: !!data.aiLimitHintsEnabled,
                 aiMaxHintsPerExercise: data.aiMaxHintsPerExercise || data.defaultAiMaxHints || 5,
                 aiMaxWarmthLevel: normalizarWarmthProf(data.aiMaxWarmthLevel),
-                enableSyntaxGuide: data.enableSyntaxGuide !== false
+                enableSyntaxGuide: data.enableSyntaxGuide !== false,
+                useGradingSystem: Boolean(data.useGradingSystem)
             };
 
             invalidarCachesAbasLazy();
@@ -5805,6 +5965,12 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
         if (valorSomaEl) {
             valorSomaEl.textContent = formatarNotaListaProf(soma);
         }
+        const statusSomaEl = $('status-soma-pesos-modal');
+        if (statusSomaEl) {
+            const status = formatarStatusSoma10(soma);
+            statusSomaEl.className = `badge ${status.classe} ml-1`;
+            statusSomaEl.textContent = status.texto;
+        }
 
         inputs.forEach((inp, idx) => {
             const badge = inp.closest('.d-flex')?.querySelector('.peso-percentual-ex');
@@ -5814,7 +5980,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                 const pct = Math.round((w / soma) * 100);
                 const pts = formatarNotaListaProf((w / soma) * 10);
                 badge.textContent = `${pct}%`;
-                badge.title = `Equivale a ${pts} pts na média da lista (de 10)`;
+                badge.title = `Equivale a ${pts} pts na nota final (de 10)`;
             } else {
                 badge.textContent = '0%';
                 badge.title = '';
@@ -5830,6 +5996,8 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
         if (forcarRecarga || !metricasGlobaisExercicios || metricasGlobaisExercicios.length === 0) {
             await carregarMetricasTurma();
         }
+        const modalEl = $('modalPesosListaAtiva');
+        if (modalEl) recolherExplicacoesRegras(modalEl);
         const container = $('container-pesos-lista-ativa');
         if (!container) return;
         container.innerHTML = '';
@@ -5837,9 +6005,18 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
         if (!metricasGlobaisExercicios || metricasGlobaisExercicios.length === 0) {
             container.innerHTML = '<div class="text-center text-muted small py-3">Nenhum exercício encontrado na lista ativa.</div>';
         } else {
+            const idsModal = metricasGlobaisExercicios.map(e => String(e.exerciseId));
+            const rawPesosMap = {};
+            metricasGlobaisExercicios.forEach(ex => {
+                const exId = String(ex.exerciseId);
+                const val = Number.isFinite(Number(pesosListaAtiva[exId])) ? Number(pesosListaAtiva[exId]) : Number(ex.weight);
+                if (Number.isFinite(val) && val > 0) rawPesosMap[exId] = val;
+            });
+            const pesosEscala10 = normalizarPesosParaEscala10(idsModal, rawPesosMap);
+
             metricasGlobaisExercicios.forEach((ex, idx) => {
                 const exId = String(ex.exerciseId);
-                const peso = Number.isFinite(Number(pesosListaAtiva[exId])) ? Number(pesosListaAtiva[exId]) : (Number(ex.weight) || 1);
+                const peso = Number.isFinite(Number(pesosEscala10[exId])) ? Number(pesosEscala10[exId]) : 1;
                 const row = document.createElement('div');
                 row.className = 'd-flex justify-content-between align-items-center bg-white border rounded px-3 py-2 mb-2';
                 row.innerHTML = `
@@ -5848,11 +6025,13 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                         <strong class="small text-dark">${escapeHtml(ex.title || `Exercício ${idx + 1}`)}</strong>
                     </div>
                     <div class="d-flex align-items-center flex-shrink-0" style="gap: 6px;">
-                        <label class="small text-muted mb-0 font-weight-bold">Peso:</label>
-                        <input type="number" class="form-control form-control-sm text-center font-weight-bold input-peso-lista-ativa"
+                        <label class="small text-muted mb-0 font-weight-bold">Valor:</label>
+                        <input type="number" class="form-control form-control-sm input-valor-questao input-peso-lista-ativa"
                             data-exid="${escapeHtml(exId)}" min="0.1" max="100" step="0.5" value="${peso}"
-                            onwheel="this.blur()" style="width: 78px;">
-                        <span class="badge badge-light border text-info font-weight-bold peso-percentual-ex" style="min-width: 58px;">-</span>
+                            onwheel="this.blur()">
+                        <span class="small text-muted font-weight-bold">pts</span>
+                        <span class="badge badge-light border text-info font-weight-bold peso-percentual-ex"
+                            style="min-width: 54px; height: 30px; display: inline-flex; align-items: center; justify-content: center;">-</span>
                     </div>
                 `;
                 container.appendChild(row);
@@ -5874,8 +6053,10 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
     const btnIgualarPesosModalLista = $('btnIgualarPesosModalLista');
     if (btnIgualarPesosModalLista) {
         btnIgualarPesosModalLista.onclick = () => {
-            document.querySelectorAll('#container-pesos-lista-ativa .input-peso-lista-ativa').forEach(inp => {
-                inp.value = '1';
+            const inputs = Array.from(document.querySelectorAll('#container-pesos-lista-ativa .input-peso-lista-ativa'));
+            const dist = calcularDistribuicaoIgual10(inputs.length);
+            inputs.forEach((inp, idx) => {
+                inp.value = String(dist[idx] ?? 1);
             });
             atualizarResumoPesosModal();
         };
@@ -5899,13 +6080,16 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                 const res = await fetch(comLtik(`/professor/lists/${encodeURIComponent(idListaAtivaVinculada)}/weights`), {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ activityId, exerciseWeights: novosPesos })
+                    body: JSON.stringify({ activityId, exerciseWeights: novosPesos, useGradingSystem: true })
                 });
                 const data = await res.json();
                 if (res.ok && data.success) {
                     pesosListaAtiva = data.exerciseWeights || novosPesos;
+                    if (window.atividadeAtivaConfig) {
+                        window.atividadeAtivaConfig.useGradingSystem = true;
+                    }
                     window.jQuery('#modalPesosListaAtiva').modal('hide');
-                    mostrarToast('Pesos atualizados e médias recalculadas!', 'success');
+                    mostrarToast('Valores das questões atualizados e médias recalculadas!', 'success');
                     await carregarMetricasTurma();
                 } else {
                     mostrarToast(data.error || 'Erro ao salvar pesos.', 'danger');
@@ -6116,6 +6300,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
     function abrirDossieAluno(userId) {
         alunoSelecionado = dadosTurmaCarregados.find(a => a.userId === userId);
         if (!alunoSelecionado) return;
+        comentariosRascunhoModal = {};
 
         $('modalAlunoTitulo').innerHTML = `
             <i class="fas fa-user-graduate mr-2 text-primary"></i> Submissões de: <strong>${escapeHtml(alunoSelecionado.userName)}</strong>
@@ -6748,17 +6933,87 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
         }
     }
 
+    let comentariosRascunhoModal = {};
+
+    function obterComentarioAtivoExercicio(exId) {
+        const key = String(exId || '');
+        if (Object.prototype.hasOwnProperty.call(comentariosRascunhoModal, key)) {
+            return String(comentariosRascunhoModal[key] || '');
+        }
+        return String(alunoSelecionado?.exerciseGradesMap?.[key]?.feedback || '');
+    }
+
+    function atualizarBotaoComentarioNoModal(exId) {
+        const btn = $('btnAbrirComentarioNota');
+        if (!btn) return;
+        const temComentario = obterComentarioAtivoExercicio(exId).trim().length > 0;
+        if (temComentario) {
+            btn.className = 'btn btn-sm btn-outline-info font-weight-bold px-2';
+            btn.innerHTML = '<i class="fas fa-comment-dots mr-1"></i> Ver Comentário';
+            btn.title = 'Ver ou editar comentário salvo para o aluno';
+        } else {
+            btn.className = 'btn btn-sm btn-outline-secondary font-weight-bold px-2';
+            btn.innerHTML = '<i class="fas fa-comment-medical mr-1"></i> Comentário';
+            btn.title = 'Adicionar comentário de revisão para o aluno';
+        }
+    }
+
+    function atualizarContadorCharsComentario() {
+        const textarea = $('textarea-comentario-dossie');
+        const contador = $('contador-chars-comentario-dossie');
+        if (contador && textarea) {
+            contador.textContent = `${textarea.value.length} / 2000`;
+        }
+    }
+
+    function abrirPainelComentarioDossie() {
+        const exAtual = listaExerciciosModal[indiceExercicioModal];
+        const painel = $('painel-comentario-dossie');
+        const tituloEl = $('comentario-dossie-ex-titulo');
+        const textarea = $('textarea-comentario-dossie');
+        if (!exAtual || !painel || !textarea) return;
+
+        const exId = String(exAtual.exerciseId);
+        if (tituloEl) {
+            tituloEl.textContent = `Exercício ${indiceExercicioModal + 1}: ${exAtual.title || '-'}`;
+        }
+        textarea.value = obterComentarioAtivoExercicio(exId);
+        atualizarContadorCharsComentario();
+        painel.classList.add('aberto');
+        painel.setAttribute('aria-hidden', 'false');
+        setTimeout(() => textarea.focus(), 120);
+    }
+
+    function fecharPainelComentarioDossie() {
+        const painel = $('painel-comentario-dossie');
+        if (!painel) return;
+        painel.classList.remove('aberto');
+        painel.setAttribute('aria-hidden', 'true');
+    }
+
     function atualizarPainelCorrecaoNoModal(exAtual) {
         if (!exAtual || !alunoSelecionado) return;
         const exId = String(exAtual.exerciseId);
-        const peso = Number.isFinite(Number(pesosListaAtiva[exId])) ? Number(pesosListaAtiva[exId]) : (Number(exAtual.weight) || 1);
+        const idsLista = (metricasGlobaisExercicios && metricasGlobaisExercicios.length > 0)
+            ? metricasGlobaisExercicios.map(e => String(e.exerciseId))
+            : listaExerciciosModal.map(e => String(e.exerciseId));
+        let somaPesos = 0;
+        idsLista.forEach(id => {
+            const w = Number.isFinite(Number(pesosListaAtiva[id])) ? Number(pesosListaAtiva[id]) : 1;
+            if (w > 0) somaPesos += w;
+        });
+        const pesoBruto = Number.isFinite(Number(pesosListaAtiva[exId])) ? Number(pesosListaAtiva[exId]) : (Number(exAtual.weight) || 1);
+        const valorNaLista10 = somaPesos > 0 ? (pesoBruto / somaPesos) * 10 : 10;
         const gradeEntry = alunoSelecionado.exerciseGradesMap ? alunoSelecionado.exerciseGradesMap[exId] : null;
 
         const badgePeso = $('badge-peso-ex-correcao');
         const badgeNotaCons = $('badge-nota-consolidada-modal');
         const inputNota = $('input-nota-exercicio-prof');
 
-        if (badgePeso) badgePeso.textContent = `Peso: ${peso}`;
+        if (badgePeso) {
+            badgePeso.textContent = `Vale: ${formatarNotaListaProf(valorNaLista10)} pts`;
+            badgePeso.title = `Equivale a ${formatarNotaListaProf(valorNaLista10)} de 10 pts na nota final da lista (correção individual de 0 a 10)`;
+        }
         if (badgeNotaCons) {
             const notaConsTxt = typeof alunoSelecionado.consolidatedGrade === 'number'
                 ? `${formatarNotaListaProf(alunoSelecionado.consolidatedGrade)}/10`
@@ -6770,16 +7025,47 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
         if (inputNota) {
             inputNota.value = (gradeEntry && typeof gradeEntry.grade === 'number') ? String(gradeEntry.grade) : '';
         }
+        fecharPainelComentarioDossie();
+        atualizarBotaoComentarioNoModal(exId);
     }
 
-    async function salvarNotaExercicioNoModal(syncNow = false) {
+    function atualizarBadgesAvaliacaoTabelaModal(exAtual) {
+        const tbody = $('tbody-modal-submissoes');
+        if (!tbody || !exAtual || !alunoSelecionado) return;
+        const exId = String(exAtual.exerciseId);
+        const gradeEntry = alunoSelecionado.exerciseGradesMap ? alunoSelecionado.exerciseGradesMap[exId] : null;
+        const pinnedId = gradeEntry?.gradedSubmissionId ? String(gradeEntry.gradedSubmissionId) : null;
+        const gradedAtMs = gradeEntry?.gradedAt ? new Date(gradeEntry.gradedAt).getTime() : NaN;
+
+        tbody.querySelectorAll('tr[data-subid]').forEach(tr => {
+            const slot = tr.querySelector('.slot-badge-avaliacao-sub');
+            if (!slot) return;
+            const subId = String(tr.dataset.subid || '');
+            const subCreatedMs = tr.dataset.createdat ? new Date(tr.dataset.createdat).getTime() : NaN;
+
+            if (pinnedId && subId === pinnedId) {
+                slot.innerHTML = '<span class="badge badge-info ml-1" title="Submissão vinculada à nota atual">Avaliada</span>';
+            } else if (
+                pinnedId &&
+                Number.isFinite(gradedAtMs) &&
+                Number.isFinite(subCreatedMs) &&
+                subCreatedMs > gradedAtMs
+            ) {
+                slot.innerHTML = '<span class="badge badge-warning text-dark ml-1" title="Enviada após a última avaliação">Novo envio</span>';
+            } else {
+                slot.innerHTML = '';
+            }
+        });
+    }
+
+    async function salvarNotaExercicioNoModal(syncNow = false, opcoes = {}) {
         const exAtual = listaExerciciosModal[indiceExercicioModal];
         if (!exAtual || !alunoSelecionado || !idListaAtivaVinculada) {
             mostrarToast('Dados da lista ou aluno indisponíveis.', 'warning');
-            return;
+            return false;
         }
         const activityId = obterActivityIdAtual();
-        if (!activityId) return;
+        if (!activityId) return false;
 
         const inputNota = $('input-nota-exercicio-prof');
         const btnSalvar = $('btnSalvarNotaExercicio');
@@ -6790,7 +7076,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
         if (!Number.isFinite(notaNum) || notaNum < 0 || notaNum > 10) {
             mostrarToast('Informe uma nota válida entre 0.0 e 10.0.', 'warning');
             if (inputNota) inputNota.focus();
-            return;
+            return false;
         }
 
         if (syncNow) {
@@ -6801,8 +7087,11 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                 corConfirmar: 'btn-success',
                 icone: 'fa-paper-plane text-success'
             });
-            if (!confirmou) return;
+            if (!confirmou) return false;
         }
+
+        const exId = String(exAtual.exerciseId);
+        const comentarioFinal = obterComentarioAtivoExercicio(exId).trim();
 
         if (btnSalvar) btnSalvar.disabled = true;
         if (btnEnviar) btnEnviar.disabled = true;
@@ -6817,13 +7106,15 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                     studentName: alunoSelecionado.userName,
                     exerciseId: exAtual.exerciseId,
                     grade: notaNum,
-                    feedback: '',
+                    feedback: comentarioFinal,
+                    submissionId: submissaoAtivaParaCompilar?.submissionId || null,
                     syncNow
                 })
             });
             const data = await res.json();
             if (res.ok && data.success && data.studentGrade) {
                 const sg = data.studentGrade;
+                delete comentariosRascunhoModal[exId];
                 alunoSelecionado.consolidatedGrade = sg.consolidatedGrade;
                 alunoSelecionado.gradedCount = sg.gradedCount;
                 alunoSelecionado.moodleSyncStatus = sg.moodleSyncStatus;
@@ -6834,11 +7125,14 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                     alunoSelecionado.exerciseGradesMap[String(g.exerciseId)] = {
                         grade: g.grade,
                         feedback: g.feedback || '',
+                        gradedSubmissionId: g.gradedSubmissionId || null,
+                        gradedCodePath: g.gradedCodePath || null,
                         gradedAt: g.gradedAt || null
                     };
                 });
 
                 atualizarPainelCorrecaoNoModal(exAtual);
+                atualizarBadgesAvaliacaoTabelaModal(exAtual);
                 montarNavegacaoModal();
 
                 if (syncNow) {
@@ -6848,19 +7142,70 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                         mostrarToast(`Nota salva! Envio ao Moodle pendente: ${data.syncResult?.reason || 'sem vínculo LTI ativo.'}`, 'warning');
                     }
                 } else {
-                    mostrarToast(`Nota salva (${formatarNotaListaProf(notaNum)}/10)`, 'success');
+                    const msgSucesso = opcoes.mensagemToastPersonalizada || `Nota salva (${formatarNotaListaProf(notaNum)}/10)`;
+                    mostrarToast(msgSucesso, 'success');
                 }
 
                 carregarMetricasTurma().catch(() => { });
+                return true;
             } else {
                 mostrarToast(data.error || 'Erro ao salvar nota do exercício.', 'danger');
+                return false;
             }
         } catch {
             mostrarToast('Erro de conexão ao salvar nota.', 'danger');
+            return false;
         } finally {
             if (btnSalvar) btnSalvar.disabled = false;
             if (btnEnviar) btnEnviar.disabled = false;
         }
+    }
+
+    const btnAbrirComentarioNotaEl = $('btnAbrirComentarioNota');
+    if (btnAbrirComentarioNotaEl) {
+        btnAbrirComentarioNotaEl.onclick = abrirPainelComentarioDossie;
+    }
+    const btnFecharComentarioDossieEl = $('btnFecharComentarioDossie');
+    if (btnFecharComentarioDossieEl) {
+        btnFecharComentarioDossieEl.onclick = fecharPainelComentarioDossie;
+    }
+    const btnFecharComentarioDossieXEl = $('btnFecharComentarioDossieX');
+    if (btnFecharComentarioDossieXEl) {
+        btnFecharComentarioDossieXEl.onclick = fecharPainelComentarioDossie;
+    }
+    const textareaComentarioDossieEl = $('textarea-comentario-dossie');
+    if (textareaComentarioDossieEl) {
+        textareaComentarioDossieEl.addEventListener('input', atualizarContadorCharsComentario);
+    }
+    const btnSalvarComentarioDossieEl = $('btnSalvarComentarioDossie');
+    if (btnSalvarComentarioDossieEl) {
+        btnSalvarComentarioDossieEl.onclick = async () => {
+            const exAtual = listaExerciciosModal[indiceExercicioModal];
+            const textarea = $('textarea-comentario-dossie');
+            const inputNota = $('input-nota-exercicio-prof');
+            if (!exAtual || !textarea) return;
+
+            const exId = String(exAtual.exerciseId);
+            const texto = textarea.value.trim();
+            comentariosRascunhoModal[exId] = texto;
+
+            const notaSalva = alunoSelecionado?.exerciseGradesMap?.[exId]?.grade;
+            const rawAtual = inputNota ? inputNota.value.trim().replace(',', '.') : '';
+            let notaValida = rawAtual !== '' ? Number(rawAtual) : (typeof notaSalva === 'number' ? notaSalva : NaN);
+
+            if (Number.isFinite(notaValida) && notaValida >= 0 && notaValida <= 10) {
+                if (inputNota && rawAtual === '') {
+                    inputNota.value = String(notaValida);
+                }
+                await salvarNotaExercicioNoModal(false, {
+                    mensagemToastPersonalizada: texto ? 'Comentário salvo com sucesso!' : 'Comentário removido e nota atualizada!'
+                });
+            } else {
+                fecharPainelComentarioDossie();
+                atualizarBotaoComentarioNoModal(exId);
+                mostrarToast('Comentário guardado! Informe a nota (0–10) e clique em Salvar para publicar ao aluno.', 'info');
+            }
+        };
     }
 
     const btnSalvarNotaExercicioEl = $('btnSalvarNotaExercicio');
@@ -6971,8 +7316,11 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                         ? `<span class="d-inline-flex align-items-center justify-content-center">${isMelhor ? '<i class="fas fa-star text-warning mr-1" title="Melhor Tempo do Aluno"></i>' : ''}<strong>${formatarTempo(sub.executionTime)}</strong></span>`
                         : `<span class="text-muted">-</span>`;
 
+                    tr.dataset.subid = String(sub._id || '');
+                    tr.dataset.createdat = sub.createdAt ? new Date(sub.createdAt).toISOString() : '';
+
                     tr.innerHTML = `
-                        <td class="text-left align-middle">${statusBadge}</td>
+                        <td class="text-left align-middle">${statusBadge}<span class="slot-badge-avaliacao-sub"></span></td>
                         <td class="text-center align-middle">${tempoFormat}</td>
                         <td class="text-center align-middle text-muted small">${dataFormat}</td>
                         <td class="text-center align-middle">
@@ -6984,6 +7332,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                     `;
                     tbodySubmissoes.appendChild(tr);
                 });
+                atualizarBadgesAvaliacaoTabelaModal(exAtual);
             }
         }
 

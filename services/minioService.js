@@ -134,16 +134,16 @@ async function arquivarSubmissao(userId, activityId, exerciseId, code, caminhoPr
     // Filtra estritamente os arquivos de código (.c) para contar as submissões reais
     const arquivosCodigo = objetos.filter(obj => obj && obj.name && obj.name.endsWith('.c'));
 
-    // Normaliza o caminho do arquivo mais rápido protegido contra exclusão
-    const pathNormalizado = (caminhoProtegido && caminhoProtegido !== 'NOVO')
-        ? caminhoProtegido.replace(/^\/+/, '')
-        : null;
+    // Normaliza caminhos protegidos contra exclusão (ex.: mais rápido e submissão avaliada pelo professor)
+    const listaProtegidaBruta = Array.isArray(caminhoProtegido) ? caminhoProtegido : [caminhoProtegido];
+    const pathsProtegidos = new Set(
+        listaProtegidaBruta
+            .filter(p => typeof p === 'string' && p.trim() && p !== 'NOVO')
+            .map(p => p.replace(/^\/+/, ''))
+    );
 
-    // Candidatos à exclusão nunca incluem o código mais rápido do aluno
-    const candidatosRemocao = arquivosCodigo.filter(obj => {
-        if (!pathNormalizado) return true;
-        return obj.name !== pathNormalizado;
-    });
+    // Candidatos à exclusão nunca incluem arquivos protegidos do aluno
+    const candidatosRemocao = arquivosCodigo.filter(obj => !pathsProtegidos.has(obj.name));
 
     const limiteMinio = MAX_SUBMISSION_HISTORY + 1;
 
