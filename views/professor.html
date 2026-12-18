@@ -24,6 +24,15 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/eclipse.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/idea.min.css">
     <link rel="stylesheet" href="/css/cm-themes-extra.css?v=20261209_1">
+    <script>
+        (function () {
+            try {
+                if (localStorage.getItem('codecheck_ui_theme') === 'dark') {
+                    document.documentElement.setAttribute('data-theme', 'dark');
+                }
+            } catch (e) { }
+        })();
+    </script>
 
     <style>
         html,
@@ -672,6 +681,38 @@
             background-color: #f8fbff !important;
         }
 
+        .linha-aviso-qualidade-cm {
+            background-color: rgba(245, 158, 11, 0.22) !important;
+        }
+
+        .card-inspecao-pendencias {
+            background-color: #fff8e1;
+            border: 1px solid #f59e0b !important;
+            color: #92400e;
+            border-radius: 8px;
+        }
+
+        .card-inspecao-pendencias .item-aviso-inspecao {
+            background-color: #ffffff;
+            border: 1px solid #fde68a;
+            border-left: 4px solid #f59e0b;
+            border-radius: 6px;
+            padding: 8px 10px;
+        }
+
+        .btn-inspecionar-aviso {
+            color: #92400e;
+            border-color: #f59e0b;
+            background-color: #fffbeb;
+        }
+
+        .btn-inspecionar-aviso:hover,
+        .btn-inspecionar-aviso:focus {
+            color: #78350f;
+            background-color: #fef3c7;
+            border-color: #d97706;
+        }
+
         .dossie-tabela-envios-scroll {
             flex: 1 1 auto;
             min-height: 170px;
@@ -1145,9 +1186,122 @@
             border-radius: 0 6px 6px 0;
         }
 
-        .prof-ia-subbox .custom-checkbox .custom-control-label {
+        .prof-ia-subbox .custom-checkbox .custom-control-label,
+        .prof-ia-subbox .custom-switch .custom-control-label {
             font-size: 0.83rem;
             line-height: 1.35;
+        }
+
+        .prof-qw-item {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .prof-qw-item .custom-checkbox,
+        .prof-qw-item .custom-switch {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .prof-rule-actions {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        .prof-qw-help {
+            background: transparent;
+            border: none;
+            padding: 0;
+            margin-top: 0;
+            width: 22px;
+            height: 22px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            line-height: 1;
+            flex-shrink: 0;
+            color: #64748b;
+            font-size: 0.9rem;
+            cursor: help;
+            transition: color 0.15s ease;
+        }
+
+        .prof-qw-help.btn-ia-warmth-popover {
+            cursor: pointer;
+        }
+
+        .prof-ia-warmth-popover {
+            max-width: 390px;
+            z-index: 1085;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
+        }
+
+        .prof-ia-warmth-popover .popover-header {
+            background: #f8fafc;
+            color: #0f172a;
+            font-size: 0.84rem;
+            font-weight: 700;
+            border-bottom: 1px solid #e2e8f0;
+            border-radius: 10px 10px 0 0;
+            padding: 8px 12px;
+        }
+
+        .prof-ia-warmth-popover .popover-body {
+            max-height: 360px;
+            overflow-y: auto;
+            padding: 10px 12px;
+            font-size: 0.8rem;
+            line-height: 1.48;
+        }
+
+        .prof-qw-help:hover,
+        .prof-qw-help:focus {
+            color: #0056b3;
+            outline: none;
+        }
+
+        .prof-qw-help:focus-visible {
+            outline: 2px solid #93c5fd;
+            outline-offset: 2px;
+            border-radius: 50%;
+        }
+
+        .prof-qw-tooltip {
+            z-index: 1080;
+        }
+
+        .prof-qw-tooltip .tooltip-inner {
+            max-width: 260px;
+            padding: 7px 10px;
+            text-align: left;
+            font-size: 0.78rem;
+            line-height: 1.4;
+            background-color: #1e293b;
+            color: #f8fafc;
+            border-radius: 6px;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22);
+        }
+
+        .prof-qw-tooltip.bs-tooltip-left .arrow::before {
+            border-left-color: #1e293b;
+        }
+
+        .prof-qw-tooltip.bs-tooltip-right .arrow::before {
+            border-right-color: #1e293b;
+        }
+
+        .prof-qw-tooltip.bs-tooltip-top .arrow::before {
+            border-top-color: #1e293b;
+        }
+
+        .prof-qw-tooltip.bs-tooltip-bottom .arrow::before {
+            border-bottom-color: #1e293b;
         }
 
         .prof-ia-warmth-row {
@@ -1169,19 +1323,6 @@
             font-size: 0.83rem;
             line-height: 1.3;
             margin-bottom: 0;
-        }
-
-        .prof-ia-desc-wrap .alert {
-            font-size: 0.8rem;
-            line-height: 1.48;
-            padding: 8px 10px;
-            border-radius: 6px;
-            overflow-wrap: break-word;
-        }
-
-        .prof-ia-desc-wrap ul {
-            margin-bottom: 0;
-            padding-left: 1.15rem;
         }
 
         .lista-num-box {
@@ -1293,6 +1434,7 @@
 
         .top-bar-brand-cell {
             justify-self: end;
+            padding-right: 54px;
         }
 
         #professorTabs {
@@ -1615,9 +1757,15 @@
             color: #9a3412;
         }
     </style>
+    <link rel="stylesheet" href="/css/dark-theme.css?v=20261218_5">
 </head>
 
 <body class="bg-light">
+    <button type="button" id="btnToggleThemeProf" class="btn-theme-toggle-floating"
+        data-theme-toggle aria-pressed="false" title="Mudar para tema escuro"
+        aria-label="Mudar para tema escuro">
+        <i class="fas fa-moon" aria-hidden="true"></i>
+    </button>
 
     <div class="container-fluid px-2 prof-main-wrapper">
         <div id="setup-professor">
@@ -1969,23 +2117,13 @@
                                                                             Ativar Guia de Estruturas Básicas
                                                                         </label>
                                                                     </div>
-                                                                    <button type="button"
-                                                                        class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
-                                                                        data-target="#desc-guia-estruturas"
-                                                                        aria-expanded="false"
-                                                                        title="Mostrar ou ocultar explicação">
-                                                                        <i class="fas fa-chevron-down"></i>
+                                                                    <button type="button" class="prof-qw-help"
+                                                                        aria-label="Explicação: Ativar Guia de Estruturas Básicas"
+                                                                        data-toggle="tooltip" data-placement="left"
+                                                                        data-container="body"
+                                                                        title="Disponibiliza ao estudante um catálogo de consulta rápida com a sintaxe e exemplos das estruturas fundamentais de C (entrada/saída, laços, condicionais, vetores e funções), sem fornecer soluções prontas.">
+                                                                        <i class="fas fa-question-circle"></i>
                                                                     </button>
-                                                                </div>
-                                                                <div id="desc-guia-estruturas"
-                                                                    class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0 prof-config-desc"
-                                                                    style="display: none; border-radius: 6px; line-height: 1.5;">
-                                                                    Disponibiliza ao estudante um catálogo de consulta
-                                                                    rápida com a sintaxe e exemplos das estruturas
-                                                                    fundamentais da linguagem ativa (entrada/saída,
-                                                                    laços, condicionais, vetores e funções), sem
-                                                                    fornecer soluções prontas. Você pode testar a
-                                                                    visualização pelo Modo Aluno.
                                                                 </div>
                                                             </div>
 
@@ -2004,12 +2142,12 @@
                                                                             Limite de Tentativas por Exercício
                                                                         </label>
                                                                     </div>
-                                                                    <button type="button"
-                                                                        class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
-                                                                        data-target="#desc-limite-tentativas"
-                                                                        aria-expanded="false"
-                                                                        title="Mostrar ou ocultar explicação">
-                                                                        <i class="fas fa-chevron-down"></i>
+                                                                    <button type="button" class="prof-qw-help"
+                                                                        aria-label="Explicação: Limite de Tentativas por Exercício"
+                                                                        data-toggle="tooltip" data-placement="left"
+                                                                        data-container="body"
+                                                                        title="Limita o número máximo de submissões avaliadas por exercício ao valor definido. Ao atingir o limite, novas respostas para aquele exercício são bloqueadas.">
+                                                                        <i class="fas fa-question-circle"></i>
                                                                     </button>
                                                                 </div>
                                                                 <div id="box-tentativas"
@@ -2023,14 +2161,6 @@
                                                                         class="form-control form-control-sm text-center font-weight-bold"
                                                                         min="1" value="3" onwheel="this.blur()"
                                                                         style="width: 72px; border: 1px solid #dee2e6; border-radius: 6px;">
-                                                                </div>
-                                                                <div id="desc-limite-tentativas"
-                                                                    class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0 prof-config-desc"
-                                                                    style="display: none; border-radius: 6px; line-height: 1.5;">
-                                                                    Limita o número máximo de submissões avaliadas por
-                                                                    exercício ao valor definido. Ao atingir o limite, o
-                                                                    envio de novas respostas para aquele exercício é
-                                                                    bloqueado.
                                                                 </div>
                                                             </div>
 
@@ -2049,12 +2179,12 @@
                                                                             Tempo Limite da Atividade
                                                                         </label>
                                                                     </div>
-                                                                    <button type="button"
-                                                                        class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
-                                                                        data-target="#desc-tempo-atividade"
-                                                                        aria-expanded="false"
-                                                                        title="Mostrar ou ocultar explicação">
-                                                                        <i class="fas fa-chevron-down"></i>
+                                                                    <button type="button" class="prof-qw-help"
+                                                                        aria-label="Explicação: Tempo Limite da Atividade"
+                                                                        data-toggle="tooltip" data-placement="left"
+                                                                        data-container="body"
+                                                                        title="Exibe um cronômetro regressivo assim que o aluno inicia a atividade. Após o término do tempo, novas submissões são bloqueadas.">
+                                                                        <i class="fas fa-question-circle"></i>
                                                                     </button>
                                                                 </div>
                                                                 <div id="box-tempo-atividade"
@@ -2069,14 +2199,6 @@
                                                                         min="5" max="720" step="5" value="60"
                                                                         onwheel="this.blur()"
                                                                         style="width: 85px; border: 1px solid #dee2e6; border-radius: 6px;">
-                                                                </div>
-                                                                <div id="desc-tempo-atividade"
-                                                                    class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0 prof-config-desc"
-                                                                    style="display: none; border-radius: 6px; line-height: 1.5;">
-                                                                    Assim que o aluno iniciar a atividade, um cronômetro
-                                                                    regressivo será exibido na tela. Após o término do
-                                                                    tempo, não será mais possível enviar novas
-                                                                    submissões.
                                                                 </div>
                                                             </div>
 
@@ -2095,23 +2217,26 @@
                                                                             Ativar suporte com IA
                                                                         </label>
                                                                     </div>
-                                                                    <button type="button"
-                                                                        class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
-                                                                        data-target="#desc-suporte-ia"
-                                                                        aria-expanded="false"
-                                                                        title="Mostrar ou ocultar explicação">
-                                                                        <i class="fas fa-chevron-down"></i>
-                                                                    </button>
-                                                                </div>
-                                                                <div id="desc-suporte-ia"
-                                                                    class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0 prof-config-desc"
-                                                                    style="display: none; border-radius: 6px; line-height: 1.5;">
-                                                                    Permite que o estudante solicite uma dica orientada
-                                                                    sempre que ocorrer um erro de compilação, execução
-                                                                    ou falha nos casos de teste após compilar o código.
+                                                                    <div class="prof-rule-actions">
+                                                                        <button type="button"
+                                                                            id="btn-toggle-box-suporte-ia"
+                                                                            class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
+                                                                            data-target="#box-suporte-ia"
+                                                                            aria-expanded="false"
+                                                                            title="Personalizar opções da IA">
+                                                                            <i class="fas fa-chevron-down"></i>
+                                                                        </button>
+                                                                        <button type="button" class="prof-qw-help"
+                                                                            aria-label="Explicação: Ativar suporte com IA"
+                                                                            data-toggle="tooltip" data-placement="left"
+                                                                            data-container="body"
+                                                                            title="Permite que o estudante solicite uma dica orientada pela IA local sempre que ocorrer erro de compilação, execução, falha nos testes ou avisos no código.">
+                                                                            <i class="fas fa-question-circle"></i>
+                                                                        </button>
+                                                                    </div>
                                                                 </div>
                                                                 <div id="box-suporte-ia" class="prof-ia-subbox"
-                                                                    style="display: block;">
+                                                                    style="display: none;">
                                                                     <div class="d-flex align-items-center flex-wrap"
                                                                         style="gap: 16px;">
                                                                         <div class="custom-control custom-checkbox">
@@ -2137,7 +2262,7 @@
                                                                     </div>
                                                                     <div class="d-flex align-items-center flex-wrap mt-2"
                                                                         style="gap: 10px;">
-                                                                        <div class="custom-control custom-checkbox">
+                                                                        <div class="custom-control custom-switch">
                                                                             <input type="checkbox"
                                                                                 class="custom-control-input"
                                                                                 id="chk-ia-limit-hints">
@@ -2173,115 +2298,165 @@
                                                                                     <option value="3">3</option>
                                                                                 </select>
                                                                             </div>
-                                                                            <button type="button"
-                                                                                class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
-                                                                                data-target="#desc-ia-aquecimento"
-                                                                                aria-expanded="false"
-                                                                                title="Mostrar ou ocultar explicação">
-                                                                                <i class="fas fa-chevron-down"></i>
+                                                                            <span class="d-inline-flex align-items-center"
+                                                                                data-toggle="tooltip" data-placement="top"
+                                                                                title="Clique para ver o que cada temperatura libera">
+                                                                                <button type="button"
+                                                                                    class="prof-qw-help btn-ia-warmth-popover"
+                                                                                    aria-label="Como funciona a temperatura da IA">
+                                                                                    <i class="fas fa-question-circle"></i>
+                                                                                </button>
+                                                                            </span>
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+
+                                                            <hr class="my-2">
+
+                                                            <div>
+                                                                <div class="d-flex align-items-center justify-content-between"
+                                                                    style="gap: 8px;">
+                                                                    <div class="custom-control custom-switch">
+                                                                        <input type="checkbox"
+                                                                            class="custom-control-input"
+                                                                            id="chk-avisos-qualidade" checked>
+                                                                        <label
+                                                                            class="custom-control-label font-weight-bold text-dark cursor-pointer mb-0"
+                                                                            for="chk-avisos-qualidade">
+                                                                            Validar Avisos de Código
+                                                                        </label>
+                                                                    </div>
+                                                                    <div class="prof-rule-actions">
+                                                                        <button type="button"
+                                                                            id="btn-toggle-box-avisos-qualidade"
+                                                                            class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
+                                                                            data-target="#box-avisos-qualidade"
+                                                                            aria-expanded="false"
+                                                                            title="Escolher verificações ativas">
+                                                                            <i class="fas fa-chevron-down"></i>
+                                                                        </button>
+                                                                        <button type="button" class="prof-qw-help"
+                                                                            aria-label="Explicação: Validar Avisos de Código"
+                                                                            data-toggle="tooltip" data-placement="left"
+                                                                            data-container="body"
+                                                                            title="Quando ativado, códigos que passam em todos os testes mas apresentam os alertas selecionados não são aceitos ainda e recebem o status amarelo Testes Validados com Pendências.">
+                                                                            <i class="fas fa-question-circle"></i>
+                                                                        </button>
+                                                                    </div>
+                                                                </div>
+                                                                <div id="box-avisos-qualidade" class="prof-ia-subbox"
+                                                                    style="display: none;">
+                                                                    <div class="mb-2 pb-2 border-bottom">
+                                                                        <div class="prof-qw-item">
+                                                                            <div class="custom-control custom-switch">
+                                                                                <input type="checkbox" class="custom-control-input"
+                                                                                    id="chk-qw-show-hints" checked>
+                                                                                <label class="custom-control-label small font-weight-bold text-dark cursor-pointer"
+                                                                                    for="chk-qw-show-hints">
+                                                                                    Exibir dicas automáticas dos avisos
+                                                                                </label>
+                                                                            </div>
+                                                                            <button type="button" class="prof-qw-help" aria-label="Explicação: exibir dicas automáticas dos avisos"
+                                                                                data-toggle="tooltip" data-placement="left" data-container="body"
+                                                                                title="Quando marcado, mostra ao aluno a explicação didática de cada aviso. Se desmarcado, exibe apenas a linha e o alerta técnico do compilador/memória.">
+                                                                                <i class="fas fa-question-circle"></i>
                                                                             </button>
                                                                         </div>
-                                                                        <div id="desc-ia-aquecimento"
-                                                                            class="mt-2 prof-ia-desc-wrap"
-                                                                            style="display: none;">
-                                                                            <div class="alert alert-warning py-2 px-3 small mt-0 mb-2"
-                                                                                style="border-radius: 6px; line-height: 1.5;">
-                                                                                <i
-                                                                                    class="fas fa-exclamation-triangle mr-1"></i>
-                                                                                <strong>Atenção: como funciona a
-                                                                                    temperatura da
-                                                                                    IA:</strong> A temperatura define
-                                                                                até qual grau de
-                                                                                detalhamento a IA pode avançar caso o
-                                                                                aluno fique
-                                                                                travado consecutivamente no mesmo
-                                                                                problema (iniciando
-                                                                                sempre na <strong>Temperatura
-                                                                                    1</strong>). A cada pedido
-                                                                                de dica, a IA analisa o histórico de
-                                                                                erros anteriores do
-                                                                                aluno naquele exercício: enquanto ele
-                                                                                persistir no
-                                                                                mesmo erro, o auxílio sobe gradualmente
-                                                                                até o limite
-                                                                                escolhido acima; assim que a IA
-                                                                                identifica que o aluno
-                                                                                resolveu aquele ponto, ou caso o erro
-                                                                                mude para outra
-                                                                                linha, estrutura ou etapa, a temperatura
-                                                                                é resetada
-                                                                                automaticamente para <strong>1</strong>.
+                                                                    </div>
+                                                                    <div class="small text-muted font-weight-bold mb-2">
+                                                                        Verificações ativas ao aprovar nos testes:
+                                                                    </div>
+                                                                    <div class="d-flex flex-column" style="gap: 6px;">
+                                                                        <div class="prof-qw-item">
+                                                                            <div class="custom-control custom-checkbox">
+                                                                                <input type="checkbox" class="custom-control-input"
+                                                                                    id="chk-qw-uninitialized" checked>
+                                                                                <label class="custom-control-label small font-weight-bold text-dark cursor-pointer"
+                                                                                    for="chk-qw-uninitialized">
+                                                                                    Variável usada sem valor inicial
+                                                                                </label>
                                                                             </div>
-                                                                            <div class="alert alert-info py-2 px-3 small border-0 mb-0"
-                                                                                style="border-radius: 6px; line-height: 1.55;">
-                                                                                <div class="font-weight-bold mb-1">
-                                                                                    <i
-                                                                                        class="fas fa-info-circle mr-1"></i>
-                                                                                    O que cada
-                                                                                    temperatura libera:
-                                                                                </div>
-                                                                                <ul class="mb-0 pl-3">
-                                                                                    <li class="mb-1">
-                                                                                        <strong>Temperatura 1:</strong>
-                                                                                        Fornece apenas
-                                                                                        diagnóstico conceitual e lógico
-                                                                                        detalhado
-                                                                                        explicando o motivo do erro e os
-                                                                                        passos de
-                                                                                        raciocínio para corrigi-lo,
-                                                                                        <strong>sem mostrar
-                                                                                            nenhum trecho de código ou
-                                                                                            sintaxe em
-                                                                                            C</strong>.
-                                                                                    </li>
-                                                                                    <li class="mb-1">
-                                                                                        <strong>Temperatura 2:</strong>
-                                                                                        Se o aluno
-                                                                                        persistir consecutivamente no
-                                                                                        mesmo erro, quando
-                                                                                        identifica dificuldade de
-                                                                                        sintaxe ou estrutura,
-                                                                                        exibe um <strong>exemplo
-                                                                                            genérico e isolado da
-                                                                                            estrutura</strong> com
-                                                                                        explicação de suas
-                                                                                        partes; quando o erro é apenas
-                                                                                        lógico, aprofunda
-                                                                                        o diagnóstico rastreando o fluxo
-                                                                                        com um exemplo
-                                                                                        de entrada, <strong>sem entregar
-                                                                                            o código
-                                                                                            corrigido</strong>.
-                                                                                    </li>
-                                                                                    <li>
-                                                                                        <strong>Temperatura 3:</strong>
-                                                                                        Se o aluno
-                                                                                        <strong>já tiver iniciado o
-                                                                                            código</strong> e
-                                                                                        continuar preso no mesmo erro
-                                                                                        após as dicas
-                                                                                        anteriores, a IA monta um
-                                                                                        <strong>esqueleto
-                                                                                            parcial comentado com
-                                                                                            lacunas para
-                                                                                            completar</strong> (ex.:
-                                                                                        <code>/* complete a
-                                                                                            condição aqui */</code>) a
-                                                                                        partir do trecho
-                                                                                        escrito pelo próprio aluno,
-                                                                                        indicando como
-                                                                                        organizar a estrutura no código
-                                                                                        dele
-                                                                                        <strong>sem nunca entregar a
-                                                                                            solução
-                                                                                            pronta</strong> (caso o
-                                                                                        editor ainda esteja
-                                                                                        vazio/intocado, limita-se ao
-                                                                                        exemplo genérico da
-                                                                                        Temperatura 2).
-                                                                                    </li>
-                                                                                </ul>
+                                                                            <button type="button" class="prof-qw-help" aria-label="Explicação da verificação: variável usada sem valor inicial"
+                                                                                data-toggle="tooltip" data-placement="left" data-container="body"
+                                                                                title="Detecta quando o aluno lê ou usa uma variável antes de atribuir um valor inicial. Serve para evitar leitura de lixo de memória e falhas imprevisíveis no programa.">
+                                                                                <i class="fas fa-question-circle"></i>
+                                                                            </button>
+                                                                        </div>
+                                                                        <div class="prof-qw-item">
+                                                                            <div class="custom-control custom-checkbox">
+                                                                                <input type="checkbox" class="custom-control-input"
+                                                                                    id="chk-qw-return-type" checked>
+                                                                                <label class="custom-control-label small font-weight-bold text-dark cursor-pointer"
+                                                                                    for="chk-qw-return-type">
+                                                                                    Função sem <code>return</code> em algum caminho
+                                                                                </label>
                                                                             </div>
+                                                                            <button type="button" class="prof-qw-help" aria-label="Explicação da verificação: função sem return em algum caminho"
+                                                                                data-toggle="tooltip" data-placement="left" data-container="body"
+                                                                                title="Detecta funções com tipo de retorno (como int ou float) que podem terminar sem executar return. Serve para evitar retorno indefinido e bugs silenciosos.">
+                                                                                <i class="fas fa-question-circle"></i>
+                                                                            </button>
+                                                                        </div>
+                                                                        <div class="prof-qw-item">
+                                                                            <div class="custom-control custom-checkbox">
+                                                                                <input type="checkbox" class="custom-control-input"
+                                                                                    id="chk-qw-unused-variable" checked>
+                                                                                <label class="custom-control-label small font-weight-bold text-dark cursor-pointer"
+                                                                                    for="chk-qw-unused-variable">
+                                                                                    Variável declarada e não utilizada
+                                                                                </label>
+                                                                            </div>
+                                                                            <button type="button" class="prof-qw-help" aria-label="Explicação da verificação: variável declarada e não utilizada"
+                                                                                data-toggle="tooltip" data-placement="left" data-container="body"
+                                                                                title="Detecta variáveis criadas no código que nunca chegam a ser usadas. Serve para manter o código limpo e identificar possíveis esquecimentos na lógica.">
+                                                                                <i class="fas fa-question-circle"></i>
+                                                                            </button>
+                                                                        </div>
+                                                                        <div class="prof-qw-item">
+                                                                            <div class="custom-control custom-checkbox">
+                                                                                <input type="checkbox" class="custom-control-input"
+                                                                                    id="chk-qw-sign-compare" checked>
+                                                                                <label class="custom-control-label small font-weight-bold text-dark cursor-pointer"
+                                                                                    for="chk-qw-sign-compare">
+                                                                                    Comparação entre tipos incompatíveis (<code>int</code> / <code>unsigned</code>)
+                                                                                </label>
+                                                                            </div>
+                                                                            <button type="button" class="prof-qw-help" aria-label="Explicação da verificação: comparação entre tipos incompatíveis"
+                                                                                data-toggle="tooltip" data-placement="left" data-container="body"
+                                                                                title="Detecta comparações entre inteiros com sinal (int) e sem sinal (unsigned/size_t, como strlen). Serve para evitar erros de conversão quando há valores negativos.">
+                                                                                <i class="fas fa-question-circle"></i>
+                                                                            </button>
+                                                                        </div>
+                                                                        <div class="prof-qw-item">
+                                                                            <div class="custom-control custom-checkbox">
+                                                                                <input type="checkbox" class="custom-control-input"
+                                                                                    id="chk-qw-shadow" checked>
+                                                                                <label class="custom-control-label small font-weight-bold text-dark cursor-pointer"
+                                                                                    for="chk-qw-shadow">
+                                                                                    Variável com nome repetido (sombreamento)
+                                                                                </label>
+                                                                            </div>
+                                                                            <button type="button" class="prof-qw-help" aria-label="Explicação da verificação: variável com nome repetido"
+                                                                                data-toggle="tooltip" data-placement="left" data-container="body"
+                                                                                title="Detecta quando uma variável interna reutiliza o mesmo nome de outra já declarada fora do bloco. Serve para evitar confusão sobre qual variável está sendo alterada.">
+                                                                                <i class="fas fa-question-circle"></i>
+                                                                            </button>
+                                                                        </div>
+                                                                        <div class="prof-qw-item">
+                                                                            <div class="custom-control custom-checkbox">
+                                                                                <input type="checkbox" class="custom-control-input"
+                                                                                    id="chk-qw-missing-free" checked>
+                                                                                <label class="custom-control-label small font-weight-bold text-dark cursor-pointer"
+                                                                                    for="chk-qw-missing-free">
+                                                                                    Memória alocada sem <code>free()</code> (<code>malloc</code> / <code>calloc</code>)
+                                                                                </label>
+                                                                            </div>
+                                                                            <button type="button" class="prof-qw-help" aria-label="Explicação da verificação: memória alocada sem free"
+                                                                                data-toggle="tooltip" data-placement="left" data-container="body"
+                                                                                title="Verifica se toda memória alocada dinamicamente (malloc, calloc ou realloc) foi liberada com free(). Serve para ensinar boas práticas e evitar vazamentos de memória.">
+                                                                                <i class="fas fa-question-circle"></i>
+                                                                            </button>
                                                                         </div>
                                                                     </div>
                                                                 </div>
@@ -2508,7 +2683,7 @@
         <div id="area-preview" style="display: none; position: relative;">
             <div class="d-flex flex-column h-100">
                 <div class="mb-2 flex-shrink-0 d-flex align-items-center justify-content-between flex-wrap"
-                    style="gap: 10px;">
+                    style="gap: 10px; padding-right: 54px;">
                     <button type="button" id="btnVoltarConfig" class="btn btn-warning shadow-sm font-weight-bold">
                         <i class="fas fa-arrow-left mr-1"></i> Voltar para Configurações
                     </button>
@@ -2518,6 +2693,7 @@
                         <span id="badge-regra-guia-preview" class="preview-regra-chip d-none"></span>
                         <span id="badge-regra-tentativas-preview" class="preview-regra-chip d-none"></span>
                         <span id="badge-regra-tempo-preview" class="preview-regra-chip d-none"></span>
+                        <span id="badge-regra-avisos-preview" class="preview-regra-chip d-none"></span>
                         <span id="badge-temp-ia-preview" class="preview-regra-chip preview-regra-chip-ia d-none">
                             <i id="icone-temp-ia-preview" class="fas fa-thermometer-half text-warning"></i>
                             <span id="texto-temp-ia-preview">IA: Temp. máx. 3</span>
@@ -2604,6 +2780,25 @@
                                         <i class="fas fa-lock mr-1 text-secondary"></i> Tornar exercício privado
                                     </label>
                                 </div>
+                            </div>
+                        </div>
+
+                        <div class="card p-3 mb-3 bg-light border rounded">
+                            <div class="d-flex align-items-center justify-content-between" style="gap: 8px;">
+                                <div class="custom-control custom-switch mb-0">
+                                    <input type="checkbox" class="custom-control-input"
+                                        id="modal-enable-quality-warnings" checked>
+                                    <label class="custom-control-label font-weight-bold text-dark cursor-pointer mb-0"
+                                        for="modal-enable-quality-warnings">
+                                        Validar Avisos de Código
+                                    </label>
+                                </div>
+                                <button type="button" class="prof-qw-help"
+                                    aria-label="Explicação: Validar Avisos de Código"
+                                    data-toggle="tooltip" data-placement="left" data-container="body"
+                                    title="Quando ativado, códigos que passam em todos os testes mas apresentam alertas do GCC ou memória alocada sem free() não são aceitos ainda e recebem o status amarelo Testes Validados com Pendências. Se desativado, passam direto como Aceito.">
+                                    <i class="fas fa-question-circle"></i>
+                                </button>
                             </div>
                         </div>
 
@@ -3156,19 +3351,12 @@
                                         Ativar Guia de Estruturas Básicas
                                     </label>
                                 </div>
-                                <button type="button" class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
-                                    data-target="#modal-ativ-desc-guia-estruturas" aria-expanded="false"
-                                    title="Mostrar ou ocultar explicação">
-                                    <i class="fas fa-chevron-down"></i>
+                                <button type="button" class="prof-qw-help"
+                                    aria-label="Explicação: Ativar Guia de Estruturas Básicas"
+                                    data-toggle="tooltip" data-placement="left" data-container="body"
+                                    title="Disponibiliza ao estudante um catálogo de consulta rápida com a sintaxe e exemplos das estruturas fundamentais de C (entrada/saída, laços, condicionais, vetores e funções), sem fornecer soluções prontas.">
+                                    <i class="fas fa-question-circle"></i>
                                 </button>
-                            </div>
-                            <div id="modal-ativ-desc-guia-estruturas"
-                                class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0"
-                                style="display: none; border-radius: 6px; line-height: 1.5;">
-                                Disponibiliza ao estudante um catálogo de consulta rápida com a sintaxe e exemplos das
-                                estruturas fundamentais da linguagem ativa (entrada/saída, laços, condicionais, vetores
-                                e funções), sem fornecer soluções prontas. Você pode testar a visualização pelo Modo
-                                Aluno.
                             </div>
                         </div>
 
@@ -3182,18 +3370,12 @@
                                         Usar Sistema de Notas (exibir valor das questões ao aluno)
                                     </label>
                                 </div>
-                                <button type="button" class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
-                                    data-target="#modal-ativ-desc-sistema-notas" aria-expanded="false"
-                                    title="Mostrar ou ocultar explicação">
-                                    <i class="fas fa-chevron-down"></i>
+                                <button type="button" class="prof-qw-help"
+                                    aria-label="Explicação: Usar Sistema de Notas"
+                                    data-toggle="tooltip" data-placement="left" data-container="body"
+                                    title="Exibe acima do editor quantos pontos cada questão vale (escala de 10 pts) e mostra ao aluno a nota proporcional após a correção (ex.: 3/5).">
+                                    <i class="fas fa-question-circle"></i>
                                 </button>
-                            </div>
-                            <div id="modal-ativ-desc-sistema-notas"
-                                class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0"
-                                style="display: none; border-radius: 6px; line-height: 1.5;">
-                                Quando ativado, os alunos visualizam acima do editor quantos pontos cada questão vale
-                                (escala total de 10 pts) e, após a correção, recebem a nota proporcional ao valor da
-                                questão (ex.: 3/5).
                             </div>
                         </div>
 
@@ -3206,10 +3388,11 @@
                                         Limite de Tentativas por Exercício
                                     </label>
                                 </div>
-                                <button type="button" class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
-                                    data-target="#modal-ativ-desc-tentativas" aria-expanded="false"
-                                    title="Mostrar ou ocultar explicação">
-                                    <i class="fas fa-chevron-down"></i>
+                                <button type="button" class="prof-qw-help"
+                                    aria-label="Explicação: Limite de Tentativas por Exercício"
+                                    data-toggle="tooltip" data-placement="left" data-container="body"
+                                    title="Limita o número máximo de submissões avaliadas por exercício ao valor definido. Ao atingir o limite, novas respostas para aquele exercício são bloqueadas.">
+                                    <i class="fas fa-question-circle"></i>
                                 </button>
                             </div>
                             <div id="modal-ativ-box-tentativas" class="align-items-center ml-4 mt-2"
@@ -3222,12 +3405,6 @@
                                     class="form-control form-control-sm text-center font-weight-bold" min="1" value="3"
                                     onwheel="this.blur()" style="width: 75px;">
                             </div>
-                            <div id="modal-ativ-desc-tentativas"
-                                class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0"
-                                style="display: none; border-radius: 6px; line-height: 1.5;">
-                                Limita o número máximo de submissões avaliadas por exercício ao valor definido. Ao
-                                atingir o limite, o envio de novas respostas para aquele exercício é bloqueado.
-                            </div>
                         </div>
 
                         <div class="card p-3 bg-light border rounded">
@@ -3239,10 +3416,11 @@
                                         Tempo Limite para Realização da Atividade
                                     </label>
                                 </div>
-                                <button type="button" class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
-                                    data-target="#modal-ativ-desc-tempo" aria-expanded="false"
-                                    title="Mostrar ou ocultar explicação">
-                                    <i class="fas fa-chevron-down"></i>
+                                <button type="button" class="prof-qw-help"
+                                    aria-label="Explicação: Tempo Limite para Realização da Atividade"
+                                    data-toggle="tooltip" data-placement="left" data-container="body"
+                                    title="Exibe um cronômetro regressivo assim que o aluno inicia a atividade. Após o término do tempo, novas submissões são bloqueadas.">
+                                    <i class="fas fa-question-circle"></i>
                                 </button>
                             </div>
                             <div id="modal-ativ-box-tempo" class="align-items-center ml-4 mt-2" style="display: none;">
@@ -3252,11 +3430,6 @@
                                 <input type="number" id="modal-ativ-input-tempo"
                                     class="form-control form-control-sm text-center font-weight-bold" min="5" max="720"
                                     step="5" value="60" onwheel="this.blur()" style="width: 85px;">
-                            </div>
-                            <div id="modal-ativ-desc-tempo" class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0"
-                                style="display: none; border-radius: 6px; line-height: 1.5;">
-                                Assim que o aluno iniciar a atividade, um cronômetro regressivo será exibido na tela.
-                                Após o término do tempo, não será mais possível enviar novas submissões.
                             </div>
                         </div>
 
@@ -3270,19 +3443,22 @@
                                         Ativar suporte com IA
                                     </label>
                                 </div>
-                                <button type="button" class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
-                                    data-target="#modal-ativ-desc-suporte-ia" aria-expanded="false"
-                                    title="Mostrar ou ocultar explicação">
-                                    <i class="fas fa-chevron-down"></i>
-                                </button>
+                                <div class="prof-rule-actions">
+                                    <button type="button" id="modal-ativ-btn-toggle-box-suporte-ia"
+                                        class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
+                                        data-target="#modal-ativ-box-suporte-ia" aria-expanded="false"
+                                        title="Personalizar opções da IA">
+                                        <i class="fas fa-chevron-down"></i>
+                                    </button>
+                                    <button type="button" class="prof-qw-help"
+                                        aria-label="Explicação: Ativar suporte com IA"
+                                        data-toggle="tooltip" data-placement="left" data-container="body"
+                                        title="Permite que o estudante solicite uma dica orientada pela IA local sempre que ocorrer erro de compilação, execução, falha nos testes ou avisos no código.">
+                                        <i class="fas fa-question-circle"></i>
+                                    </button>
+                                </div>
                             </div>
-                            <div id="modal-ativ-desc-suporte-ia"
-                                class="alert alert-info py-2 px-3 small border-0 mt-2 mb-0"
-                                style="display: none; border-radius: 6px; line-height: 1.5;">
-                                Permite que o estudante solicite uma dica orientada sempre que ocorrer um erro de
-                                compilação, execução ou falha nos casos de teste após compilar o código.
-                            </div>
-                            <div id="modal-ativ-box-suporte-ia" class="ml-4 mt-2" style="display: block;">
+                            <div id="modal-ativ-box-suporte-ia" class="ml-4 mt-2" style="display: none;">
                                 <div class="d-flex align-items-center flex-wrap" style="gap: 16px;">
                                     <div class="custom-control custom-checkbox">
                                         <input type="checkbox" class="custom-control-input"
@@ -3304,7 +3480,7 @@
                                     </div>
                                 </div>
                                 <div class="d-flex align-items-center flex-wrap mt-2" style="gap: 10px;">
-                                    <div class="custom-control custom-checkbox">
+                                    <div class="custom-control custom-switch">
                                         <input type="checkbox" class="custom-control-input"
                                             id="modal-ativ-chk-ia-limit-hints">
                                         <label
@@ -3335,70 +3511,156 @@
                                                 <option value="3">3</option>
                                             </select>
                                         </div>
-                                        <button type="button"
-                                            class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
-                                            data-target="#modal-ativ-desc-ia-aquecimento" aria-expanded="false"
-                                            title="Mostrar ou ocultar explicação">
-                                            <i class="fas fa-chevron-down"></i>
+                                        <span class="d-inline-flex align-items-center"
+                                            data-toggle="tooltip" data-placement="top"
+                                            title="Clique para ver o que cada temperatura libera">
+                                            <button type="button"
+                                                class="prof-qw-help btn-ia-warmth-popover"
+                                                aria-label="Como funciona a temperatura da IA">
+                                                <i class="fas fa-question-circle"></i>
+                                            </button>
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card p-3 mt-3 bg-light border rounded">
+                            <div class="d-flex align-items-center justify-content-between" style="gap: 8px;">
+                                <div class="custom-control custom-switch mb-0">
+                                    <input type="checkbox" class="custom-control-input"
+                                        id="modal-ativ-chk-avisos-qualidade" checked>
+                                    <label class="custom-control-label font-weight-bold text-dark cursor-pointer mb-0"
+                                        for="modal-ativ-chk-avisos-qualidade">
+                                        Validar Avisos de Código
+                                    </label>
+                                </div>
+                                <div class="prof-rule-actions">
+                                    <button type="button" id="modal-ativ-btn-toggle-box-avisos-qualidade"
+                                        class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
+                                        data-target="#modal-ativ-box-avisos-qualidade" aria-expanded="false"
+                                        title="Escolher verificações ativas">
+                                        <i class="fas fa-chevron-down"></i>
+                                    </button>
+                                    <button type="button" class="prof-qw-help"
+                                        aria-label="Explicação: Validar Avisos de Código"
+                                        data-toggle="tooltip" data-placement="left" data-container="body"
+                                        title="Quando ativado, códigos que passam em todos os testes mas apresentam os alertas selecionados não são aceitos ainda e recebem o status amarelo Testes Validados com Pendências.">
+                                        <i class="fas fa-question-circle"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div id="modal-ativ-box-avisos-qualidade" class="ml-4 mt-2" style="display: none;">
+                                <div class="mb-2 pb-2 border-bottom">
+                                    <div class="prof-qw-item">
+                                        <div class="custom-control custom-switch">
+                                            <input type="checkbox" class="custom-control-input"
+                                                id="modal-ativ-chk-qw-show-hints" checked>
+                                            <label class="custom-control-label small font-weight-bold text-dark cursor-pointer"
+                                                for="modal-ativ-chk-qw-show-hints">
+                                                Exibir dicas automáticas dos avisos
+                                            </label>
+                                        </div>
+                                        <button type="button" class="prof-qw-help" aria-label="Explicação: exibir dicas automáticas dos avisos"
+                                            data-toggle="tooltip" data-placement="left" data-container="body"
+                                            title="Quando marcado, mostra ao aluno a explicação didática de cada aviso. Se desmarcado, exibe apenas a linha e o alerta técnico do compilador/memória.">
+                                            <i class="fas fa-question-circle"></i>
                                         </button>
                                     </div>
-                                    <div id="modal-ativ-desc-ia-aquecimento" class="mt-2" style="display: none;">
-                                        <div class="alert alert-warning py-2 px-3 small mt-0 mb-2"
-                                            style="border-radius: 6px; line-height: 1.5;">
-                                            <i class="fas fa-exclamation-triangle mr-1"></i>
-                                            <strong>Atenção: como funciona a temperatura da IA:</strong> A temperatura
-                                            define até qual grau de detalhamento a IA pode avançar caso o aluno fique
-                                            travado
-                                            consecutivamente no mesmo problema (iniciando sempre na <strong>Temperatura
-                                                1</strong>). A cada pedido de dica, a IA analisa o histórico de erros
-                                            anteriores do aluno naquele exercício: enquanto ele persistir no mesmo erro,
-                                            o
-                                            auxílio sobe gradualmente até o limite escolhido acima; assim que a IA
-                                            identifica que o aluno resolveu aquele ponto, ou caso o erro mude para outra
-                                            linha, estrutura ou etapa, a temperatura é resetada automaticamente para
-                                            <strong>1</strong>.
+                                </div>
+                                <div class="small text-muted font-weight-bold mb-2">
+                                    Verificações ativas ao aprovar nos testes:
+                                </div>
+                                <div class="d-flex flex-column" style="gap: 6px;">
+                                    <div class="prof-qw-item">
+                                        <div class="custom-control custom-checkbox">
+                                            <input type="checkbox" class="custom-control-input"
+                                                id="modal-ativ-chk-qw-uninitialized" checked>
+                                            <label class="custom-control-label small font-weight-bold text-dark cursor-pointer"
+                                                for="modal-ativ-chk-qw-uninitialized">
+                                                Variável usada sem valor inicial
+                                            </label>
                                         </div>
-                                        <div class="alert alert-info py-2 px-3 small border-0 mb-0"
-                                            style="border-radius: 6px; line-height: 1.55;">
-                                            <div class="font-weight-bold mb-1">
-                                                <i class="fas fa-info-circle mr-1"></i> O que cada temperatura libera:
-                                            </div>
-                                            <ul class="mb-0 pl-3">
-                                                <li class="mb-1">
-                                                    <strong>Temperatura 1:</strong> Fornece apenas diagnóstico
-                                                    conceitual e
-                                                    lógico detalhado explicando o motivo do erro e os passos de
-                                                    raciocínio
-                                                    para corrigi-lo, <strong>sem mostrar nenhum trecho de código ou
-                                                        sintaxe
-                                                        em C</strong>.
-                                                </li>
-                                                <li class="mb-1">
-                                                    <strong>Temperatura 2:</strong> Se o aluno persistir
-                                                    consecutivamente no
-                                                    mesmo erro, quando identifica dificuldade de sintaxe ou estrutura,
-                                                    exibe
-                                                    um <strong>exemplo genérico e isolado da estrutura</strong> com
-                                                    explicação de suas partes; quando o erro é apenas lógico, aprofunda
-                                                    o
-                                                    diagnóstico rastreando o fluxo com um exemplo de entrada,
-                                                    <strong>sem
-                                                        entregar o código corrigido</strong>.
-                                                </li>
-                                                <li>
-                                                    <strong>Temperatura 3:</strong> Se o aluno <strong>já tiver iniciado
-                                                        o
-                                                        código</strong> e continuar preso no mesmo erro após as dicas
-                                                    anteriores, a IA monta um <strong>esqueleto parcial comentado com
-                                                        lacunas para completar</strong> (ex.: <code>/* complete a condição
-                                                        aqui */</code>) a partir do trecho escrito pelo próprio aluno,
-                                                    indicando como organizar a estrutura no código dele <strong>sem
-                                                        nunca
-                                                        entregar a solução pronta</strong> (caso o editor ainda esteja
-                                                    vazio/intocado, limita-se ao exemplo genérico da Temperatura 2).
-                                                </li>
-                                            </ul>
+                                        <button type="button" class="prof-qw-help" aria-label="Explicação da verificação: variável usada sem valor inicial"
+                                            data-toggle="tooltip" data-placement="left" data-container="body"
+                                            title="Detecta quando o aluno lê ou usa uma variável antes de atribuir um valor inicial. Serve para evitar leitura de lixo de memória e falhas imprevisíveis no programa.">
+                                            <i class="fas fa-question-circle"></i>
+                                        </button>
+                                    </div>
+                                    <div class="prof-qw-item">
+                                        <div class="custom-control custom-checkbox">
+                                            <input type="checkbox" class="custom-control-input"
+                                                id="modal-ativ-chk-qw-return-type" checked>
+                                            <label class="custom-control-label small font-weight-bold text-dark cursor-pointer"
+                                                for="modal-ativ-chk-qw-return-type">
+                                                Função sem <code>return</code> em algum caminho
+                                            </label>
                                         </div>
+                                        <button type="button" class="prof-qw-help" aria-label="Explicação da verificação: função sem return em algum caminho"
+                                            data-toggle="tooltip" data-placement="left" data-container="body"
+                                            title="Detecta funções com tipo de retorno (como int ou float) que podem terminar sem executar return. Serve para evitar retorno indefinido e bugs silenciosos.">
+                                            <i class="fas fa-question-circle"></i>
+                                        </button>
+                                    </div>
+                                    <div class="prof-qw-item">
+                                        <div class="custom-control custom-checkbox">
+                                            <input type="checkbox" class="custom-control-input"
+                                                id="modal-ativ-chk-qw-unused-variable" checked>
+                                            <label class="custom-control-label small font-weight-bold text-dark cursor-pointer"
+                                                for="modal-ativ-chk-qw-unused-variable">
+                                                Variável declarada e não utilizada
+                                            </label>
+                                        </div>
+                                        <button type="button" class="prof-qw-help" aria-label="Explicação da verificação: variável declarada e não utilizada"
+                                            data-toggle="tooltip" data-placement="left" data-container="body"
+                                            title="Detecta variáveis criadas no código que nunca chegam a ser usadas. Serve para manter o código limpo e identificar possíveis esquecimentos na lógica.">
+                                            <i class="fas fa-question-circle"></i>
+                                        </button>
+                                    </div>
+                                    <div class="prof-qw-item">
+                                        <div class="custom-control custom-checkbox">
+                                            <input type="checkbox" class="custom-control-input"
+                                                id="modal-ativ-chk-qw-sign-compare" checked>
+                                            <label class="custom-control-label small font-weight-bold text-dark cursor-pointer"
+                                                for="modal-ativ-chk-qw-sign-compare">
+                                                Comparação entre tipos incompatíveis (<code>int</code> / <code>unsigned</code>)
+                                            </label>
+                                        </div>
+                                        <button type="button" class="prof-qw-help" aria-label="Explicação da verificação: comparação entre tipos incompatíveis"
+                                            data-toggle="tooltip" data-placement="left" data-container="body"
+                                            title="Detecta comparações entre inteiros com sinal (int) e sem sinal (unsigned/size_t, como strlen). Serve para evitar erros de conversão quando há valores negativos.">
+                                            <i class="fas fa-question-circle"></i>
+                                        </button>
+                                    </div>
+                                    <div class="prof-qw-item">
+                                        <div class="custom-control custom-checkbox">
+                                            <input type="checkbox" class="custom-control-input"
+                                                id="modal-ativ-chk-qw-shadow" checked>
+                                            <label class="custom-control-label small font-weight-bold text-dark cursor-pointer"
+                                                for="modal-ativ-chk-qw-shadow">
+                                                Variável com nome repetido (sombreamento)
+                                            </label>
+                                        </div>
+                                        <button type="button" class="prof-qw-help" aria-label="Explicação da verificação: variável com nome repetido"
+                                            data-toggle="tooltip" data-placement="left" data-container="body"
+                                            title="Detecta quando uma variável interna reutiliza o mesmo nome de outra já declarada fora do bloco. Serve para evitar confusão sobre qual variável está sendo alterada.">
+                                            <i class="fas fa-question-circle"></i>
+                                        </button>
+                                    </div>
+                                    <div class="prof-qw-item">
+                                        <div class="custom-control custom-checkbox">
+                                            <input type="checkbox" class="custom-control-input"
+                                                id="modal-ativ-chk-qw-missing-free" checked>
+                                            <label class="custom-control-label small font-weight-bold text-dark cursor-pointer"
+                                                for="modal-ativ-chk-qw-missing-free">
+                                                Memória alocada sem <code>free()</code> (<code>malloc</code> / <code>calloc</code>)
+                                            </label>
+                                        </div>
+                                        <button type="button" class="prof-qw-help" aria-label="Explicação da verificação: memória alocada sem free"
+                                            data-toggle="tooltip" data-placement="left" data-container="body"
+                                            title="Verifica se toda memória alocada dinamicamente (malloc, calloc ou realloc) foi liberada com free(). Serve para ensinar boas práticas e evitar vazamentos de memória.">
+                                            <i class="fas fa-question-circle"></i>
+                                        </button>
                                     </div>
                                 </div>
                             </div>
@@ -3433,23 +3695,17 @@
                                 <p class="small text-muted mb-0">
                                     Distribua quanto vale cada questão na nota final da lista (padrão soma 10 pts).
                                 </p>
-                                <button type="button"
-                                    class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
-                                    data-target="#desc-valor-questoes-modal"
-                                    aria-expanded="false"
-                                    title="Mostrar ou ocultar explicação">
-                                    <i class="fas fa-chevron-down"></i>
+                                <button type="button" class="prof-qw-help"
+                                    aria-label="Explicação: Valor das Questões"
+                                    data-toggle="tooltip" data-placement="bottom" data-container="body"
+                                    title="Defina quantos pontos cada questão vale na lista (padrão soma 10 pts, ex.: 1.5 e 8.5). Na correção, cada questão vale de 0 a 10 e a nota final é calculada proporcionalmente na escala de 0 a 10.">
+                                    <i class="fas fa-question-circle"></i>
                                 </button>
                             </div>
                             <button type="button" id="btnIgualarPesosModalLista"
                                 class="btn btn-outline-secondary btn-igualar-pontos">
                                 <i class="fas fa-equals"></i> Dividir Igualmente (10 pts)
                             </button>
-                        </div>
-                        <div id="desc-valor-questoes-modal"
-                            class="alert alert-info py-2 px-3 small border-0 mb-2 prof-config-desc"
-                            style="display: none; border-radius: 6px; line-height: 1.5;">
-                            Defina quantos pontos cada questão vale na lista (por exemplo, <strong>1.5 pts</strong> e <strong>8.5 pts</strong> para somar 10). Na tela de correção, cada questão continua sendo avaliada de <strong>0 a 10</strong>: se o aluno tirar 10 em uma questão que vale 1.5 pts, ele garante 1.5 pts na nota final. Caso a soma fique diferente de 10 ou alguma questão seja removida depois, o sistema recalcula proporcionalmente para manter a nota final na escala 0 a 10.
                         </div>
                         <div id="container-pesos-lista-ativa" class="border rounded bg-light p-2"
                             style="max-height: 360px; overflow-y: auto;"></div>
@@ -3509,11 +3765,14 @@
                                                 Próximo <i class="fas fa-chevron-right ml-1"></i>
                                             </button>
                                         </div>
-                                        <div class="d-flex justify-content-center align-items-center mt-1 small text-muted"
+                                        <div class="d-flex justify-content-center align-items-center mt-1 small text-muted flex-wrap"
                                             style="gap: 14px; font-size: 0.76rem;">
                                             <span><span class="badge badge-success mr-1"
                                                     style="width: 9px; height: 9px; padding: 0; border-radius: 50%; display: inline-block;"></span>
                                                 Resolvido</span>
+                                            <span><span class="badge mr-1"
+                                                    style="width: 9px; height: 9px; padding: 0; border-radius: 50%; display: inline-block; background-color: #f59e0b;"></span>
+                                                Com Pendências</span>
                                             <span><span class="badge badge-danger mr-1"
                                                     style="width: 9px; height: 9px; padding: 0; border-radius: 50%; display: inline-block;"></span>
                                                 Tentativa Incorreta</span>
@@ -3962,6 +4221,45 @@
 
     </div>
 
+    <template id="tpl-popover-ia-temperatura">
+        <div class="alert alert-warning py-2 px-3 small mt-0 mb-2" style="border-radius: 6px; line-height: 1.5;">
+            <i class="fas fa-exclamation-triangle mr-1"></i>
+            <strong>Atenção: como funciona a temperatura da IA:</strong> A temperatura define até qual grau de
+            detalhamento a IA pode avançar caso o aluno fique travado consecutivamente no mesmo problema (iniciando
+            sempre na <strong>Temperatura 1</strong>). A cada pedido de dica, a IA analisa o histórico de erros
+            anteriores do aluno naquele exercício: enquanto ele persistir no mesmo erro, o auxílio sobe gradualmente
+            até o limite escolhido; assim que a IA identifica que o aluno resolveu aquele ponto, ou caso o erro mude
+            para outra linha, estrutura ou etapa, a temperatura é resetada automaticamente para <strong>1</strong>.
+        </div>
+        <div class="alert alert-info py-2 px-3 small border-0 mb-0" style="border-radius: 6px; line-height: 1.55;">
+            <div class="font-weight-bold mb-1">
+                <i class="fas fa-info-circle mr-1"></i> O que cada temperatura libera:
+            </div>
+            <ul class="mb-0 pl-3">
+                <li class="mb-1">
+                    <strong>Temperatura 1:</strong> Fornece apenas diagnóstico conceitual e lógico detalhado explicando
+                    o motivo do erro e os passos de raciocínio para corrigi-lo, <strong>sem mostrar nenhum trecho de
+                    código ou sintaxe em C</strong>.
+                </li>
+                <li class="mb-1">
+                    <strong>Temperatura 2:</strong> Se o aluno persistir consecutivamente no mesmo erro, quando
+                    identifica dificuldade de sintaxe ou estrutura, exibe um <strong>exemplo genérico e isolado da
+                    estrutura</strong> com explicação de suas partes; quando o erro é apenas lógico, aprofunda o
+                    diagnóstico rastreando o fluxo com um exemplo de entrada, <strong>sem entregar o código
+                    corrigido</strong>.
+                </li>
+                <li>
+                    <strong>Temperatura 3:</strong> Se o aluno <strong>já tiver iniciado o código</strong> e continuar
+                    preso no mesmo erro após as dicas anteriores, a IA monta um <strong>esqueleto parcial comentado com
+                    lacunas para completar</strong> (ex.: <code>/* complete a condição aqui */</code>) a partir do
+                    trecho escrito pelo próprio aluno, indicando como organizar a estrutura no código dele <strong>sem
+                    nunca entregar a solução pronta</strong> (caso o editor ainda esteja vazio/intocado, limita-se ao
+                    exemplo genérico da Temperatura 2).
+                </li>
+            </ul>
+        </div>
+    </template>
+
     <div id="toast-container"></div>
     <script src="https://cdn.jsdelivr.net/npm/jquery@3.5.1/dist/jquery.slim.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js"></script>
@@ -3970,7 +4268,8 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js"></script>
     <script src="/js/cmSyntaxC.js?v=20261209_2"></script>
     <script src="/js/funcaoC.js?v=20261114_2"></script>
-    <script src="/js/professor.js?v=20261214_2"></script>
+    <script src="/js/professor.js?v=20261218_2"></script>
+    <script src="/js/themeToggle.js?v=20261218_2"></script>
 </body>
 
 </html>

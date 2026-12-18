@@ -24,6 +24,16 @@ const ActivityConfigSchema = new mongoose.Schema({
     },
     enableSyntaxGuide: { type: Boolean, default: true },
     useGradingSystem: { type: Boolean, default: false },
+    enableQualityWarnings: { type: Boolean, default: true },
+    showQualityWarningHints: { type: Boolean, default: true },
+    qualityWarningRules: {
+        uninitialized: { type: Boolean, default: true },
+        returnType: { type: Boolean, default: true },
+        unusedVariable: { type: Boolean, default: true },
+        signCompare: { type: Boolean, default: true },
+        shadow: { type: Boolean, default: true },
+        missingFree: { type: Boolean, default: true }
+    },
     ltiAgsContext: { type: mongoose.Schema.Types.Mixed, default: null },
     updatedAt: { type: Date, default: Date.now }
 });

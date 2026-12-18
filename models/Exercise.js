@@ -27,6 +27,7 @@ const ExerciseSchema = new mongoose.Schema({
     templateCode: { type: String, default: null },
     functionSignature: { type: String, default: null },
     floatPrecision: { type: Number, default: 2 },
+    enableQualityWarnings: { type: Boolean, default: true },
     tests: [{
         input: { type: String, default: '' },
         output: { type: String, default: '' },

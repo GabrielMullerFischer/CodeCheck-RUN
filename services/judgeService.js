@@ -84,14 +84,21 @@ function adquirirTravaUsuario(containerName) {
     const uid = extrairUserId(containerName);
     if (!uid) return true;
     const agora = Date.now();
+    if (activeUsers.size > 100) {
+        for (const [key, ts] of activeUsers.entries()) {
+            if (!ts || (agora - ts) >= USER_LOCK_TTL_MS) {
+                activeUsers.delete(key);
+            }
+        }
+    }
     const lockTime = activeUsers.get(uid);
 
-    // Se o usuário já está executando e o bloqueio tem MENOS de 5 minutos, bloqueia segunda compilação
+    // Se o usuário já está executando e o bloqueio tem MENOS de 45 segundos, bloqueia segunda compilação
     if (lockTime && (agora - lockTime < USER_LOCK_TTL_MS)) {
         return false;
     }
 
-    // Se não existia ou se já ultrapassou os 5 minutos (auto-destrava contra travamentos), libera e renova
+    // Se não existia ou se já ultrapassou os 45 segundos (auto-destrava contra travamentos), libera e renova
     activeUsers.set(uid, agora);
     return true;
 }
@@ -718,6 +725,31 @@ function validarCodigoExercicio(code, exercicio) {
 // Mapa de (userId + exercício) -> ordem atual dos índices de casos de teste ocultos.
 // Mantém a mesma ordem enquanto o aluno erra e só reembaralha quando ele acerta (Accepted).
 const ordemTestesOcultosMap = new Map();
+const ORDEM_TESTES_TTL_MS = 6 * 60 * 60 * 1000;
+const MAX_ORDEM_TESTES_ENTRIES = 2000;
+
+function limparOrdemTestesOcultos(agora = Date.now()) {
+    for (const [k, entry] of ordemTestesOcultosMap.entries()) {
+        if (!entry || !Array.isArray(entry.ordem) || (agora - (entry.updatedAt || 0)) > ORDEM_TESTES_TTL_MS) {
+            ordemTestesOcultosMap.delete(k);
+        }
+    }
+    while (ordemTestesOcultosMap.size >= MAX_ORDEM_TESTES_ENTRIES) {
+        const maisAntigo = ordemTestesOcultosMap.keys().next().value;
+        if (!maisAntigo) break;
+        ordemTestesOcultosMap.delete(maisAntigo);
+    }
+}
+
+function definirOrdemTestesOcultos(chave, ordem) {
+    if (!chave || !Array.isArray(ordem)) return;
+    const agora = Date.now();
+    if (ordemTestesOcultosMap.size >= MAX_ORDEM_TESTES_ENTRIES) {
+        limparOrdemTestesOcultos(agora);
+    }
+    ordemTestesOcultosMap.delete(chave);
+    ordemTestesOcultosMap.set(chave, { ordem, updatedAt: agora });
+}
 
 function embaralharArray(lista) {
     const copia = [...lista];
@@ -760,7 +792,15 @@ function prepararTestesOrdenados(array, chaveOrdem = null) {
     }
 
     const indicesOcultosAtuais = ocultos.map(t => t.originalIndex);
-    let ordemSalva = ordemTestesOcultosMap.get(chaveOrdem);
+    const agora = Date.now();
+    const registroOrdem = ordemTestesOcultosMap.get(chaveOrdem);
+    const registroExpirado = registroOrdem && (agora - (registroOrdem.updatedAt || 0)) > ORDEM_TESTES_TTL_MS;
+    if (registroExpirado) {
+        ordemTestesOcultosMap.delete(chaveOrdem);
+    }
+    let ordemSalva = (!registroExpirado && registroOrdem && Array.isArray(registroOrdem.ordem))
+        ? registroOrdem.ordem
+        : null;
 
     const ordemValida = Array.isArray(ordemSalva) &&
         ordemSalva.length === indicesOcultosAtuais.length &&
@@ -768,7 +808,9 @@ function prepararTestesOrdenados(array, chaveOrdem = null) {
 
     if (!ordemValida) {
         ordemSalva = embaralharArray(indicesOcultosAtuais);
-        ordemTestesOcultosMap.set(chaveOrdem, ordemSalva);
+        definirOrdemTestesOcultos(chaveOrdem, ordemSalva);
+    } else {
+        registroOrdem.updatedAt = agora;
     }
 
     const mapaPorIndice = new Map(ocultos.map(t => [t.originalIndex, t]));
@@ -791,6 +833,112 @@ function codigoUsaAlocacaoDinamica(code) {
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/\/\/.*$/gm, '');
     return /\b(malloc|calloc|realloc)\s*\(/.test(semComentarios);
+}
+
+const CATALOGO_DICAS_AVISOS_QUALIDADE = {
+    '-Wuninitialized': "Você está usando uma variável antes de atribuir um valor inicial a ela. Em C, isso lê 'lixo de memória' e pode fazer o programa falhar aleatoriamente.",
+    '-Wreturn-type': "Uma função que deveria retornar um valor pode chegar ao final sem executar um `return`. Garanta que todos os caminhos da função retornem o tipo esperado.",
+    '-Wunused-variable': "Você declarou uma variável que nunca foi utilizada. Remova variáveis sem uso para manter o código limpo.",
+    '-Wsign-compare': "Você está comparando um número com sinal (`int`) com um número sem sinal (`unsigned`/`size_t`, como o retorno de `strlen`). Isso pode gerar bugs graves se o valor for negativo.",
+    '-Wshadow': "Você declarou uma variável com o mesmo nome de outra já existente em um escopo externo, o que pode causar confusão sobre qual valor está sendo alterado.",
+    'missing-free': "Você alocou memória dinamicamente (`malloc`/`calloc`), mas não a liberou com `free()`. Todo bloco alocado deve ser liberado após o uso."
+};
+
+const ALLOWED_GCC_WARNING_RULES = new Set([
+    '-Wuninitialized',
+    '-Wreturn-type',
+    '-Wunused-variable',
+    '-Wsign-compare',
+    '-Wshadow'
+]);
+
+const RULE_TO_CONFIG_KEY = {
+    '-Wuninitialized': 'uninitialized',
+    '-Wreturn-type': 'returnType',
+    '-Wunused-variable': 'unusedVariable',
+    '-Wsign-compare': 'signCompare',
+    '-Wshadow': 'shadow',
+    'missing-free': 'missingFree'
+};
+
+function normalizarRegrasQualidade(raw = null) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const lerFlag = (chave) => {
+        const val = src[chave];
+        if (val === undefined || val === null) return true;
+        return val === true || val === 'true';
+    };
+    return {
+        uninitialized: lerFlag('uninitialized'),
+        returnType: lerFlag('returnType'),
+        unusedVariable: lerFlag('unusedVariable'),
+        signCompare: lerFlag('signCompare'),
+        shadow: lerFlag('shadow'),
+        missingFree: lerFlag('missingFree')
+    };
+}
+
+function obterDicaAvisoQualidade(rule) {
+    return CATALOGO_DICAS_AVISOS_QUALIDADE[rule]
+        || 'Revise este trecho apontado pelo compilador para evitar comportamentos inesperados.';
+}
+
+function parsearAvisosGcc(stderrText, enabledRules = null) {
+    if (!stderrText || typeof stderrText !== 'string') return [];
+    const regrasAtivas = (enabledRules && typeof enabledRules === 'object')
+        ? normalizarRegrasQualidade(enabledRules)
+        : null;
+    const linhas = stderrText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+    const avisos = [];
+    const vistos = new Set();
+    const regexAviso = /^(?:.*\/)?main\.c:(\d+):(?:\d+:)?\s*warning:\s*(.+?)\s*\[(-W[a-zA-Z0-9_-]+)(?:=[^\]]*)?\]\s*$/;
+
+    for (const linha of linhas) {
+        const limpo = linha.trim();
+        if (!limpo) continue;
+        const m = limpo.match(regexAviso);
+        if (!m) continue;
+
+        const line = parseInt(m[1], 10);
+        const rawMessage = String(m[2] || '').trim();
+        let rule = String(m[3] || '').trim();
+        if (rule === '-Wmaybe-uninitialized') {
+            rule = '-Wuninitialized';
+        }
+        if (!ALLOWED_GCC_WARNING_RULES.has(rule)) continue;
+        if (regrasAtivas) {
+            const configKey = RULE_TO_CONFIG_KEY[rule];
+            if (configKey && regrasAtivas[configKey] === false) continue;
+        }
+        if (rawMessage.includes('__cc_')) continue;
+
+        const chave = `${rule}:${Number.isFinite(line) ? line : 'null'}:${rawMessage}`;
+        if (vistos.has(chave)) continue;
+        vistos.add(chave);
+
+        avisos.push({
+            rule,
+            line: Number.isFinite(line) ? line : null,
+            rawMessage,
+            didacticHint: obterDicaAvisoQualidade(rule)
+        });
+    }
+
+    return avisos;
+}
+
+function encontrarLinhaPrimeiraAlocacaoDinamica(code) {
+    if (!code || typeof code !== 'string') return null;
+    const semComentarios = code
+        .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ''))
+        .replace(/\/\/.*$/gm, '');
+    const linhas = semComentarios.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+    for (let i = 0; i < linhas.length; i++) {
+        if (/\b(malloc|calloc|realloc)\s*\(/.test(linhas[i])) {
+            return i + 1;
+        }
+    }
+    return null;
 }
 
 function extrairFalhaAuditoriaMemoria(errText) {
@@ -976,37 +1124,78 @@ async function runTests(code, tests, containerName, timeLimitMs, chaveOrdem = nu
         }
         if (token) token.throwIfCancelled();
 
+        const enableQualityWarnings = opcoesExercicio?.enableQualityWarnings !== false;
+        const regrasAtivas = normalizarRegrasQualidade(opcoesExercicio?.qualityWarningRules);
+        const algumaRegraAtiva = Object.values(regrasAtivas).some(Boolean);
         if (
             resultadoFinal &&
             resultadoFinal.status === 'Accepted' &&
-            !opcoesExercicio?.isCustomDebug &&
-            shouldCheckMemoryLeaks(opcoesExercicio) &&
-            codigoUsaAlocacaoDinamica(code) &&
-            testesOrdenados.length > 0
+            !opcoesExercicio?.isCustomDebug
         ) {
-            const memRes = await verificarAuditoriaMemoria(
-                codeParaExecutar,
-                testesOrdenados[0],
-                timeoutAlunoMs,
-                containerName,
-                useOfficialOut,
-                token,
-                harnessCode
-            );
-            if (memRes && memRes.failed) {
+            if (enableQualityWarnings && algumaRegraAtiva) {
+                const qualityWarnings = parsearAvisosGcc(resultadoFinal.warnings || '', regrasAtivas);
+
+                if (
+                    regrasAtivas.missingFree &&
+                    shouldCheckMemoryLeaks(opcoesExercicio) &&
+                    codigoUsaAlocacaoDinamica(code) &&
+                    testesOrdenados.length > 0
+                ) {
+                    const memRes = await verificarAuditoriaMemoria(
+                        codeParaExecutar,
+                        testesOrdenados[0],
+                        timeoutAlunoMs,
+                        containerName,
+                        useOfficialOut,
+                        token,
+                        harnessCode
+                    );
+                    if (memRes && memRes.failed) {
+                        if (memRes.kind === 'heap_overflow') {
+                            resultadoFinal = {
+                                ...resultadoFinal,
+                                status: 'Runtime Error',
+                                details: memRes.details,
+                                percentage: 0,
+                                passedCount: 0
+                            };
+                        } else if (memRes.kind === 'memory_leak') {
+                            qualityWarnings.push({
+                                rule: 'missing-free',
+                                line: encontrarLinhaPrimeiraAlocacaoDinamica(code),
+                                rawMessage: memRes.details,
+                                didacticHint: obterDicaAvisoQualidade('missing-free')
+                            });
+                        }
+                    }
+                }
+
+                if (resultadoFinal.status === 'Accepted') {
+                    if (qualityWarnings.length > 0) {
+                        resultadoFinal = {
+                            ...resultadoFinal,
+                            status: 'Accepted with Warnings',
+                            message: 'Testes Validados com Pendências — Todos os testes passaram, mas a submissão ainda não foi aceita devido a avisos no código.',
+                            qualityWarnings
+                        };
+                    } else {
+                        resultadoFinal = {
+                            ...resultadoFinal,
+                            qualityWarnings: []
+                        };
+                    }
+                }
+            } else {
                 resultadoFinal = {
                     ...resultadoFinal,
-                    status: 'Runtime Error',
-                    details: memRes.details,
-                    percentage: 0,
-                    passedCount: 0
+                    qualityWarnings: []
                 };
             }
         }
 
-        // Quando o aluno acerta todos os testes (Accepted), reembaralha os ocultos para o próximo envio;
+        // Quando o aluno acerta todos os testes (Accepted / Accepted with Warnings), reembaralha os ocultos para o próximo envio;
         // enquanto ele errar, mantém exatamente a mesma ordem sem embaralhar.
-        if (chaveEfetiva && resultadoFinal && resultadoFinal.status === 'Accepted') {
+        if (chaveEfetiva && resultadoFinal && (resultadoFinal.status === 'Accepted' || resultadoFinal.status === 'Accepted with Warnings')) {
             const ocultosIndices = testesOrdenados
                 .filter((t, idx) => {
                     const temAlgumVisivel = testesOrdenados.some(item => item.isVisible === true);
@@ -1015,7 +1204,7 @@ async function runTests(code, tests, containerName, timeLimitMs, chaveOrdem = nu
                 })
                 .map(t => t.originalIndex);
             if (ocultosIndices.length > 1) {
-                ordemTestesOcultosMap.set(chaveEfetiva, embaralharArray(ocultosIndices));
+                definirOrdemTestesOcultos(chaveEfetiva, embaralharArray(ocultosIndices));
             }
         }
 
@@ -1167,9 +1356,10 @@ function gerarScriptSandbox(code, tests, timeLimitMs, useOfficialOut = false, op
     const isLeakCheck = Boolean(options && options.leakCheck);
     const hasHarness = Boolean(options && typeof options.harnessCode === 'string' && options.harnessCode.trim());
     const harnessObjPath = hasHarness ? '/judge/exec_ephemeral/harness.o' : '';
+    const gccQualityFlags = warmPoolService.GCC_QUALITY_FLAGS || '-Wuninitialized -Wreturn-type -Wunused-variable -Wsign-compare -Wshadow';
     const gccCmd = isLeakCheck
-        ? `gcc -Wall main.c ${harnessObjPath ? `${harnessObjPath} ` : ''}/judge/lib/cc_leak_wrap.o -o prog -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free -lm`
-        : `gcc -Wall main.c ${harnessObjPath ? `${harnessObjPath} ` : ''}-o prog -lm`;
+        ? `gcc -Wall ${gccQualityFlags} main.c ${harnessObjPath ? `${harnessObjPath} ` : ''}/judge/lib/cc_leak_wrap.o -o prog -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free -lm`
+        : `gcc -O1 -Wall ${gccQualityFlags} main.c ${harnessObjPath ? `${harnessObjPath} ` : ''}-o prog -lm`;
     const setupHarness = hasHarness
         ? `
 echo "${Buffer.from(options.harnessCode, 'utf-8').toString('base64')}" | base64 -d > "$CTRL_DIR/harness.c"
@@ -1481,6 +1671,7 @@ function processarResultadoSandbox(rawOutput, testsOriginais, timeoutAlunoMs = (
         return {
             status: 'Accepted',
             message: 'Correto!',
+            warnings,
             executionTime: somaTotalTemposMs,
             percentage: 100,
             passedCount,
@@ -1516,6 +1707,29 @@ function processarResultadoSandbox(rawOutput, testsOriginais, timeoutAlunoMs = (
     };
 }
 
+function limparCachesMemoria({ agressivo = false } = {}) {
+    const agora = Date.now();
+    const antesOrdem = ordemTestesOcultosMap.size;
+    const antesUsers = activeUsers.size;
+
+    for (const [key, ts] of activeUsers.entries()) {
+        if (!ts || (agora - ts) >= USER_LOCK_TTL_MS) {
+            activeUsers.delete(key);
+        }
+    }
+
+    if (agressivo) {
+        ordemTestesOcultosMap.clear();
+    } else {
+        limparOrdemTestesOcultos(agora);
+    }
+
+    return {
+        ordemTestesRemovidos: Math.max(0, antesOrdem - ordemTestesOcultosMap.size),
+        activeUsersRemovidos: Math.max(0, antesUsers - activeUsers.size)
+    };
+}
+
 module.exports = {
     runTests,
     prepararExecucao,
@@ -1523,12 +1737,18 @@ module.exports = {
     prepararCodigoPorModo,
     extrairAssinaturaFuncaoC,
     limparComentariosInput,
+    parsearAvisosGcc,
+    normalizarRegrasQualidade,
+    RULE_TO_CONFIG_KEY,
+    CATALOGO_DICAS_AVISOS_QUALIDADE,
+    obterDicaAvisoQualidade,
     processarResultadoSandbox,
     gerarScriptSandbox,
     calcularTamanhoDecodedBase64,
     getMaxSubmissionQueueSize,
     adquirirVagaNaFila,
     liberarVagaNaFila,
+    limparCachesMemoria,
     MAX_OUTPUT_BYTES,
     isAlreadyRunning,
     liberarTravaUsuario,

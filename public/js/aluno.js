@@ -817,6 +817,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             for (let i = 0; i < totalLinhas; i++) {
                 editorCM.removeLineClass(i, 'background', 'linha-erro-cm');
                 editorCM.removeLineClass(i, 'background', 'linha-suspeita-ia-cm');
+                editorCM.removeLineClass(i, 'background', 'linha-aviso-qualidade-cm');
             }
         } catch { }
     }
@@ -831,6 +832,22 @@ document.addEventListener('DOMContentLoaded', async () => {
                 editorCM.addLineClass(num - 1, 'background', 'linha-suspeita-ia-cm');
             }
         });
+    }
+
+    function destacarLinhasAvisoQualidade(linhas) {
+        removerDestaqueErro();
+        if (!Array.isArray(linhas) || linhas.length === 0) return;
+        const totalLinhas = editorCM.lineCount();
+        linhas.forEach((n) => {
+            const num = parseInt(n, 10);
+            if (Number.isInteger(num) && num >= 1 && num <= totalLinhas) {
+                editorCM.addLineClass(num - 1, 'background', 'linha-aviso-qualidade-cm');
+            }
+        });
+    }
+
+    function formatarTextoComCodigoInline(texto) {
+        return escapeHtml(String(texto || '')).replace(/`([^`]+)`/g, '<code>$1</code>');
     }
 
     // =========================================================================
@@ -1446,6 +1463,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         const classesBaseBotao = 'btn btn-sm btn-dica-padrao font-weight-bold shadow-sm px-3 py-1';
+        const ehAvisoQualidade = ultimaFalhaParaIA?.tipoErro === 'quality_warnings';
+        const labelBotaoIA = ehAvisoQualidade ? 'Gerar Dica com IA' : 'Gerar Dica';
 
         // Enquanto estiver na fila ou analisando, esconde o botão de baixo para deixar apenas o indicador superior de status
         if (jobFilaIaAtivo || enviandoRequisicaoIA) {
@@ -1461,7 +1480,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             alternarVisibilidadeLinhaBotaoDica(linhaBtn, false);
             btn.disabled = true;
             btn.className = classesBaseBotao;
-            btn.innerHTML = '<i class="fas fa-lightbulb mr-1"></i> Gerar Dica';
+            btn.innerHTML = `<i class="fas fa-lightbulb mr-1"></i> ${labelBotaoIA}`;
             btn.removeAttribute('title');
             return;
         }
@@ -1471,7 +1490,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (maxHints !== null && restantes <= 0) {
             btn.disabled = true;
             btn.className = classesBaseBotao;
-            btn.innerHTML = '<i class="fas fa-lightbulb mr-1"></i> Gerar Dica';
+            btn.innerHTML = `<i class="fas fa-lightbulb mr-1"></i> ${labelBotaoIA}`;
             btn.title = 'Limite de dicas atingido para este exercício.';
             return;
         }
@@ -1479,8 +1498,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!liberadoPorCompilacao) {
             btn.disabled = true;
             btn.className = classesBaseBotao;
-            btn.innerHTML = '<i class="fas fa-lightbulb mr-1"></i> Gerar Dica';
-            btn.title = 'A dica é liberada apenas uma vez a cada execução errada.';
+            btn.innerHTML = `<i class="fas fa-lightbulb mr-1"></i> ${labelBotaoIA}`;
+            btn.title = ehAvisoQualidade
+                ? 'A dica é liberada uma vez por submissão com avisos.'
+                : 'A dica é liberada apenas uma vez a cada execução errada.';
             return;
         }
 
@@ -1488,7 +1509,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         btn.className = ollamaOffline
             ? `${classesBaseBotao} border-danger`
             : classesBaseBotao;
-        btn.innerHTML = '<i class="fas fa-lightbulb text-warning mr-1"></i> Gerar Dica';
+        btn.innerHTML = `<i class="fas fa-lightbulb text-warning mr-1"></i> ${labelBotaoIA}`;
         btn.removeAttribute('title');
     }
 
@@ -2399,21 +2420,26 @@ document.addEventListener('DOMContentLoaded', async () => {
             detalheBruto.includes('Kubernetes') ||
             detalheBruto.includes('indisponível');
 
+        const ehAceitoComRessalvas = data.status === 'Accepted with Warnings';
         let tipoErroIA = null;
         if (data.status === 'Compilation Error' && configIaAtividade.aiSyntaxHints) {
             tipoErroIA = 'syntax';
-        } else if (data.status !== 'Accepted' && data.status !== 'Compilation Error' && !ehErroInfraGeral && configIaAtividade.aiLogicHints) {
+        } else if (ehAceitoComRessalvas && (configIaAtividade.aiSyntaxHints || configIaAtividade.aiLogicHints)) {
+            tipoErroIA = 'quality_warnings';
+        } else if (data.status !== 'Accepted' && !ehAceitoComRessalvas && data.status !== 'Compilation Error' && !ehErroInfraGeral && configIaAtividade.aiLogicHints) {
             tipoErroIA = 'logic';
         }
 
         let cardDica = '';
-        if (dicaTexto && (data.status === 'Compilation Error' || !tipoErroIA)) {
+        if (dicaTexto && (data.status === 'Compilation Error' || (!tipoErroIA && !ehAceitoComRessalvas))) {
             cardDica = `
                 <div class="alert alert-warning py-2 px-3 mb-2 border-warning shadow-sm text-dark">
                     <i class="fas fa-lightbulb text-warning mr-1"></i> <strong>Dica de possível problema:</strong> ${escapeHtml(dicaTexto)}
                 </div>
             `;
         }
+
+        const listaAvisosQualidade = Array.isArray(data.qualityWarnings) ? data.qualityWarnings : [];
 
         if (tipoErroIA && listaExercicios[indiceAtual]) {
             const temCasoFalho = data.input !== undefined || data.got !== undefined || data.expected !== undefined;
@@ -2426,7 +2452,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 tipoErro: tipoErroIA,
                 logErro: logErroComStatus,
                 percentage: pctAtual,
-                primeiroCasoFalho: temCasoFalho
+                qualityWarnings: ehAceitoComRessalvas ? listaAvisosQualidade : [],
+                primeiroCasoFalho: (temCasoFalho && !ehAceitoComRessalvas)
                     ? {
                         entrada: data.input || '',
                         saidaObtida: data.got || '',
@@ -2438,6 +2465,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             ultimaFalhaParaIA = null;
         }
 
+        const labelBotaoDicaIA = ehAceitoComRessalvas ? 'Gerar Dica com IA' : 'Gerar Dica';
         const mostrarBlocoIA = Boolean(tipoErroIA && indiceSubmissaoAtiva === -1);
         const blocoAcaoIA = mostrarBlocoIA
             ? `
@@ -2445,7 +2473,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <div id="painel-dica-didatica-ia"></div>
                     <div id="linha-botao-gerar-dica" class="d-flex align-items-center flex-wrap" style="gap: 8px;">
                         <button type="button" id="btnAnalisarErroIA" class="btn btn-sm btn-dica-padrao font-weight-bold shadow-sm px-3 py-1" style="font-size: 0.88rem;">
-                            <i class="fas fa-lightbulb text-warning mr-1"></i> Gerar Dica
+                            <i class="fas fa-lightbulb text-warning mr-1"></i> ${labelBotaoDicaIA}
                         </button>
                         <span id="contador-dicas-ia" class="badge badge-light border text-dark font-weight-bold px-2 py-1" style="display: none; font-size: 0.8rem;"></span>
                         <span id="aviso-cota-botao-ia" style="display: none;"></span>
@@ -2454,7 +2482,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             `
             : '';
 
-        const pct = typeof data.percentage === 'number' ? data.percentage : (data.status === 'Accepted' ? 100 : 0);
+        const pct = typeof data.percentage === 'number' ? data.percentage : ((data.status === 'Accepted' || ehAceitoComRessalvas) ? 100 : 0);
         const passed = typeof data.passedCount === 'number' ? data.passedCount : 0;
         const total = typeof data.totalCount === 'number' ? data.totalCount : 0;
 
@@ -2463,7 +2491,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             let badgeClass = 'badge-danger';
             if (data.status === 'Accepted') {
                 badgeClass = 'badge-success text-white';
-            } else if (passed > 0) {
+            } else if (ehAceitoComRessalvas || passed > 0) {
                 badgeClass = 'badge-warning text-dark border';
             }
             badgePorcentagem = `<span class="badge ${badgeClass} font-weight-bold" style="font-size: 0.85rem;"><i class="fas fa-chart-pie mr-1"></i>${pct}% Correto </span>`;
@@ -2496,6 +2524,71 @@ document.addEventListener('DOMContentLoaded', async () => {
                             </span>
                         </div>
                     </div>
+                </div>
+            `;
+        } else if (ehAceitoComRessalvas) {
+            const linhasAvisos = listaAvisosQualidade
+                .map(w => w && typeof w.line === 'number' ? w.line : null)
+                .filter(n => Number.isInteger(n) && n >= 1);
+            if (linhasAvisos.length > 0) {
+                destacarLinhasAvisoQualidade(linhasAvisos);
+            } else {
+                removerDestaqueErro();
+            }
+
+            const dicasOcultasAluno = !!data.hintsHiddenForStudent;
+            const itensAvisosHtml = listaAvisosQualidade.length > 0
+                ? listaAvisosQualidade.map((aviso) => {
+                    const labelLinha = (typeof aviso.line === 'number' && Number.isFinite(aviso.line))
+                        ? `Linha ${aviso.line}`
+                        : 'Geral';
+                    const regraTxt = aviso.rule ? escapeHtml(aviso.rule) : 'aviso';
+                    const textoDicaAviso = dicasOcultasAluno ? '' : (aviso.didacticHint || dicaTexto || '');
+                    const dicaAvisoHtml = textoDicaAviso
+                        ? `<div class="small text-dark" style="line-height: 1.45;">${formatarTextoComCodigoInline(textoDicaAviso)}</div>`
+                        : '';
+                    const rawAvisoTexto = aviso.rawMessage || (dicasOcultasAluno ? 'Aviso detectado nesta linha.' : '');
+                    const rawAvisoHtml = rawAvisoTexto
+                        ? `<div class="text-muted ${dicaAvisoHtml ? 'mt-1' : ''}" style="font-size: 0.78rem; font-family: Consolas, 'Courier New', monospace;">${escapeHtml(rawAvisoTexto)}</div>`
+                        : '';
+                    return `
+                        <div class="item-aviso-qualidade mb-2">
+                            <div class="d-flex align-items-center flex-wrap mb-1" style="gap: 6px;">
+                                <span class="badge badge-warning text-dark font-weight-bold">${escapeHtml(labelLinha)}</span>
+                                <span class="badge badge-light border text-secondary font-weight-bold">${regraTxt}</span>
+                            </div>
+                            ${dicaAvisoHtml}
+                            ${rawAvisoHtml}
+                        </div>
+                    `;
+                }).join('')
+                : (!dicasOcultasAluno && dicaTexto ? `<div class="item-aviso-qualidade mb-2 small text-dark">${formatarTextoComCodigoInline(dicaTexto)}</div>` : '');
+
+            resultDiv.innerHTML = `
+                <div class="alert card-aceito-ressalvas p-3 shadow-sm border">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap mb-2" style="gap: 12px;">
+                        <div class="d-flex align-items-center">
+                            <i class="fas fa-exclamation-triangle mr-3" style="font-size: 1.75rem; color: #f59e0b;"></i>
+                            <div>
+                                <h6 class="font-weight-bold mb-0" style="font-size: 1.05rem; color: #92400e;">
+                                    Testes Validados com Pendências
+                                </h6>
+                                <div class="small" style="color: #92400e;">
+                                    Todos os testes passaram, mas a submissão ainda não foi aceita. Corrija os avisos abaixo para concluir.
+                                </div>
+                            </div>
+                        </div>
+                        <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                            <span class="badge badge-light border text-dark font-weight-bold px-3 py-2 shadow-sm" style="font-size: 0.88rem;">
+                                <i class="fas fa-stopwatch mr-1" style="color: #f59e0b;"></i> ${tempoFormatado}
+                            </span>
+                            <span class="badge badge-status-ressalvas font-weight-bold px-3 py-2 shadow-sm" style="font-size: 0.88rem;">
+                                <i class="fas fa-chart-pie mr-1"></i> ${pct}% Testes • Pendências
+                            </span>
+                        </div>
+                    </div>
+                    ${itensAvisosHtml ? `<div class="mt-2">${itensAvisosHtml}</div>` : ''}
+                    ${blocoAcaoIA ? `<div class="mt-2">${blocoAcaoIA}</div>` : ''}
                 </div>
             `;
         } else if (data.status === 'Compilation Error') {
@@ -3040,7 +3133,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                         const exIdStr = String(exercicioAtual._id);
                         if (data.status === 'Accepted') {
                             mapaStatusQuestoes[exIdStr] = 'accepted';
-                        } else if (mapaStatusQuestoes[exIdStr] !== 'accepted') {
+                        } else if (data.status === 'Accepted with Warnings') {
+                            if (mapaStatusQuestoes[exIdStr] !== 'accepted') {
+                                mapaStatusQuestoes[exIdStr] = 'warning';
+                            }
+                        } else if (mapaStatusQuestoes[exIdStr] !== 'accepted' && mapaStatusQuestoes[exIdStr] !== 'warning') {
                             mapaStatusQuestoes[exIdStr] = 'wrong';
                         }
                         montarNavegacaoMoodle();
@@ -3150,6 +3247,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const status = mapaStatusQuestoes[String(ex._id)];
             let statusClass = '';
             if (status === 'accepted') statusClass = 'status-accepted';
+            else if (status === 'warning') statusClass = 'status-warning';
             else if (status === 'wrong') statusClass = 'status-wrong';
 
             box.className = `moodle-nav-box ${index === indiceAtual ? 'active' : ''} ${statusClass}`;
@@ -3268,8 +3366,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 sub?.isGradedSubmission ||
                 (avaliacaoProfessorAtual?.gradedSubmissionId && String(sub?._id) === String(avaliacaoProfessorAtual.gradedSubmissionId))
             );
-            const badgeCor = sub.isAccepted ? 'text-success' : 'text-danger';
-            const iconStatus = sub.isAccepted ? 'fa-check-circle' : 'fa-times-circle';
+            const ehAvisoQualidadeSub = sub.status === 'Accepted with Warnings';
+            const badgeCor = sub.isAccepted ? 'text-success' : (ehAvisoQualidadeSub ? 'text-warning' : 'text-danger');
+            const iconStatus = sub.isAccepted ? 'fa-check-circle' : (ehAvisoQualidadeSub ? 'fa-exclamation-triangle' : 'fa-times-circle');
 
             if (ehAvaliada) {
                 labelHistoricoSub.innerHTML = `<span class="text-success"><i class="fas fa-award mr-1"></i> Avaliada (${indiceSubmissaoAtiva + 1}/${total})</span>`;
@@ -3860,9 +3959,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 const exIdStr = String(exerciseId);
                 const temAcerto = data.submissoes.some(s => s.isAccepted === true);
+                const temAvisoQualidade = data.submissoes.some(s => s.status === 'Accepted with Warnings');
                 if (temAcerto) {
                     mapaStatusQuestoes[exIdStr] = 'accepted';
-                } else if (mapaStatusQuestoes[exIdStr] !== 'accepted') {
+                } else if (temAvisoQualidade) {
+                    if (mapaStatusQuestoes[exIdStr] !== 'accepted') {
+                        mapaStatusQuestoes[exIdStr] = 'warning';
+                    }
+                } else if (mapaStatusQuestoes[exIdStr] !== 'accepted' && mapaStatusQuestoes[exIdStr] !== 'warning') {
                     mapaStatusQuestoes[exIdStr] = 'wrong';
                 }
                 montarNavegacaoMoodle();

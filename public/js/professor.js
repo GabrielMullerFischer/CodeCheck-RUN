@@ -73,6 +73,9 @@ document.addEventListener('DOMContentLoaded', () => {
             alvo.classList.remove('d-none');
             alvo.style.display = proximoAberto ? 'block' : 'none';
             atualizarEstadoBotaoExplicacao(btn, proximoAberto);
+            if (!proximoAberto && window.jQuery && typeof window.jQuery.fn.popover === 'function') {
+                window.jQuery(alvo).find('.btn-ia-warmth-popover').popover('hide');
+            }
         });
     }
 
@@ -88,6 +91,7 @@ document.addEventListener('DOMContentLoaded', () => {
             badgeRegraGuiaPreview: $('badge-regra-guia-preview'),
             badgeRegraTentativasPreview: $('badge-regra-tentativas-preview'),
             badgeRegraTempoPreview: $('badge-regra-tempo-preview'),
+            badgeRegraAvisosPreview: $('badge-regra-avisos-preview'),
             badgeTempIaPreview: $('badge-temp-ia-preview'),
             iconeTempIaPreview: $('icone-temp-ia-preview'),
             textoTempIaPreview: $('texto-temp-ia-preview'),
@@ -130,6 +134,7 @@ document.addEventListener('DOMContentLoaded', () => {
             inputTempoAtividade: $('input-tempo-atividade'),
             chkGuiaEstruturas: $('chk-guia-estruturas'),
             chkSuporteIA: $('chk-suporte-ia'),
+            btnToggleBoxSuporteIA: $('btn-toggle-box-suporte-ia'),
             boxSuporteIA: $('box-suporte-ia'),
             chkIaSyntax: $('chk-ia-syntax'),
             chkIaLogic: $('chk-ia-logic'),
@@ -147,6 +152,7 @@ document.addEventListener('DOMContentLoaded', () => {
             modalAtivChkGuiaEstruturas: $('modal-ativ-chk-guia-estruturas'),
             modalAtivChkSistemaNotas: $('modal-ativ-chk-sistema-notas'),
             modalAtivChkSuporteIA: $('modal-ativ-chk-suporte-ia'),
+            modalAtivBtnToggleBoxSuporteIA: $('modal-ativ-btn-toggle-box-suporte-ia'),
             modalAtivBoxSuporteIA: $('modal-ativ-box-suporte-ia'),
             modalAtivChkIaSyntax: $('modal-ativ-chk-ia-syntax'),
             modalAtivChkIaLogic: $('modal-ativ-chk-ia-logic'),
@@ -244,7 +250,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const {
         setupProfessor, areaPreview, iframeAluno, btnVoltarConfig,
         barraRegrasPreviewProf, badgeRegraGuiaPreview, badgeRegraTentativasPreview, badgeRegraTempoPreview,
-        badgeTempIaPreview, iconeTempIaPreview, textoTempIaPreview,
+        badgeRegraAvisosPreview, badgeTempIaPreview, iconeTempIaPreview, textoTempIaPreview,
         tabGerenciarLink, tabArquivosLink, subtabMinhasListasLink, subtabMeusExerciciosLink
     } = dom.layout;
     const {
@@ -259,11 +265,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const {
         chkLimiteTentativas, boxTentativas, inputMaxTentativas, chkTempoAtividade,
         boxTempoAtividade, inputTempoAtividade, chkGuiaEstruturas, chkSuporteIA,
-        boxSuporteIA, chkIaSyntax, chkIaLogic, chkIaLimitHints, boxIaMaxHints,
+        btnToggleBoxSuporteIA, boxSuporteIA, chkIaSyntax, chkIaLogic, chkIaLimitHints, boxIaMaxHints,
         inputIaMaxHints, selectIaMaxWarmth, badgeCotaIA, modalAtivChkTentativas,
         modalAtivBoxTentativas, modalAtivInputTentativas, modalAtivChkTempo,
         modalAtivBoxTempo, modalAtivInputTempo, modalAtivChkGuiaEstruturas, modalAtivChkSistemaNotas,
-        modalAtivChkSuporteIA, modalAtivBoxSuporteIA, modalAtivChkIaSyntax,
+        modalAtivChkSuporteIA, modalAtivBtnToggleBoxSuporteIA, modalAtivBoxSuporteIA, modalAtivChkIaSyntax,
         modalAtivChkIaLogic, modalAtivChkIaLimitHints, modalAtivBoxIaMaxHints,
         modalAtivInputIaMaxHints, modalAtivSelectIaMaxWarmth, btnSalvarConfigAtividadeModal
     } = dom.regrasAtividade;
@@ -706,6 +712,32 @@ int main() {
     }
 
     let editorInspecaoCM = null;
+    let linhasAvisoInspecaoDestacadas = [];
+    function limparDestaqueLinhasInspecao() {
+        if (!editorInspecaoCM || linhasAvisoInspecaoDestacadas.length === 0) {
+            linhasAvisoInspecaoDestacadas = [];
+            return;
+        }
+        linhasAvisoInspecaoDestacadas.forEach(handle => {
+            try {
+                editorInspecaoCM.removeLineClass(handle, 'background', 'linha-aviso-qualidade-cm');
+            } catch (_) { }
+        });
+        linhasAvisoInspecaoDestacadas = [];
+    }
+    function destacarLinhasAvisoInspecao(linhas) {
+        limparDestaqueLinhasInspecao();
+        if (!editorInspecaoCM || !Array.isArray(linhas) || linhas.length === 0) return;
+        const totalLinhas = editorInspecaoCM.lineCount();
+        const vistas = new Set();
+        linhas.forEach(n => {
+            const num = Number(n);
+            if (!Number.isInteger(num) || num < 1 || num > totalLinhas || vistas.has(num)) return;
+            vistas.add(num);
+            const handle = editorInspecaoCM.addLineClass(num - 1, 'background', 'linha-aviso-qualidade-cm');
+            if (handle) linhasAvisoInspecaoDestacadas.push(handle);
+        });
+    }
     if (textareaInspecao && window.CodeMirror) {
         editorInspecaoCM = CodeMirror.fromTextArea(textareaInspecao, {
             mode: 'text/x-csrc',
@@ -1416,11 +1448,32 @@ int main() {
         return (n === 1 || n === 2 || n === 3) ? n : 2;
     }
 
-    function configurarToggleSuporteIA(chkMaster, box, chkSyntax, chkLogic, chkLimit, boxLimit, inputLimit, selectWarmth) {
+    function fecharPopoversTemperatura(raiz) {
+        if (!window.jQuery || typeof window.jQuery.fn.popover !== 'function') return;
+        const alvo = raiz ? window.jQuery(raiz).find('.btn-ia-warmth-popover') : window.jQuery('.btn-ia-warmth-popover');
+        if (alvo.length) alvo.popover('hide');
+    }
+
+    function sincronizarBotaoSubbox(btnToggle, box, ativo, recolher) {
+        if (btnToggle) {
+            btnToggle.style.display = ativo ? 'inline-flex' : 'none';
+        }
+        if (!ativo || recolher) {
+            if (box) {
+                box.style.display = 'none';
+                fecharPopoversTemperatura(box);
+            }
+            if (btnToggle) {
+                atualizarEstadoBotaoExplicacao(btnToggle, false);
+            }
+        }
+    }
+
+    function configurarToggleSuporteIA(chkMaster, box, btnToggle, chkSyntax, chkLogic, chkLimit, boxLimit, inputLimit, selectWarmth) {
         if (!chkMaster || !box) return;
         chkMaster.addEventListener('change', () => {
             if (chkMaster.checked) {
-                box.style.display = 'block';
+                sincronizarBotaoSubbox(btnToggle, box, true, false);
                 if (chkSyntax && chkLogic && !chkSyntax.checked && !chkLogic.checked) {
                     chkSyntax.checked = true;
                     chkLogic.checked = true;
@@ -1432,7 +1485,7 @@ int main() {
                     selectWarmth.value = '2';
                 }
             } else {
-                box.style.display = 'none';
+                sincronizarBotaoSubbox(btnToggle, box, false, true);
                 if (chkSyntax) chkSyntax.checked = false;
                 if (chkLogic) chkLogic.checked = false;
                 if (chkLimit) chkLimit.checked = false;
@@ -1449,8 +1502,130 @@ int main() {
         }
     }
 
-    configurarToggleSuporteIA(chkSuporteIA, boxSuporteIA, chkIaSyntax, chkIaLogic, chkIaLimitHints, boxIaMaxHints, inputIaMaxHints, selectIaMaxWarmth);
-    configurarToggleSuporteIA(modalAtivChkSuporteIA, modalAtivBoxSuporteIA, modalAtivChkIaSyntax, modalAtivChkIaLogic, modalAtivChkIaLimitHints, modalAtivBoxIaMaxHints, modalAtivInputIaMaxHints, modalAtivSelectIaMaxWarmth);
+    configurarToggleSuporteIA(chkSuporteIA, boxSuporteIA, btnToggleBoxSuporteIA, chkIaSyntax, chkIaLogic, chkIaLimitHints, boxIaMaxHints, inputIaMaxHints, selectIaMaxWarmth);
+    configurarToggleSuporteIA(modalAtivChkSuporteIA, modalAtivBoxSuporteIA, modalAtivBtnToggleBoxSuporteIA, modalAtivChkIaSyntax, modalAtivChkIaLogic, modalAtivChkIaLimitHints, modalAtivBoxIaMaxHints, modalAtivInputIaMaxHints, modalAtivSelectIaMaxWarmth);
+
+    const QUALITY_WARNING_KEYS = ['uninitialized', 'returnType', 'unusedVariable', 'signCompare', 'shadow', 'missingFree'];
+
+    const chkAvisosQualidade = $('chk-avisos-qualidade');
+    const btnToggleBoxAvisosQualidade = $('btn-toggle-box-avisos-qualidade');
+    const boxAvisosQualidade = $('box-avisos-qualidade');
+    const chkQwShowHints = $('chk-qw-show-hints');
+    const mapaCheckboxesQualidadePainel = {
+        uninitialized: $('chk-qw-uninitialized'),
+        returnType: $('chk-qw-return-type'),
+        unusedVariable: $('chk-qw-unused-variable'),
+        signCompare: $('chk-qw-sign-compare'),
+        shadow: $('chk-qw-shadow'),
+        missingFree: $('chk-qw-missing-free')
+    };
+
+    const modalAtivChkAvisosQualidade = $('modal-ativ-chk-avisos-qualidade');
+    const modalAtivBtnToggleBoxAvisosQualidade = $('modal-ativ-btn-toggle-box-avisos-qualidade');
+    const modalAtivBoxAvisosQualidade = $('modal-ativ-box-avisos-qualidade');
+    const modalAtivChkQwShowHints = $('modal-ativ-chk-qw-show-hints');
+    const mapaCheckboxesQualidadeModal = {
+        uninitialized: $('modal-ativ-chk-qw-uninitialized'),
+        returnType: $('modal-ativ-chk-qw-return-type'),
+        unusedVariable: $('modal-ativ-chk-qw-unused-variable'),
+        signCompare: $('modal-ativ-chk-qw-sign-compare'),
+        shadow: $('modal-ativ-chk-qw-shadow'),
+        missingFree: $('modal-ativ-chk-qw-missing-free')
+    };
+
+    function configurarToggleAvisosQualidade(chkMaster, box, btnToggle, checkboxesMap) {
+        if (!chkMaster || !box) return;
+        const inputs = QUALITY_WARNING_KEYS.map(k => checkboxesMap[k]).filter(Boolean);
+        chkMaster.addEventListener('change', () => {
+            if (chkMaster.checked) {
+                sincronizarBotaoSubbox(btnToggle, box, true, false);
+                const algumaMarcada = inputs.some(el => el.checked);
+                if (!algumaMarcada) {
+                    inputs.forEach(el => { el.checked = true; });
+                }
+            } else {
+                sincronizarBotaoSubbox(btnToggle, box, false, true);
+            }
+        });
+        inputs.forEach(inp => {
+            inp.addEventListener('change', () => {
+                const algumaMarcada = inputs.some(el => el.checked);
+                if (!algumaMarcada && chkMaster.checked) {
+                    chkMaster.checked = false;
+                    sincronizarBotaoSubbox(btnToggle, box, false, true);
+                }
+            });
+        });
+    }
+
+    function lerRegrasQualidadeUI(chkMaster, checkboxesMap, chkShowHints) {
+        const ativo = chkMaster ? chkMaster.checked : true;
+        const rules = {};
+        QUALITY_WARNING_KEYS.forEach(k => {
+            const el = checkboxesMap[k];
+            rules[k] = el ? !!el.checked : true;
+        });
+        return {
+            enableQualityWarnings: ativo,
+            showQualityWarningHints: chkShowHints ? !!chkShowHints.checked : true,
+            qualityWarningRules: rules
+        };
+    }
+
+    function aplicarRegrasQualidadeUI(chkMaster, box, btnToggle, checkboxesMap, ativoRaw, rulesRaw, chkShowHints, showHintsRaw) {
+        const ativo = ativoRaw !== false;
+        const rulesObj = (rulesRaw && typeof rulesRaw === 'object') ? rulesRaw : {};
+        if (chkMaster) chkMaster.checked = ativo;
+        sincronizarBotaoSubbox(btnToggle, box, ativo, true);
+        QUALITY_WARNING_KEYS.forEach(k => {
+            const el = checkboxesMap[k];
+            if (el) el.checked = rulesObj[k] !== false;
+        });
+        if (chkShowHints) chkShowHints.checked = showHintsRaw !== false;
+    }
+
+    configurarToggleAvisosQualidade(chkAvisosQualidade, boxAvisosQualidade, btnToggleBoxAvisosQualidade, mapaCheckboxesQualidadePainel);
+    configurarToggleAvisosQualidade(modalAtivChkAvisosQualidade, modalAtivBoxAvisosQualidade, modalAtivBtnToggleBoxAvisosQualidade, mapaCheckboxesQualidadeModal);
+
+    if (window.jQuery && typeof window.jQuery.fn.tooltip === 'function') {
+        window.jQuery('[data-toggle="tooltip"]').tooltip({
+            container: 'body',
+            boundary: 'viewport',
+            trigger: 'hover focus',
+            template: '<div class="tooltip prof-qw-tooltip" role="tooltip"><div class="arrow"></div><div class="tooltip-inner"></div></div>'
+        });
+    }
+
+    if (window.jQuery && typeof window.jQuery.fn.popover === 'function') {
+        const tplPopoverTemp = document.getElementById('tpl-popover-ia-temperatura');
+        const htmlPopoverTemp = tplPopoverTemp ? tplPopoverTemp.innerHTML : '';
+        window.jQuery('.btn-ia-warmth-popover').popover({
+            container: 'body',
+            boundary: 'viewport',
+            html: true,
+            sanitize: false,
+            placement: 'left',
+            trigger: 'click',
+            title: 'Como funciona a temperatura da IA',
+            content: () => htmlPopoverTemp,
+            template: '<div class="popover prof-ia-warmth-popover" role="tooltip"><div class="arrow"></div><h3 class="popover-header"></h3><div class="popover-body"></div></div>'
+        }).on('show.bs.popover', function () {
+            if (typeof window.jQuery.fn.tooltip === 'function') {
+                window.jQuery(this).closest('[data-toggle="tooltip"]').tooltip('hide');
+            }
+        });
+
+        document.addEventListener('click', (e) => {
+            const target = e.target;
+            if (!target || typeof target.closest !== 'function') return;
+            if (target.closest('.btn-ia-warmth-popover') || target.closest('.prof-ia-warmth-popover')) return;
+            fecharPopoversTemperatura();
+        });
+
+        window.jQuery('#modalEditarAtividade').on('hidden.bs.modal', () => {
+            fecharPopoversTemperatura();
+        });
+    }
 
     function aplicarBadgeStatusIA(data) {
         if (!badgeCotaIA) return;
@@ -1564,7 +1739,7 @@ int main() {
             const suporteAtivoModal = !!(cfg.aiSyntaxHints || cfg.aiLogicHints);
             if (modalAtivChkSuporteIA) {
                 modalAtivChkSuporteIA.checked = suporteAtivoModal;
-                if (modalAtivBoxSuporteIA) modalAtivBoxSuporteIA.style.display = suporteAtivoModal ? 'block' : 'none';
+                sincronizarBotaoSubbox(modalAtivBtnToggleBoxSuporteIA, modalAtivBoxSuporteIA, suporteAtivoModal, true);
             }
             if (modalAtivChkIaSyntax) modalAtivChkIaSyntax.checked = !!cfg.aiSyntaxHints;
             if (modalAtivChkIaLogic) modalAtivChkIaLogic.checked = !!cfg.aiLogicHints;
@@ -1574,6 +1749,16 @@ int main() {
             }
             if (modalAtivInputIaMaxHints) modalAtivInputIaMaxHints.value = cfg.aiMaxHintsPerExercise || 5;
             if (modalAtivSelectIaMaxWarmth) modalAtivSelectIaMaxWarmth.value = String(normalizarWarmthProf(cfg.aiMaxWarmthLevel));
+            aplicarRegrasQualidadeUI(
+                modalAtivChkAvisosQualidade,
+                modalAtivBoxAvisosQualidade,
+                modalAtivBtnToggleBoxAvisosQualidade,
+                mapaCheckboxesQualidadeModal,
+                cfg.enableQualityWarnings,
+                cfg.qualityWarningRules,
+                modalAtivChkQwShowHints,
+                cfg.showQualityWarningHints
+            );
 
             window.jQuery('#modalEditarAtividade').modal('show');
         };
@@ -1618,7 +1803,8 @@ int main() {
                         aiMaxHintsPerExercise: Math.max(aiMaxHintsModal, 1),
                         aiMaxWarmthLevel: aiMaxWarmthModal,
                         enableSyntaxGuide: !!(modalAtivChkGuiaEstruturas && modalAtivChkGuiaEstruturas.checked),
-                        useGradingSystem: !!(modalAtivChkSistemaNotas && modalAtivChkSistemaNotas.checked)
+                        useGradingSystem: !!(modalAtivChkSistemaNotas && modalAtivChkSistemaNotas.checked),
+                        ...lerRegrasQualidadeUI(modalAtivChkAvisosQualidade, mapaCheckboxesQualidadeModal, modalAtivChkQwShowHints)
                     })
                 });
 
@@ -1665,6 +1851,7 @@ int main() {
             const aiMaxHintsPerExercise = Math.max(parseInt(inputIaMaxHints?.value, 10) || 5, 1);
             const aiMaxWarmthLevel = normalizarWarmthProf(selectIaMaxWarmth?.value);
             const enableSyntaxGuide = chkGuiaEstruturas ? chkGuiaEstruturas.checked : true;
+            const cfgQualidadePainel = lerRegrasQualidadeUI(chkAvisosQualidade, mapaCheckboxesQualidadePainel, chkQwShowHints);
 
             if ((isEvaluative && maxAttempts > 200) || (aiLimitHintsEnabled && aiMaxHintsPerExercise > 200)) {
                 mostrarToast("O teto máximo quando o limite de tentativas está ativo é 200.", "danger");
@@ -1692,6 +1879,7 @@ int main() {
                             aiMaxHintsPerExercise,
                             aiMaxWarmthLevel,
                             enableSyntaxGuide,
+                            ...cfgQualidadePainel,
                             force: forcar
                         })
                     });
@@ -1966,6 +2154,9 @@ int main() {
             return;
         }
 
+        if (window.jQuery && typeof window.jQuery.fn.tooltip === 'function') {
+            window.jQuery(painelSelecionadosExpandido).find('[data-toggle="tooltip"]').tooltip('dispose');
+        }
         painelSelecionadosExpandido.style.display = 'block';
         painelSelecionadosExpandido.innerHTML = '';
 
@@ -1981,10 +2172,11 @@ int main() {
             <div class="d-flex align-items-center flex-wrap" style="gap: 6px;">
                 <span class="text-muted font-weight-bold">Ordem e Valor das Questões</span>
                 <span id="badge-total-pontos-edicao" class="badge border font-weight-bold"></span>
-                <button type="button" class="btn btn-sm btn-link text-muted p-0 btn-toggle-regra-desc"
-                    data-target="#desc-valor-questoes-edicao" aria-expanded="false"
-                    title="Mostrar ou ocultar explicação">
-                    <i class="fas fa-chevron-down"></i>
+                <button type="button" class="prof-qw-help"
+                    aria-label="Explicação: Ordem e Valor das Questões"
+                    data-toggle="tooltip" data-placement="top" data-container="body"
+                    title="Defina quantos pontos cada questão vale na lista (padrão soma 10 pts, ex.: 1.5 e 8.5). Na correção, cada questão vale de 0 a 10 e o sistema calcula a média proporcional automaticamente.">
+                    <i class="fas fa-question-circle"></i>
                 </button>
             </div>
             <button type="button" id="btnIgualarPesosEdicaoLista" class="btn btn-outline-secondary btn-igualar-pontos">
@@ -1993,14 +2185,14 @@ int main() {
         `;
         painelSelecionadosExpandido.appendChild(topoBarra);
 
-        const descEdicaoEl = document.createElement('div');
-        descEdicaoEl.id = 'desc-valor-questoes-edicao';
-        descEdicaoEl.className = 'alert alert-info py-2 px-3 small border-0 mx-3 my-2 prof-config-desc';
-        descEdicaoEl.style.display = 'none';
-        descEdicaoEl.style.borderRadius = '6px';
-        descEdicaoEl.style.lineHeight = '1.5';
-        descEdicaoEl.innerHTML = 'Defina quantos pontos cada questão vale na nota final da lista (padrão soma <strong>10 pts</strong>, ex.: 1.5 e 8.5). Na correção, cada questão continua valendo de <strong>0 a 10</strong>, e o sistema calcula a média proporcional automaticamente (inclusive se você alterar valores ou remover questões depois).';
-        painelSelecionadosExpandido.appendChild(descEdicaoEl);
+        if (window.jQuery && typeof window.jQuery.fn.tooltip === 'function') {
+            window.jQuery(topoBarra).find('[data-toggle="tooltip"]').tooltip({
+                container: 'body',
+                boundary: 'viewport',
+                trigger: 'hover focus',
+                template: '<div class="tooltip prof-qw-tooltip" role="tooltip"><div class="arrow"></div><div class="tooltip-inner"></div></div>'
+            });
+        }
 
         const atualizarBadgeTotalEdicao = () => {
             const badgeTotal = $('badge-total-pontos-edicao');
@@ -2200,6 +2392,7 @@ int main() {
             badgeRegraGuiaPreview,
             badgeRegraTentativasPreview,
             badgeRegraTempoPreview,
+            badgeRegraAvisosPreview,
             badgeTempIaPreview
         ].some(el => el && !el.classList.contains('d-none'));
 
@@ -2217,6 +2410,7 @@ int main() {
             definirChipRegraPreview(badgeRegraGuiaPreview, false);
             definirChipRegraPreview(badgeRegraTentativasPreview, false);
             definirChipRegraPreview(badgeRegraTempoPreview, false);
+            definirChipRegraPreview(badgeRegraAvisosPreview, false);
             atualizarVisibilidadeMuralPreview();
             return;
         }
@@ -2255,6 +2449,17 @@ int main() {
             tempoAtivo
                 ? `Tempo limite para realizar a atividade: ${tempoMin} min`
                 : 'Tempo limite para realizar a atividade: Desativado'
+        );
+
+        const avisosAtivo = cfg.enableQualityWarnings !== false;
+        definirChipRegraPreview(
+            badgeRegraAvisosPreview,
+            true,
+            avisosAtivo ? 'preview-regra-chip-ativo' : 'preview-regra-chip-inativo',
+            'fas fa-shield-alt',
+            avisosAtivo
+                ? 'Validar avisos de código: Ativado'
+                : 'Validar avisos de código: Desativado'
         );
 
         atualizarBadgeTempIaPreview({
@@ -2702,7 +2907,12 @@ int main() {
                 aiMaxHintsPerExercise: data.aiMaxHintsPerExercise || data.defaultAiMaxHints || 5,
                 aiMaxWarmthLevel: normalizarWarmthProf(data.aiMaxWarmthLevel),
                 enableSyntaxGuide: data.enableSyntaxGuide !== false,
-                useGradingSystem: Boolean(data.useGradingSystem)
+                useGradingSystem: Boolean(data.useGradingSystem),
+                enableQualityWarnings: data.enableQualityWarnings !== false,
+                showQualityWarningHints: data.showQualityWarningHints !== false,
+                qualityWarningRules: (data.qualityWarningRules && typeof data.qualityWarningRules === 'object')
+                    ? data.qualityWarningRules
+                    : { uninitialized: true, returnType: true, unusedVariable: true, signCompare: true, shadow: true, missingFree: true }
             };
 
             invalidarCachesAbasLazy();
@@ -2730,7 +2940,7 @@ int main() {
             const suporteIaAtivo = !!(data.aiSyntaxHints || data.aiLogicHints);
             if (chkSuporteIA) {
                 chkSuporteIA.checked = suporteIaAtivo;
-                if (boxSuporteIA) boxSuporteIA.style.display = suporteIaAtivo ? 'block' : 'none';
+                sincronizarBotaoSubbox(btnToggleBoxSuporteIA, boxSuporteIA, suporteIaAtivo, true);
             }
             if (chkIaSyntax) chkIaSyntax.checked = !!data.aiSyntaxHints;
             if (chkIaLogic) chkIaLogic.checked = !!data.aiLogicHints;
@@ -2740,6 +2950,16 @@ int main() {
             }
             if (inputIaMaxHints) inputIaMaxHints.value = data.aiMaxHintsPerExercise || data.defaultAiMaxHints || 5;
             if (selectIaMaxWarmth) selectIaMaxWarmth.value = String(normalizarWarmthProf(data.aiMaxWarmthLevel));
+            aplicarRegrasQualidadeUI(
+                chkAvisosQualidade,
+                boxAvisosQualidade,
+                btnToggleBoxAvisosQualidade,
+                mapaCheckboxesQualidadePainel,
+                window.atividadeAtivaConfig.enableQualityWarnings,
+                window.atividadeAtivaConfig.qualityWarningRules,
+                chkQwShowHints,
+                window.atividadeAtivaConfig.showQualityWarningHints
+            );
 
             if (idListaAtivaVinculada && listaAtivaObjeto) {
                 if (tabGerenciarLink) {
@@ -3534,6 +3754,11 @@ int main() {
         }
         $('modal-desc').value = ex.description || '';
         $('modal-exercicio-privado').checked = (ex.isPublic === false);
+        const chkQualityWarnEl = $('modal-enable-quality-warnings');
+        if (chkQualityWarnEl) {
+            chkQualityWarnEl.checked = (ex.enableQualityWarnings !== false);
+        }
+        recolherExplicacoesRegras($('modalNovoExercicio'));
 
         if (ex.timeLimit && Number(ex.timeLimit) !== 5000) {
             $('chk-definir-tempo-limite').checked = true;
@@ -4285,6 +4510,8 @@ int main() {
         const folder = normalizarNomePastaCliente(inputModalPasta?.value);
         const description = $('modal-desc')?.value.trim() || '';
         const isPrivate = $('modal-exercicio-privado')?.checked || false;
+        const chkQualityWarnEl = $('modal-enable-quality-warnings');
+        const enableQualityWarnings = chkQualityWarnEl ? chkQualityWarnEl.checked : true;
         const chkDefinirTempoEl = $('chk-definir-tempo-limite');
         const exerciseMode = obterModoExercicioModalAtual();
 
@@ -4409,6 +4636,7 @@ int main() {
             folder,
             description,
             isPrivate,
+            enableQualityWarnings,
             timeLimit,
             exerciseMode,
             templateCode,
@@ -4434,6 +4662,11 @@ int main() {
         }
         $('modal-desc').value = snapshot.description || '';
         $('modal-exercicio-privado').checked = !!snapshot.isPrivate;
+        const chkQualityWarnEl = $('modal-enable-quality-warnings');
+        if (chkQualityWarnEl) {
+            chkQualityWarnEl.checked = (snapshot.enableQualityWarnings !== false);
+        }
+        recolherExplicacoesRegras($('modalNovoExercicio'));
 
         if (snapshot.timeLimit && Number(snapshot.timeLimit) !== 5000) {
             $('chk-definir-tempo-limite').checked = true;
@@ -4510,6 +4743,7 @@ int main() {
                     description: estadoBg.description,
                     tests: testesFinais,
                     isPrivate: estadoBg.isPrivate,
+                    enableQualityWarnings: estadoBg.enableQualityWarnings !== false,
                     timeLimit: estadoBg.timeLimit,
                     exerciseMode: estadoBg.exerciseMode,
                     templateCode: estadoBg.templateCode,
@@ -4589,7 +4823,7 @@ int main() {
         modalBtnSalvarEx.onclick = async () => {
             const dadosForm = coletarEValidarFormularioExercicio({ exigirTestes: true });
             if (!dadosForm) return;
-            const { editId, title, folder, description, tests, isPrivate, timeLimit, exerciseMode, templateCode, functionSignature, floatPrecision } = dadosForm;
+            const { editId, title, folder, description, tests, isPrivate, enableQualityWarnings, timeLimit, exerciseMode, templateCode, functionSignature, floatPrecision } = dadosForm;
 
             modalBtnSalvarEx.disabled = true;
             modalBtnSalvarEx.innerText = "Salvando...";
@@ -4607,6 +4841,7 @@ int main() {
                         description,
                         tests,
                         isPrivate,
+                        enableQualityWarnings,
                         timeLimit,
                         exerciseMode,
                         templateCode,
@@ -4696,6 +4931,9 @@ int main() {
         if (inputDesc) inputDesc.value = '';
         if (inputTempo) inputTempo.value = '5000';
         if (chkPrivado) chkPrivado.checked = false;
+        const chkQualityWarnEl = $('modal-enable-quality-warnings');
+        if (chkQualityWarnEl) chkQualityWarnEl.checked = true;
+        recolherExplicacoesRegras($('modalNovoExercicio'));
         if (chkDefinirTempoEl) chkDefinirTempoEl.checked = false;
         if (boxCampoTempoEl) boxCampoTempoEl.style.display = 'none';
         definirValorTemplateMain('');
@@ -6654,6 +6892,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
 
     function renderizarFeedbackModalProfessor(data) {
         const divResultado = $('modalInspecionarResultado');
+        limparDestaqueLinhasInspecao();
         if (!divResultado) return;
         if (!data || !data.status) {
             divResultado.innerHTML = '';
@@ -6679,13 +6918,14 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
 
         let tempoFormatado = formatarTempo(data.executionTime);
 
-        const pct = typeof data.percentage === 'number' ? data.percentage : (data.status === 'Accepted' ? 100 : 0);
-        const passed = typeof data.passedCount === 'number' ? data.passedCount : (data.status === 'Accepted' ? data.totalCount : 0);
+        const ehAceitoRessalvas = data.status === 'Accepted with Warnings';
+        const pct = typeof data.percentage === 'number' ? data.percentage : ((data.status === 'Accepted' || ehAceitoRessalvas) ? 100 : 0);
+        const passed = typeof data.passedCount === 'number' ? data.passedCount : ((data.status === 'Accepted' || ehAceitoRessalvas) ? data.totalCount : 0);
         const total = typeof data.totalCount === 'number' ? data.totalCount : 0;
 
         let badgeTestes = '';
         if (total > 0) {
-            let badgeClass = data.status === 'Accepted' ? 'badge-success' : (passed > 0 ? 'badge-warning text-dark' : 'badge-danger');
+            let badgeClass = data.status === 'Accepted' ? 'badge-success' : ((ehAceitoRessalvas || passed > 0) ? 'badge-warning text-dark' : 'badge-danger');
             badgeTestes = `<span class="badge ${badgeClass} px-2 py-1 font-weight-bold ml-1">${pct}% (${passed}/${total} testes)</span>`;
         }
 
@@ -6705,6 +6945,63 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                             ${badgeTestes}
                         </div>
                     </div>
+                </div>
+            `;
+        } else if (ehAceitoRessalvas) {
+            const listaAvisosProf = Array.isArray(data.qualityWarnings) ? data.qualityWarnings : [];
+            const linhasAvisosProf = listaAvisosProf
+                .map(w => w && typeof w.line === 'number' ? w.line : null)
+                .filter(n => Number.isInteger(n) && n >= 1);
+            if (linhasAvisosProf.length > 0) {
+                destacarLinhasAvisoInspecao(linhasAvisosProf);
+            }
+            const dicasOcultasAluno = !!data.hintsHiddenForStudent;
+            const itensAvisosProfHtml = listaAvisosProf.length > 0
+                ? listaAvisosProf.map(w => {
+                    const linhaBadge = w.line ? `Linha ${w.line}` : 'Geral';
+                    const dicaHtml = w.didacticHint
+                        ? `<div class="small text-dark mt-1" style="line-height: 1.45;">
+                               ${escapeHtml(w.didacticHint)}
+                               ${dicasOcultasAluno ? '<span class="badge badge-secondary ml-1" title="A configuração de dicas automáticas estava desativada para o aluno nesta atividade">Oculta para o aluno</span>' : ''}
+                           </div>`
+                        : '';
+                    const rawHtml = w.rawMessage
+                        ? `<div class="text-muted mt-1" style="font-size: 0.76rem; font-family: Consolas, 'Courier New', monospace;">${escapeHtml(w.rawMessage)}</div>`
+                        : '';
+                    return `
+                        <div class="item-aviso-inspecao mt-2">
+                            <div class="d-flex align-items-center flex-wrap" style="gap: 6px;">
+                                <span class="badge badge-warning text-dark font-weight-bold">${linhaBadge}</span>
+                                <span class="badge badge-light border text-secondary font-weight-bold">${escapeHtml(w.rule || 'aviso')}</span>
+                            </div>
+                            ${dicaHtml}
+                            ${rawHtml}
+                        </div>
+                    `;
+                }).join('')
+                : (dicaProfTexto ? `<div class="item-aviso-inspecao mt-2 small text-dark">${escapeHtml(dicaProfTexto)}</div>` : '');
+            const badgeOcultoAluno = dicasOcultasAluno
+                ? '<span class="badge badge-secondary px-2 py-1" title="Dicas automáticas desativadas para o aluno nesta submissão"><i class="fas fa-eye-slash mr-1"></i>Dicas ocultas p/ aluno</span>'
+                : '';
+            divResultado.innerHTML = `
+                <div class="alert card-inspecao-pendencias py-2 px-3 mb-0 shadow-sm border">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap" style="gap: 8px;">
+                        <div class="d-flex align-items-center">
+                            <i class="fas fa-exclamation-triangle mr-2" style="font-size: 1.3rem; color: #f59e0b;"></i>
+                            <div>
+                                <strong style="color: #92400e;">Testes Validados com Pendências</strong>
+                                <div class="small" style="color: #92400e;">Todos os testes passaram, mas a submissão ainda não foi aceita devido aos avisos abaixo.</div>
+                            </div>
+                        </div>
+                        <div class="d-flex align-items-center flex-wrap" style="gap: 6px;">
+                            ${badgeOcultoAluno}
+                            <span class="badge badge-light border text-dark font-weight-bold px-2 py-1 shadow-sm">
+                                <i class="fas fa-stopwatch mr-1" style="color: #f59e0b;"></i> ${tempoFormatado}
+                            </span>
+                            ${badgeTestes}
+                        </div>
+                    </div>
+                    ${itensAvisosProfHtml ? `<div class="mt-2">${itensAvisosProfHtml}</div>` : ''}
                 </div>
             `;
         } else if (data.status === 'Compilation Error') {
@@ -6875,6 +7172,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                 : [];
 
             const isResolvido = acertos.length > 0;
+            const temPendencias = !isResolvido && erros.some(s => s.status === 'Accepted with Warnings');
             const isTentou = erros.length > 0;
             const isAtivo = (idx === indiceExercicioModal);
 
@@ -6889,6 +7187,15 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                 } else {
                     btn.className = "btn btn-sm font-weight-bold text-white shadow-sm px-3";
                     bgStyle = "background-color: #28a745; border: 1px solid #218838;";
+                }
+            } else if (temPendencias) {
+                statusTitle = "Testes Validados com Pendências";
+                if (isAtivo) {
+                    btn.className = "btn btn-sm font-weight-bold text-white px-3";
+                    bgStyle = "background-color: #d97706; border: 2px solid #00539b; box-shadow: 0 0 0 3px rgba(0, 83, 155, 0.45); transform: scale(1.08); z-index: 2;";
+                } else {
+                    btn.className = "btn btn-sm font-weight-bold text-white shadow-sm px-3";
+                    bgStyle = "background-color: #f59e0b; border: 1px solid #d97706;";
                 }
             } else if (isTentou) {
                 statusTitle = "Tentativa Incorreta";
@@ -7236,6 +7543,9 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
             if (acertosEx.length > 0) {
                 badgeStatus.className = 'badge badge-success p-1';
                 badgeStatus.innerText = 'Resolvido';
+            } else if (errosEx.some(s => s.status === 'Accepted with Warnings')) {
+                badgeStatus.className = 'badge badge-warning text-dark p-1';
+                badgeStatus.innerText = 'Testes c/ Pendências';
             } else if (errosEx.length > 0) {
                 badgeStatus.className = 'badge badge-danger p-1';
                 badgeStatus.innerText = 'Não Resolvido';
@@ -7268,6 +7578,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
         const divResultado = $('modalInspecionarResultado');
         const btnCompilar = $('btnRecompilarCodigoAluno');
 
+        limparDestaqueLinhasInspecao();
         if (editorInspecaoCM) {
             editorInspecaoCM.setValue('// Selecione um envio à esquerda para carregar o código...');
         } else {
@@ -7308,11 +7619,14 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                     const d = new Date(sub.createdAt);
                     const dataFormat = d.toLocaleDateString([], { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
+                    const ehAvisoQualidade = sub.status === 'Accepted with Warnings';
                     const statusBadge = sub.isAccepted
                         ? `<span class="badge badge-success font-weight-bold"><i class="fas fa-check-circle mr-1"></i>Accepted</span>`
-                        : `<span class="badge badge-danger font-weight-bold"><i class="fas fa-times-circle mr-1"></i>${escapeHtml(sub.status || 'Erro')}</span>`;
+                        : (ehAvisoQualidade
+                            ? `<span class="badge badge-warning text-dark font-weight-bold" title="Testes Validados com Pendências (não aceito ainda)"><i class="fas fa-exclamation-triangle mr-1"></i>Testes c/ Pendências</span>`
+                            : `<span class="badge badge-danger font-weight-bold"><i class="fas fa-times-circle mr-1"></i>${escapeHtml(sub.status || 'Erro')}</span>`);
 
-                    const tempoFormat = sub.isAccepted
+                    const tempoFormat = (sub.isAccepted || ehAvisoQualidade)
                         ? `<span class="d-inline-flex align-items-center justify-content-center">${isMelhor ? '<i class="fas fa-star text-warning mr-1" title="Melhor Tempo do Aluno"></i>' : ''}<strong>${formatarTempo(sub.executionTime)}</strong></span>`
                         : `<span class="text-muted">-</span>`;
 
@@ -7324,7 +7638,7 @@ Retorne APENAS um JSON válido no formato abaixo, sem nenhum texto adicional ant
                         <td class="text-center align-middle">${tempoFormat}</td>
                         <td class="text-center align-middle text-muted small">${dataFormat}</td>
                         <td class="text-center align-middle">
-                            <button type="button" class="btn btn-xs ${sub.isAccepted ? 'btn-outline-primary' : 'btn-outline-danger'} py-1 px-2 btn-carregar-codigo font-weight-bold text-nowrap" 
+                            <button type="button" class="btn btn-xs ${sub.isAccepted ? 'btn-outline-primary' : (ehAvisoQualidade ? 'btn-inspecionar-aviso' : 'btn-outline-danger')} py-1 px-2 btn-carregar-codigo font-weight-bold text-nowrap" 
                                     data-codepath="${escapeHtml(sub.codePath)}" data-ex="${escapeHtml(sub.exerciseId)}" data-title="${escapeHtml(exAtual.title)}" data-subid="${escapeHtml(sub._id)}">
                                 <i class="fas fa-eye mr-1"></i> Inspecionar
                             </button>

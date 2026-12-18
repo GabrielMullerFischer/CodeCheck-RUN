@@ -84,9 +84,9 @@ async function lerRascunho(userId, activityId, exerciseId, session = null) {
     return executarMinio('lerRascunho', async () => {
         const stream = await minioClient.getObject(BUCKET_NAME, objectName);
         return new Promise((resolve, reject) => {
-            let data = '';
-            stream.on('data', chunk => data += chunk);
-            stream.on('end', () => resolve(data));
+            const chunks = [];
+            stream.on('data', chunk => chunks.push(chunk));
+            stream.on('end', () => resolve(Buffer.concat(chunks).toString('utf-8')));
             stream.on('error', err => reject(err));
         });
     });
@@ -279,9 +279,9 @@ async function lerRascunhoProfessor(profId, exerciseId) {
     return executarMinio('lerRascunhoProfessor', async () => {
         const stream = await minioClient.getObject(BUCKET_NAME, objectName);
         return new Promise((resolve, reject) => {
-            let data = '';
-            stream.on('data', chunk => data += chunk);
-            stream.on('end', () => resolve(data));
+            const chunks = [];
+            stream.on('data', chunk => chunks.push(chunk));
+            stream.on('end', () => resolve(Buffer.concat(chunks).toString('utf-8')));
             stream.on('error', err => reject(err));
         });
     });

@@ -27,6 +27,15 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/eclipse.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/idea.min.css">
     <link rel="stylesheet" href="/css/cm-themes-extra.css?v=20261209_1">
+    <script>
+        (function () {
+            try {
+                if (localStorage.getItem('codecheck_ui_theme') === 'dark') {
+                    document.documentElement.setAttribute('data-theme', 'dark');
+                }
+            } catch (e) { }
+        })();
+    </script>
 
     <style>
         body {
@@ -77,6 +86,14 @@
 
         .moodle-nav-box.status-accepted .status-strip {
             background-color: #28a745;
+        }
+
+        .moodle-nav-box.status-warning {
+            border-color: #f59e0b !important;
+        }
+
+        .moodle-nav-box.status-warning .status-strip {
+            background-color: #f59e0b !important;
         }
 
         .moodle-nav-box.status-wrong {
@@ -285,6 +302,58 @@
             border-left: 4px solid #d39e00 !important;
             border-radius: 2px;
             pointer-events: none !important;
+        }
+
+        .linha-aviso-qualidade-cm {
+            background-color: rgba(255, 193, 7, 0.25) !important;
+            border-left: 5px solid #e0a800 !important;
+            border-radius: 2px;
+            pointer-events: none !important;
+        }
+
+        .card-aceito-ressalvas {
+            background-color: #fff8e1 !important;
+            border: 1.5px solid #f59e0b !important;
+            border-left: 5px solid #f59e0b !important;
+            color: #92400e !important;
+        }
+
+        .badge-status-ressalvas {
+            background-color: #fef3c7 !important;
+            color: #92400e !important;
+            border: 1px solid #f59e0b !important;
+        }
+
+        .card-aceito-ressalvas .btn-dica-padrao {
+            background-color: #f59e0b !important;
+            border-color: #d97706 !important;
+            color: #ffffff !important;
+        }
+
+        .card-aceito-ressalvas .btn-dica-padrao:hover:not(:disabled),
+        .card-aceito-ressalvas .btn-dica-padrao:focus:not(:disabled) {
+            background-color: #d97706 !important;
+            border-color: #b45309 !important;
+            color: #ffffff !important;
+        }
+
+        .card-aceito-ressalvas .btn-dica-padrao .fa-lightbulb {
+            color: #fef3c7 !important;
+        }
+
+        .item-aviso-qualidade {
+            background-color: #ffffff;
+            border: 1px solid #f3da84;
+            border-radius: 6px;
+            padding: 8px 10px;
+        }
+
+        .item-aviso-qualidade code {
+            background-color: #fff3cd;
+            color: #664d03;
+            padding: 1px 4px;
+            border-radius: 4px;
+            font-size: 0.85em;
         }
 
         .pre-io {
@@ -1039,9 +1108,15 @@
             outline: none;
         }
     </style>
+    <link rel="stylesheet" href="/css/dark-theme.css?v=20261218_5">
 </head>
 
 <body>
+    <button type="button" id="btnToggleThemeAluno" class="btn-theme-toggle-floating"
+        data-theme-toggle aria-pressed="false" title="Mudar para tema escuro"
+        aria-label="Mudar para tema escuro">
+        <i class="fas fa-moon" aria-hidden="true"></i>
+    </button>
 
     <div class="container-fluid px-4 py-3" id="conteudo-principal-aluno">
         <div class="row" id="row-layout-aluno">
@@ -1601,7 +1676,8 @@
     {{SCRIPT_SYNTAX_GUIDE}}
     <script src="/js/cmSyntaxC.js?v=20261209_2"></script>
     <script src="/js/funcaoC.js?v=20261114_2"></script>
-    <script src="/js/aluno.js?v=20261214_2"></script>
+    <script src="/js/aluno.js?v=20261217_5"></script>
+    <script src="/js/themeToggle.js?v=20261218_2"></script>
 </body>
 
 </html>

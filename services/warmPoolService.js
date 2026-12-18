@@ -710,8 +710,14 @@ function executarComandoNoPod(podName, scriptBash, timeoutMs, token = null) {
         let stderrTamanhoBytes = 0;
         const MAX_BUFFER_OUTPUT_BYTES = 5 * 1024 * 1024; // Teto de 5 MB por execução para proteção de RAM
         let desregistrarCancelamento = () => { };
-        const resolve = (v) => { desregistrarCancelamento(); resolveOrig(v); };
-        const reject = (e) => { desregistrarCancelamento(); rejectOrig(e); };
+        let outStream = null;
+        let errStream = null;
+        const encerrarStreams = () => {
+            try { if (outStream && !outStream.destroyed) outStream.destroy(); } catch { }
+            try { if (errStream && !errStream.destroyed) errStream.destroy(); } catch { }
+        };
+        const resolve = (v) => { desregistrarCancelamento(); encerrarStreams(); resolveOrig(v); };
+        const reject = (e) => { desregistrarCancelamento(); encerrarStreams(); rejectOrig(e); };
         const abortarPorEstouroBuffer = () => {
             if (isDone) return;
             isDone = true;
@@ -726,8 +732,12 @@ function executarComandoNoPod(podName, scriptBash, timeoutMs, token = null) {
             });
         };
 
-        const outStream = new stream.Writable({
+        outStream = new stream.Writable({
             write(chunk, encoding, callback) {
+                if (isDone) {
+                    callback();
+                    return;
+                }
                 if (stdoutTamanhoBytes + chunk.length > MAX_BUFFER_OUTPUT_BYTES) {
                     abortarPorEstouroBuffer();
                     callback();
@@ -739,8 +749,12 @@ function executarComandoNoPod(podName, scriptBash, timeoutMs, token = null) {
             }
         });
 
-        const errStream = new stream.Writable({
+        errStream = new stream.Writable({
             write(chunk, encoding, callback) {
+                if (isDone) {
+                    callback();
+                    return;
+                }
                 if (stderrTamanhoBytes + chunk.length > MAX_BUFFER_OUTPUT_BYTES) {
                     abortarPorEstouroBuffer();
                     callback();
@@ -772,6 +786,7 @@ function executarComandoNoPod(podName, scriptBash, timeoutMs, token = null) {
                 if (wsConn && typeof wsConn.close === 'function') {
                     try { wsConn.close(); } catch { }
                 }
+                encerrarStreams();
                 rejectOrig(new CancelamentoError());
             });
         }
@@ -809,6 +824,7 @@ function executarComandoNoPod(podName, scriptBash, timeoutMs, token = null) {
                     }
                 });
                 wsConn.on('close', () => {
+                    if (isDone) return;
                     setTimeout(() => {
                         if (!isDone) {
                             isDone = true;
@@ -1019,6 +1035,8 @@ function gerarBlocoTestesSandbox(tests, timeoutAlunoMs, useOfficialOut = false) 
     return scriptTestes;
 }
 
+const GCC_QUALITY_FLAGS = '-Wuninitialized -Wreturn-type -Wunused-variable -Wsign-compare -Wshadow';
+
 function montarScriptJob(code, tests, timeoutAlunoMs, jobId, useOfficialOut = false, options = {}) {
     const b64Code = Buffer.from(code, 'utf-8').toString('base64');
     const compileTimeoutMs = Number(process.env.COMPILE_TIMEOUT) || 30000;
@@ -1029,8 +1047,8 @@ function montarScriptJob(code, tests, timeoutAlunoMs, jobId, useOfficialOut = fa
     const hasHarness = Boolean(options && typeof options.harnessCode === 'string' && options.harnessCode.trim());
     const harnessObjPath = hasHarness ? `/judge/exec_${safeJobId}/harness.o` : '';
     const gccCmd = isLeakCheck
-        ? `gcc -Wall main.c ${harnessObjPath ? `${harnessObjPath} ` : ''}/judge/lib/cc_leak_wrap.o -o prog -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free -lm`
-        : `gcc -Wall main.c ${harnessObjPath ? `${harnessObjPath} ` : ''}-o prog -lm`;
+        ? `gcc -Wall ${GCC_QUALITY_FLAGS} main.c ${harnessObjPath ? `${harnessObjPath} ` : ''}/judge/lib/cc_leak_wrap.o -o prog -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free -lm`
+        : `gcc -O1 -Wall ${GCC_QUALITY_FLAGS} main.c ${harnessObjPath ? `${harnessObjPath} ` : ''}-o prog -lm`;
     const setupHarness = hasHarness
         ? `
 echo "${Buffer.from(options.harnessCode, 'utf-8').toString('base64')}" | base64 -d > "$CTRL_DIR/harness.c"
@@ -1440,6 +1458,7 @@ module.exports = {
     sanitizarJobId,
     MAX_OUTPUT_BYTES,
     MAX_FAST_PODS: MAX_WARM_PODS,
+    GCC_QUALITY_FLAGS,
     B64_RUNNER,
     B64_LEAK_WRAP
 };

@@ -9,9 +9,9 @@ const PASSED_CASES_TTL_MS = 30 * 60 * 1000;       // 30 minutos para casos aprov
 const FINISHED_JOB_TTL_MS = 10 * 60 * 1000;       // 10 minutos para leitura do resultado da fila
 const RESTART_DEBOUNCE_MS = 60 * 1000;            // Evita tempestade de reinícios consecutivos
 const MAX_CONCURRENCY = 1;
+const MAX_MAP_ENTRIES = 2000;
 
 const aiHintCache = new Map();
-const studentHistories = new Map();
 const studentExerciseGateMap = new Map();
 const activeStreakMap = new Map();
 const recentPassedCases = new Map();
@@ -49,14 +49,18 @@ function normalizarMaxWarmthLevel(valor) {
     return (n === 1 || n === 2 || n === 3) ? n : 2;
 }
 
+function limitarTamanhoMapa(mapa, maxEntries = MAX_MAP_ENTRIES, filterDeletable = null) {
+    if (!mapa || mapa.size <= maxEntries) return;
+    for (const [k, v] of mapa.entries()) {
+        if (mapa.size <= maxEntries) break;
+        if (filterDeletable && !filterDeletable(v, k)) continue;
+        mapa.delete(k);
+    }
+}
+
 function limparExpirados(now = Date.now()) {
     for (const [key, entry] of aiHintCache.entries()) {
         if (!entry || entry.expiresAt <= now) aiHintCache.delete(key);
-    }
-    for (const [hKey, entry] of studentHistories.entries()) {
-        if (!entry || (now - entry.updatedAt) > STUDENT_HISTORY_TTL_MS) {
-            studentHistories.delete(hKey);
-        }
     }
     for (const [gKey, entry] of studentExerciseGateMap.entries()) {
         if (!entry || (now - entry.updatedAt) > STUDENT_HISTORY_TTL_MS) {
@@ -78,6 +82,18 @@ function limparExpirados(now = Date.now()) {
             jobsById.delete(id);
         }
     }
+    limitarTamanhoMapa(aiHintCache);
+    limitarTamanhoMapa(studentExerciseGateMap);
+    limitarTamanhoMapa(activeStreakMap);
+    limitarTamanhoMapa(recentPassedCases);
+    limitarTamanhoMapa(jobsById, MAX_MAP_ENTRIES, (job) => Boolean(job && job.finishedAt));
+}
+
+const cleanupInterval = setInterval(() => {
+    limparExpirados();
+}, 5 * 60 * 1000);
+if (typeof cleanupInterval.unref === 'function') {
+    cleanupInterval.unref();
 }
 
 function getCachedHint(cacheKey) {
@@ -325,74 +341,6 @@ function obterCasosAprovadosRecentes(userId, exerciseId) {
         return [];
     }
     return entry.casos || [];
-}
-
-function obterContextoProgressivo(userId, exerciseId, contextoAtual = {}) {
-    const now = Date.now();
-    const key = `${String(userId)}|${String(exerciseId)}`;
-    const entry = studentHistories.get(key);
-    if (!entry || (now - entry.updatedAt) > STUDENT_HISTORY_TTL_MS) {
-        if (entry) studentHistories.delete(key);
-        return { nivelAjuda: 1, dicasAnteriores: [] };
-    }
-
-    const tentativas = Array.isArray(entry.tentativas) ? entry.tentativas : [];
-    if (tentativas.length === 0) {
-        return { nivelAjuda: 1, dicasAnteriores: [] };
-    }
-
-    const ultima = tentativas[tentativas.length - 1];
-    const pctAtual = typeof contextoAtual.percentage === 'number' && !isNaN(contextoAtual.percentage)
-        ? contextoAtual.percentage
-        : null;
-
-    let maxPctAnterior = null;
-    for (const t of tentativas) {
-        if (typeof t.percentage === 'number' && !isNaN(t.percentage)) {
-            if (maxPctAnterior === null || t.percentage > maxPctAnterior) {
-                maxPctAnterior = t.percentage;
-            }
-        }
-    }
-
-    const melhorouPercentual = (pctAtual !== null && maxPctAnterior !== null && pctAtual > maxPctAnterior);
-
-    let nivelAjuda;
-    if (melhorouPercentual) {
-        nivelAjuda = 1;
-    } else {
-        nivelAjuda = Math.min(5, (ultima.nivelAjuda || 1) + 1);
-    }
-
-    const dicasAnteriores = tentativas.slice(-4).map(t => ({
-        tipoErro: t.tipoErro,
-        linhas: t.linhas || [],
-        dica: t.dica || ''
-    }));
-
-    return { nivelAjuda, dicasAnteriores };
-}
-
-function registrarHistoricoProgressivo(userId, exerciseId, registro) {
-    const now = Date.now();
-    const key = `${String(userId)}|${String(exerciseId)}`;
-    let entry = studentHistories.get(key);
-    if (!entry || (now - entry.updatedAt) > STUDENT_HISTORY_TTL_MS) {
-        entry = { updatedAt: now, tentativas: [] };
-    }
-    entry.updatedAt = now;
-    entry.tentativas.push({
-        tipoErro: registro.tipoErro || 'logic',
-        linhas: Array.isArray(registro.linhas) ? registro.linhas : [],
-        dica: String(registro.dica || ''),
-        nivelAjuda: registro.nivelAjuda || 1,
-        percentage: typeof registro.percentage === 'number' && !isNaN(registro.percentage) ? registro.percentage : null,
-        timestamp: now
-    });
-    if (entry.tentativas.length > 6) {
-        entry.tentativas = entry.tentativas.slice(-6);
-    }
-    studentHistories.set(key, entry);
 }
 
 function executarComandoAssincrono(cmd, args) {
@@ -867,10 +815,6 @@ function cancelJob(jobId, userId) {
     return true;
 }
 
-function estaProcessandoOuComFila() {
-    return !!activeJob || pendingQueue.length > 0;
-}
-
 function _setRestartHandlerForTest(fn) {
     customRestartHandler = typeof fn === 'function' ? fn : null;
     lastRestartTriggeredAt = 0;
@@ -883,7 +827,6 @@ function _resetStateForTest() {
         }
     }
     aiHintCache.clear();
-    studentHistories.clear();
     studentExerciseGateMap.clear();
     activeStreakMap.clear();
     recentPassedCases.clear();
@@ -892,6 +835,36 @@ function _resetStateForTest() {
     activeJob = null;
     lastRestartTriggeredAt = 0;
     customRestartHandler = null;
+}
+
+function limparCachesMemoria({ agressivo = false } = {}) {
+    const antes = {
+        hints: aiHintCache.size,
+        passedCases: recentPassedCases.size,
+        jobs: jobsById.size,
+        gates: studentExerciseGateMap.size,
+        streaks: activeStreakMap.size
+    };
+
+    limparExpirados(Date.now());
+
+    if (agressivo) {
+        aiHintCache.clear();
+        recentPassedCases.clear();
+        for (const [id, job] of jobsById.entries()) {
+            if (job && job.finishedAt) {
+                jobsById.delete(id);
+            }
+        }
+    }
+
+    return {
+        hintsRemovidos: Math.max(0, antes.hints - aiHintCache.size),
+        passedCasesRemovidos: Math.max(0, antes.passedCases - recentPassedCases.size),
+        jobsRemovidos: Math.max(0, antes.jobs - jobsById.size),
+        gatesRemovidos: Math.max(0, antes.gates - studentExerciseGateMap.size),
+        streaksRemovidos: Math.max(0, antes.streaks - activeStreakMap.size)
+    };
 }
 
 module.exports = {
@@ -915,17 +888,12 @@ module.exports = {
     incrementHintUsage,
     salvarCasosAprovadosRecentes,
     obterCasosAprovadosRecentes,
-    obterContextoProgressivo,
-    registrarHistoricoProgressivo,
     findActiveJobForDedup,
     enqueueJob,
-    enfileirarAnalise: enqueueJob,
     getJobStatus,
-    obterStatusJob: getJobStatus,
     cancelJob,
-    cancelarJob: cancelJob,
     getQueueSummary,
-    estaProcessandoOuComFila,
+    limparCachesMemoria,
     _setRestartHandlerForTest,
     _resetStateForTest
 };

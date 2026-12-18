@@ -149,19 +149,16 @@ function reportarErroInfra(err, contexto = 'desconhecido', servicoSugerido = nul
 
 function obterStatusInfra() {
     const mongoConectado = mongoose.connection ? mongoose.connection.readyState === 1 : estadoServicos.mongodb.ok;
-    const mongodb = {
-        ...estadoServicos.mongodb,
-        ok: estadoServicos.mongodb.ok && mongoConectado
-    };
-    const minio = { ...estadoServicos.minio };
-    const kubernetes = { ...estadoServicos.kubernetes };
+    const mongoOk = Boolean(estadoServicos.mongodb.ok && mongoConectado);
+    const minioOk = Boolean(estadoServicos.minio.ok);
+    const k8sOk = Boolean(estadoServicos.kubernetes.ok);
 
     return {
-        status: (mongodb.ok && minio.ok) ? 'ok' : 'degraded',
+        status: (mongoOk && minioOk) ? 'ok' : 'degraded',
         services: {
-            mongodb,
-            minio,
-            kubernetes
+            mongodb: { ok: mongoOk },
+            minio: { ok: minioOk },
+            kubernetes: { ok: k8sOk }
         }
     };
 }

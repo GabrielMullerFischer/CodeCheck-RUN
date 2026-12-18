@@ -17,6 +17,7 @@ const alunoRoutes = require('./routes/alunoRoutes');
 const aiRoutes = require('./routes/aiRoutes');
 const judgeService = require('./services/judgeService');
 const infraHealth = require('./services/infraHealthService');
+const memoryGuard = require('./services/memoryGuardService');
 
 const app = express();
 const server = http.createServer(app);
@@ -112,6 +113,7 @@ async function start() {
         server.timeout = 600000;
         server.listen(PORT, () => {
             console.log(`Sistema Online na porta ${PORT} e Sessão Ativa`);
+            memoryGuard.iniciarMonitorMemoria();
             judgeService.inicializarPool().catch(err => {
                 console.warn("[WarmPool] Aviso ao iniciar pool:", err.message);
             });
@@ -119,6 +121,7 @@ async function start() {
 
         const encerrarGraciosamente = async (sinal) => {
             console.log(`[${sinal}] Sinal de término recebido. Limpando pool de workers e fechando conexões...`);
+            memoryGuard.pararMonitorMemoria();
             try {
                 if (typeof judgeService.encerrarPool === 'function') {
                     await judgeService.encerrarPool();

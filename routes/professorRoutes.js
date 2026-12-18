@@ -13,6 +13,7 @@ const minioService = require('../services/minioService');
 const aiService = require('../services/aiService');
 const aiQueueService = require('../services/aiQueueService');
 const gradeService = require('../services/gradeService');
+const judgeService = require('../services/judgeService');
 const { lti } = require('../controllers/ltiController');
 const FuncaoC = require('../public/js/funcaoC');
 
@@ -57,6 +58,11 @@ function normalizarWarmthLevel(val) {
 }
 
 function normalizarEnableSyntaxGuide(val) {
+    if (val === undefined || val === null) return true;
+    return val === true || val === 'true';
+}
+
+function normalizarEnableQualityWarnings(val) {
     if (val === undefined || val === null) return true;
     return val === true || val === 'true';
 }
@@ -218,6 +224,7 @@ function sanitizarExercicioModoAluno(ex) {
         templateCode: ex.templateCode || null,
         functionSignature: ex.functionSignature || null,
         floatPrecision: typeof ex.floatPrecision === 'number' ? ex.floatPrecision : 2,
+        enableQualityWarnings: ex.enableQualityWarnings !== false,
         tests: testesPublicos
     };
 }
@@ -260,7 +267,7 @@ router.get('/atividade/exercicios', async (req, res) => {
                 return res.status(400).json({ success: false, error: "ID de exercício inválido." });
             }
             const exercicioIndividual = await Exercise.findById(exerciseId)
-                .select('_id title description authorId isPublic timeLimit exerciseMode templateCode functionSignature floatPrecision tests')
+                .select('_id title description authorId isPublic timeLimit exerciseMode templateCode functionSignature floatPrecision enableQualityWarnings tests')
                 .lean();
             if (exercicioIndividual) {
                 const meuId = String(ctx.userId || 'preview_user');
@@ -369,7 +376,7 @@ router.get('/atividade/exercicios', async (req, res) => {
             .select('_id title authorId isPublic language exercises exerciseWeights')
             .populate({
                 path: 'exercises',
-                select: '_id title description timeLimit exerciseMode templateCode functionSignature floatPrecision tests'
+                select: '_id title description timeLimit exerciseMode templateCode functionSignature floatPrecision enableQualityWarnings tests'
             })
             .lean();
         if (!listaCompleta) {
@@ -533,7 +540,7 @@ function processarTestesExercicio(tests) {
 
 router.post('/exercicio', verificarProfessor, async (req, res) => {
     try {
-        const { title, description, tests, isPrivate, timeLimit, folder } = req.body;
+        const { title, description, tests, isPrivate, timeLimit, folder, enableQualityWarnings } = req.body;
         const ctx = obterContextoAuth(req);
         const authorId = ctx.userId || 'preview_user';
         const authorName = ctx.userName || 'Professor';
@@ -614,7 +621,8 @@ router.post('/exercicio', verificarProfessor, async (req, res) => {
             exerciseMode: configModo.exerciseMode,
             templateCode: configModo.templateCode,
             functionSignature: configModo.functionSignature,
-            floatPrecision: configModo.floatPrecision
+            floatPrecision: configModo.floatPrecision,
+            enableQualityWarnings: normalizarEnableQualityWarnings(enableQualityWarnings)
         });
         res.json({ success: true, exercicio: formatarExercicioResumo(exercicio, true) });
     } catch (e) {
@@ -626,7 +634,7 @@ router.post('/exercicio', verificarProfessor, async (req, res) => {
 router.put('/exercicio/:id', verificarProfessor, async (req, res) => {
     try {
         const { id } = req.params;
-        const { title, description, tests, isPrivate, timeLimit, folder } = req.body;
+        const { title, description, tests, isPrivate, timeLimit, folder, enableQualityWarnings } = req.body;
         const ctx = obterContextoAuth(req);
         const meuId = String(ctx.userId || 'preview_user');
 
@@ -715,7 +723,10 @@ router.put('/exercicio/:id', verificarProfessor, async (req, res) => {
                 exerciseMode: configModo.exerciseMode,
                 templateCode: configModo.templateCode,
                 functionSignature: configModo.functionSignature,
-                floatPrecision: configModo.floatPrecision
+                floatPrecision: configModo.floatPrecision,
+                enableQualityWarnings: enableQualityWarnings !== undefined
+                    ? normalizarEnableQualityWarnings(enableQualityWarnings)
+                    : (ex.enableQualityWarnings !== false)
             });
             await ExerciseList.updateMany(
                 { authorId: meuId, courseId: ctx.courseId, exercises: ex._id },
@@ -734,6 +745,9 @@ router.put('/exercicio/:id', verificarProfessor, async (req, res) => {
         ex.templateCode = configModo.templateCode;
         ex.functionSignature = configModo.functionSignature;
         ex.floatPrecision = configModo.floatPrecision;
+        if (enableQualityWarnings !== undefined) {
+            ex.enableQualityWarnings = normalizarEnableQualityWarnings(enableQualityWarnings);
+        }
         await ex.save();
 
         res.json({ success: true, exercicio: formatarExercicioResumo(ex, true) });
@@ -1184,7 +1198,7 @@ router.delete('/lista/:id', verificarProfessor, async (req, res) => {
 
 router.post('/atividade/vincular', verificarProfessor, async (req, res) => {
     try {
-        const { activityId: bodyActivityId, listId, isEvaluative, maxAttempts, hasTimeLimit, timeLimitMinutes, aiSyntaxHints, aiLogicHints, aiLimitHintsEnabled, aiMaxHintsPerExercise, aiMaxWarmthLevel, enableSyntaxGuide, useGradingSystem, force } = req.body;
+        const { activityId: bodyActivityId, listId, isEvaluative, maxAttempts, hasTimeLimit, timeLimitMinutes, aiSyntaxHints, aiLogicHints, aiLimitHintsEnabled, aiMaxHintsPerExercise, aiMaxWarmthLevel, enableSyntaxGuide, useGradingSystem, enableQualityWarnings, showQualityWarningHints, qualityWarningRules, force } = req.body;
         const resolvido = resolverActivityIdProfessor(req, bodyActivityId);
         if (resolvido.error) {
             return res.status(resolvido.status).json({ success: false, error: resolvido.error });
@@ -1242,6 +1256,9 @@ router.post('/atividade/vincular', verificarProfessor, async (req, res) => {
         const aiMaxWarmthInt = normalizarWarmthLevel(aiMaxWarmthLevel);
         const enableSyntaxGuideBool = normalizarEnableSyntaxGuide(enableSyntaxGuide);
         const useGradingSystemBool = useGradingSystem === true || useGradingSystem === 'true';
+        const enableQualityWarningsBool = normalizarEnableQualityWarnings(enableQualityWarnings);
+        const showQualityWarningHintsBool = normalizarEnableQualityWarnings(showQualityWarningHints);
+        const qualityWarningRulesNorm = judgeService.normalizarRegrasQualidade(qualityWarningRules);
         const ltiAgsContext = gradeService.extrairContextoAgsDoToken(res.locals?.token) || req.session?.ltiAgsContext || null;
 
         await ActivityConfig.findOneAndUpdate(
@@ -1261,6 +1278,9 @@ router.post('/atividade/vincular', verificarProfessor, async (req, res) => {
                 aiMaxWarmthLevel: aiMaxWarmthInt,
                 enableSyntaxGuide: enableSyntaxGuideBool,
                 useGradingSystem: useGradingSystemBool,
+                enableQualityWarnings: enableQualityWarningsBool,
+                showQualityWarningHints: showQualityWarningHintsBool,
+                qualityWarningRules: qualityWarningRulesNorm,
                 ...(ltiAgsContext ? { ltiAgsContext } : {}),
                 updatedAt: new Date()
             },
@@ -1285,7 +1305,7 @@ router.post('/atividade/vincular', verificarProfessor, async (req, res) => {
 
 router.post('/atividade/config', verificarProfessor, async (req, res) => {
     try {
-        const { activityId: bodyActivityId, isEvaluative, maxAttempts, hasTimeLimit, timeLimitMinutes, aiSyntaxHints, aiLogicHints, aiLimitHintsEnabled, aiMaxHintsPerExercise, aiMaxWarmthLevel, enableSyntaxGuide, useGradingSystem } = req.body;
+        const { activityId: bodyActivityId, isEvaluative, maxAttempts, hasTimeLimit, timeLimitMinutes, aiSyntaxHints, aiLogicHints, aiLimitHintsEnabled, aiMaxHintsPerExercise, aiMaxWarmthLevel, enableSyntaxGuide, useGradingSystem, enableQualityWarnings, showQualityWarningHints, qualityWarningRules } = req.body;
         const resolvido = resolverActivityIdProfessor(req, bodyActivityId);
         if (resolvido.error) {
             return res.status(resolvido.status).json({ success: false, error: resolvido.error });
@@ -1334,6 +1354,9 @@ router.post('/atividade/config', verificarProfessor, async (req, res) => {
                 aiMaxWarmthLevel: aiMaxWarmthInt,
                 enableSyntaxGuide: enableSyntaxGuideBool,
                 ...(useGradingSystem !== undefined ? { useGradingSystem: (useGradingSystem === true || useGradingSystem === 'true') } : {}),
+                ...(enableQualityWarnings !== undefined ? { enableQualityWarnings: normalizarEnableQualityWarnings(enableQualityWarnings) } : {}),
+                ...(showQualityWarningHints !== undefined ? { showQualityWarningHints: normalizarEnableQualityWarnings(showQualityWarningHints) } : {}),
+                ...(qualityWarningRules !== undefined ? { qualityWarningRules: judgeService.normalizarRegrasQualidade(qualityWarningRules) } : {}),
                 updatedAt: new Date()
             },
             { upsert: true }
@@ -1441,7 +1464,8 @@ function formatarExercicioResumo(ex, incluirPasta = true) {
         authorName: ex.authorName,
         isPublic: ex.isPublic,
         timeLimit: ex.timeLimit || DEFAULT_TIME_LIMIT_MS,
-        exerciseMode: normalizarModoExercicio(ex.exerciseMode)
+        exerciseMode: normalizarModoExercicio(ex.exerciseMode),
+        enableQualityWarnings: ex.enableQualityWarnings !== false
     };
     if (incluirPasta) {
         resumo.folder = normalizarPastaExercicio(ex.folder);
@@ -1459,7 +1483,7 @@ router.get('/professor/dados', verificarProfessor, async (req, res) => {
         const activityId = resolvido.activityId;
         const vinculo = activityId
             ? await ActivityConfig.findOne({ activityId })
-                .select('listId isEvaluative maxAttempts hasTimeLimit timeLimitMinutes aiSyntaxHints aiLogicHints aiLimitHintsEnabled aiMaxHintsPerExercise aiMaxWarmthLevel enableSyntaxGuide useGradingSystem')
+                .select('listId isEvaluative maxAttempts hasTimeLimit timeLimitMinutes aiSyntaxHints aiLogicHints aiLimitHintsEnabled aiMaxHintsPerExercise aiMaxWarmthLevel enableSyntaxGuide useGradingSystem enableQualityWarnings showQualityWarningHints qualityWarningRules')
                 .populate({ path: 'listId', select: '_id title' })
                 .lean()
             : null;
@@ -1481,6 +1505,9 @@ router.get('/professor/dados', verificarProfessor, async (req, res) => {
             aiMaxWarmthLevel: normalizarWarmthLevel(vinculo?.aiMaxWarmthLevel),
             enableSyntaxGuide: vinculo ? vinculo.enableSyntaxGuide !== false : true,
             useGradingSystem: Boolean(vinculo?.useGradingSystem),
+            enableQualityWarnings: vinculo ? vinculo.enableQualityWarnings !== false : true,
+            showQualityWarningHints: vinculo ? vinculo.showQualityWarningHints !== false : true,
+            qualityWarningRules: judgeService.normalizarRegrasQualidade(vinculo?.qualityWarningRules),
             defaultAiMaxHints: aiQueueService.getDefaultMaxHints(),
             maxExecutionTimeLimitMs: MAX_TIME_LIMIT_MS,
             defaultExecutionTimeLimitMs: DEFAULT_TIME_LIMIT_MS,
@@ -1514,7 +1541,7 @@ router.get('/professor/meus-exercicios', verificarProfessor, async (req, res) =>
         const { meuId, crsAtual, idsExerciciosEmMinhasListas } = contexto;
 
         const docs = await Exercise.find({ authorId: meuId, isArchived: { $ne: true } })
-            .select('_id title authorId authorName courseId folder isPublic timeLimit exerciseMode')
+            .select('_id title authorId authorName courseId folder isPublic timeLimit exerciseMode enableQualityWarnings')
             .sort({ _id: -1 })
             .lean();
 
@@ -1546,7 +1573,7 @@ router.get('/professor/banco-exercicios', verificarProfessor, async (req, res) =
             isArchived: { $ne: true },
             $or: [{ isPublic: { $ne: false } }, { authorId: meuId }]
         })
-            .select('_id title authorId authorName courseId folder isPublic timeLimit exerciseMode')
+            .select('_id title authorId authorName courseId folder isPublic timeLimit exerciseMode enableQualityWarnings')
             .lean();
 
         const idsMeusExercicios = new Set();
@@ -1627,6 +1654,7 @@ async function obterDetalhesExercicioProfessor(req, res) {
                     templateCode: ex.templateCode || null,
                     functionSignature: ex.functionSignature || null,
                     floatPrecision: typeof ex.floatPrecision === 'number' ? ex.floatPrecision : 2,
+                    enableQualityWarnings: ex.enableQualityWarnings !== false,
                     tests: Array.isArray(ex.tests) ? ex.tests : []
                 }
             });
@@ -1673,6 +1701,7 @@ async function obterDetalhesExercicioProfessor(req, res) {
                 templateCode: ex.templateCode || null,
                 functionSignature: ex.functionSignature || null,
                 floatPrecision: typeof ex.floatPrecision === 'number' ? ex.floatPrecision : 2,
+                enableQualityWarnings: ex.enableQualityWarnings !== false,
                 tests: testesPreview
             }
         });
@@ -2347,7 +2376,7 @@ router.post('/professor/exercicio/importar', verificarProfessor, async (req, res
         }
 
         const exOriginal = await Exercise.findById(exerciseId)
-            .select('_id title description tests folder isPublic authorId timeLimit exerciseMode templateCode functionSignature floatPrecision')
+            .select('_id title description tests folder isPublic authorId timeLimit exerciseMode templateCode functionSignature floatPrecision enableQualityWarnings')
             .lean();
         if (!exOriginal) {
             return res.status(404).json({ success: false, error: "Exercício não encontrado." });
@@ -2398,7 +2427,8 @@ router.post('/professor/exercicio/importar', verificarProfessor, async (req, res
             exerciseMode: normalizarModoExercicio(exOriginal.exerciseMode),
             templateCode: exOriginal.templateCode || null,
             functionSignature: exOriginal.functionSignature || null,
-            floatPrecision: typeof exOriginal.floatPrecision === 'number' ? exOriginal.floatPrecision : 2
+            floatPrecision: typeof exOriginal.floatPrecision === 'number' ? exOriginal.floatPrecision : 2,
+            enableQualityWarnings: exOriginal.enableQualityWarnings !== false
         });
 
         res.json({ success: true, exercicio: formatarExercicioResumo(novoExercicio, true) });
@@ -2425,7 +2455,7 @@ router.post('/professor/lista/importar', verificarProfessor, async (req, res) =>
             .select('_id title description authorId isPublic exercises')
             .populate({
                 path: 'exercises',
-                select: '_id title description tests folder timeLimit exerciseMode templateCode functionSignature floatPrecision'
+                select: '_id title description tests folder timeLimit exerciseMode templateCode functionSignature floatPrecision enableQualityWarnings'
             })
             .lean();
         if (!listaOriginal) {
@@ -2506,7 +2536,8 @@ router.post('/professor/lista/importar', verificarProfessor, async (req, res) =>
                 exerciseMode: normalizarModoExercicio(exOriginal.exerciseMode),
                 templateCode: exOriginal.templateCode || null,
                 functionSignature: exOriginal.functionSignature || null,
-                floatPrecision: typeof exOriginal.floatPrecision === 'number' ? exOriginal.floatPrecision : 2
+                floatPrecision: typeof exOriginal.floatPrecision === 'number' ? exOriginal.floatPrecision : 2,
+                enableQualityWarnings: exOriginal.enableQualityWarnings !== false
             });
 
             novosIdsExercicios.push(novoExercicio._id);
@@ -2574,11 +2605,11 @@ async function carregarSubmissaoProfessor(req, res, params) {
                 return res.status(400).json({ success: false, error: "submissionId inválido." });
             }
             sub = await Submission.findById(submissionId)
-                .select('_id activityId codePath logPath status executionTime percentage compilationDetails')
+                .select('_id activityId codePath logPath status executionTime percentage compilationDetails qualityWarnings')
                 .lean();
         } else if (codePath && typeof codePath === 'string') {
             sub = await Submission.findOne({ codePath })
-                .select('_id activityId codePath logPath status executionTime percentage compilationDetails')
+                .select('_id activityId codePath logPath status executionTime percentage compilationDetails qualityWarnings')
                 .lean();
         }
 
@@ -2614,6 +2645,9 @@ async function carregarSubmissaoProfessor(req, res, params) {
             if (targetLog && targetLog !== 'preview') {
                 const rawLog = await minioService.lerArquivoPorPath(targetLog);
                 logResultado = JSON.parse(rawLog);
+                if (logResultado && !Array.isArray(logResultado.qualityWarnings)) {
+                    logResultado.qualityWarnings = Array.isArray(sub.qualityWarnings) ? sub.qualityWarnings : [];
+                }
                 if (logResultado && (logResultado.status === 'Time Limit' || logResultado.status === 'Output Limit Exceeded')) {
                     delete logResultado.input;
                     delete logResultado.got;
@@ -2627,7 +2661,8 @@ async function carregarSubmissaoProfessor(req, res, params) {
                 executionTime: sub.executionTime,
                 percentage: sub.percentage || 0,
                 details: sub.compilationDetails || '',
-                didacticHint: null
+                didacticHint: null,
+                qualityWarnings: Array.isArray(sub.qualityWarnings) ? sub.qualityWarnings : []
             };
         }
 

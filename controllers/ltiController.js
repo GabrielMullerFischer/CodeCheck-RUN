@@ -197,16 +197,7 @@ async function setup(app) {
             : '';
 
         const activityId = comporIdentificadorAtividade(rawActivityId, courseId);
-        const ep = token.platformContext?.endpoint || null;
         const ltiAgsContext = gradeService.extrairContextoAgsDoToken(token);
-        console.log('[LTI AGS] onConnect:', JSON.stringify({
-            activityId,
-            isProf: !!isProf,
-            hasEndpoint: Boolean(ep),
-            lineitem: ep?.lineitem || null,
-            lineitems: ep?.lineitems || null,
-            scopes: Array.isArray(ep?.scope) ? ep.scope.length : 0
-        }));
 
         req.session.userId = token.user;
         req.session.isProfessor = !!isProf;

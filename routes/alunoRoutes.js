@@ -82,31 +82,32 @@ const draftLimiter = rateLimit({
     }
 });
 
-function sanitizarMensagemErroServidor(msg) {
-    if (!msg || typeof msg !== 'string') return "O ambiente de compilação está temporariamente indisponível. Tente novamente em instantes.";
-    if (
-        msg.includes('HTTP-Code') ||
-        msg.includes('apiVersion') ||
-        msg.includes('kind') ||
-        msg.includes('namespaces') ||
-        msg.includes('ECONNREFUSED') ||
-        msg.includes('ENOTFOUND') ||
-        msg.includes('ETIMEDOUT') ||
-        msg.includes('k8s') ||
-        msg.includes('WebSocket') ||
-        msg.includes('Tempo esgotado aguardando') ||
-        msg.includes('status code') ||
-        msg.includes('Kubernetes') ||
-        msg.includes('Orquestrador') ||
-        msg.trim().startsWith('{')
-    ) {
-        return "O ambiente de compilação e teste está temporariamente reiniciando no servidor. Por favor, tente novamente em instantes.";
-    }
-    return msg;
-}
-
-function gerarDicaDidatica(status, details, got, warnings, exerciseMode = 'main_default') {
+function gerarDicaDidatica(status, details, got, warnings, exerciseMode = 'main_default', qualityWarnings = []) {
     if (status === 'Accepted') return null;
+    if (status === 'Accepted with Warnings') {
+        const listaAvisos = Array.isArray(qualityWarnings) ? qualityWarnings : [];
+        if (listaAvisos.length > 0) {
+            const vistos = new Set();
+            const partes = [];
+            for (const aviso of listaAvisos) {
+                if (!aviso || typeof aviso !== 'object') continue;
+                const hint = String(aviso.didacticHint || judgeService.obterDicaAvisoQualidade(aviso.rule) || '').trim();
+                if (!hint) continue;
+                const prefixo = (typeof aviso.line === 'number' && Number.isFinite(aviso.line))
+                    ? `Linha ${aviso.line}: `
+                    : '';
+                const texto = `${prefixo}${hint}`;
+                if (!vistos.has(texto)) {
+                    vistos.add(texto);
+                    partes.push(texto);
+                }
+            }
+            if (partes.length > 0) {
+                return partes.join('\n');
+            }
+        }
+        return 'Todos os testes passaram, mas a submissão ainda não foi aceita. Revise os avisos destacados acima.';
+    }
     const txt = `${details || ''} ${warnings || ''} ${got || ''}`;
     const modo = (exerciseMode === 'main_custom' || exerciseMode === 'function') ? exerciseMode : 'main_default';
 
@@ -495,12 +496,32 @@ router.post('/submit', submitLimiter, async (req, res) => {
             await minioService.salvarRascunho(userId, effectiveActivityId, idExercicioFinal, code, ctx.auth);
         }
 
+        if (isModoTeste && !configAtividade && ctx.activityId && ctx.activityId !== 'preview' && (!listId || String(listId) !== 'individual_preview')) {
+            const cfgPreview = await ActivityConfig.findOne({ activityId: ctx.activityId })
+                .select('listId enableQualityWarnings showQualityWarningHints qualityWarningRules')
+                .populate({ path: 'listId', select: 'exercises' })
+                .lean();
+            if (cfgPreview && cfgPreview.listId) {
+                const mesmoListId = !listId || String(cfgPreview.listId._id) === String(listId);
+                const idsListaAtiv = (cfgPreview.listId.exercises || []).map(id => String(id._id || id));
+                if (mesmoListId && (!idExercicioFinal || idsListaAtiv.includes(String(idExercicioFinal)))) {
+                    configAtividade = cfgPreview;
+                }
+            }
+        }
+
+        const atividadePermiteAvisos = configAtividade ? (configAtividade.enableQualityWarnings !== false) : true;
+        const exibirDicasAvisos = configAtividade ? (configAtividade.showQualityWarningHints !== false) : true;
+        const exercicioPermiteAvisos = exercicioAlvo.enableQualityWarnings !== false;
+
         const chaveOrdemTestes = `${userId}_${effectiveActivityId}_${idExercicioFinal}`;
         const opcoesExercicio = {
             exerciseMode: exercicioAlvo.exerciseMode,
             templateCode: exercicioAlvo.templateCode,
             functionSignature: exercicioAlvo.functionSignature,
             floatPrecision: exercicioAlvo.floatPrecision,
+            enableQualityWarnings: atividadePermiteAvisos && exercicioPermiteAvisos,
+            qualityWarningRules: configAtividade?.qualityWarningRules || null,
             isCustomDebug: false
         };
         const compileTimeoutMs = Number(process.env.COMPILE_TIMEOUT) || 30000;
@@ -512,9 +533,15 @@ router.post('/submit', submitLimiter, async (req, res) => {
 
         const tempoGastoMs = resultado.executionTime || 0;
         const isAccepted = resultado.status === 'Accepted';
+        const isAcceptedWithWarnings = resultado.status === 'Accepted with Warnings';
+        const qualityWarnings = Array.isArray(resultado.qualityWarnings) ? resultado.qualityWarnings : [];
+        const ocultarDicasNesteEnvio = isAcceptedWithWarnings && !exibirDicasAvisos;
+        const qualityWarningsParaAluno = ocultarDicasNesteEnvio
+            ? qualityWarnings.map(w => ({ ...w, didacticHint: '' }))
+            : qualityWarnings;
         const isTimeLimit = resultado.status === 'Time Limit';
         const ocultarDadosTeste = isTimeLimit || resultado.status === 'Output Limit Exceeded';
-        const dicaDidatica = gerarDicaDidatica(resultado.status, resultado.details, resultado.got, resultado.warnings, exercicioAlvo.exerciseMode);
+        const dicaDidatica = gerarDicaDidatica(resultado.status, resultado.details, resultado.got, resultado.warnings, exercicioAlvo.exerciseMode, qualityWarnings);
 
         // Guarda no servidor até 3 casos aprovados para análise contrastiva (nunca expostos ao navegador)
         if (!isAccepted && Array.isArray(resultado.casosAprovados) && idExercicioFinal) {
@@ -524,7 +551,9 @@ router.post('/submit', submitLimiter, async (req, res) => {
         let respostaResultado = {
             ...resultado,
             executionTime: tempoGastoMs,
-            didacticHint: dicaDidatica
+            didacticHint: ocultarDicasNesteEnvio ? null : dicaDidatica,
+            qualityWarnings: qualityWarningsParaAluno,
+            hintsHiddenForStudent: ocultarDicasNesteEnvio
         };
         delete respostaResultado.casosAprovados;
         if (idExercicioFinal) {
@@ -614,7 +643,9 @@ router.post('/submit', submitLimiter, async (req, res) => {
             passedCount: resultado.passedCount || 0,
             totalCount: resultado.totalCount || 0,
             message: resultado.message || '',
-            didacticHint: dicaDidatica
+            didacticHint: ocultarDicasNesteEnvio ? null : dicaDidatica,
+            qualityWarnings,
+            hintsHiddenForStudent: ocultarDicasNesteEnvio
         };
         if (!ocultarDadosTeste) {
             logObj.input = resultado.input || '';
@@ -636,9 +667,10 @@ router.post('/submit', submitLimiter, async (req, res) => {
                 logPath: caminhoLog,
                 status: resultado.status,
                 isAccepted,
-                executionTime: isAccepted ? tempoGastoMs : null,
+                executionTime: (isAccepted || isAcceptedWithWarnings) ? tempoGastoMs : null,
                 percentage: typeof resultado.percentage === 'number' ? resultado.percentage : 0,
-                compilationDetails: resultado.details || ''
+                compilationDetails: resultado.details || '',
+                qualityWarnings
             });
         } catch (dbErr) {
             await Promise.allSettled([
@@ -870,8 +902,8 @@ router.get('/aluno/submissoes', async (req, res) => {
         }
 
         const camposSubmissao = isProfessor
-            ? '_id status isAccepted executionTime percentage createdAt codePath logPath'
-            : '_id status isAccepted executionTime percentage createdAt';
+            ? '_id status isAccepted executionTime percentage createdAt codePath logPath qualityWarnings'
+            : '_id status isAccepted executionTime percentage createdAt qualityWarnings';
 
         const ultimasSubmissoes = await Submission.find({
             userId,
@@ -951,7 +983,7 @@ router.get('/aluno/submissao-codigo', async (req, res) => {
 
     try {
         const sub = await Submission.findById(submissionId)
-            .select('userId activityId codePath logPath status executionTime percentage compilationDetails')
+            .select('userId activityId codePath logPath status executionTime percentage compilationDetails qualityWarnings')
             .lean();
         if (!sub) return res.status(404).json({ error: "Submissão não encontrada." });
 
@@ -990,13 +1022,26 @@ router.get('/aluno/submissao-codigo', async (req, res) => {
                 executionTime: sub.executionTime,
                 percentage: sub.percentage || 0,
                 details: sub.compilationDetails || '',
-                didacticHint: null
+                didacticHint: null,
+                qualityWarnings: Array.isArray(sub.qualityWarnings) ? sub.qualityWarnings : []
             };
-        } else if (logResultado.status === 'Time Limit') {
-            delete logResultado.input;
-            delete logResultado.got;
-            delete logResultado.expected;
-            delete logResultado.testIndex;
+        } else {
+            if (!Array.isArray(logResultado.qualityWarnings)) {
+                logResultado.qualityWarnings = Array.isArray(sub.qualityWarnings) ? sub.qualityWarnings : [];
+            }
+            if (logResultado.status === 'Time Limit') {
+                delete logResultado.input;
+                delete logResultado.got;
+                delete logResultado.expected;
+                delete logResultado.testIndex;
+            }
+        }
+
+        if (!isProfessor && logResultado && logResultado.status === 'Accepted with Warnings' && logResultado.hintsHiddenForStudent) {
+            logResultado.didacticHint = null;
+            logResultado.qualityWarnings = Array.isArray(logResultado.qualityWarnings)
+                ? logResultado.qualityWarnings.map(w => ({ ...w, didacticHint: '' }))
+                : [];
         }
 
         res.json({
@@ -1198,7 +1243,7 @@ router.get('/ranking', async (req, res) => {
                 codePath: { $ne: 'preview' },
                 userId: { $nin: ['professor_test', 'preview_user'] }
             })
-                .select('userId userName exerciseId isAccepted executionTime codePath createdAt')
+                .select('userId userName exerciseId status isAccepted executionTime codePath createdAt')
                 .lean()
             : [];
 
@@ -1230,7 +1275,11 @@ router.get('/ranking', async (req, res) => {
             const exId = String(s.exerciseId);
             if (s.isAccepted) {
                 statusMeusExercicios[exId] = 'accepted';
-            } else if (statusMeusExercicios[exId] !== 'accepted') {
+            } else if (s.status === 'Accepted with Warnings') {
+                if (statusMeusExercicios[exId] !== 'accepted') {
+                    statusMeusExercicios[exId] = 'warning';
+                }
+            } else if (statusMeusExercicios[exId] !== 'accepted' && statusMeusExercicios[exId] !== 'warning') {
                 statusMeusExercicios[exId] = 'wrong';
             }
         });
@@ -1416,10 +1465,24 @@ router.post('/aluno/dica-ia', async (req, res) => {
         logErro,
         primeiroCasoFalho,
         casosAprovados: bodyCasosAprovados,
+        qualityWarnings: bodyQualityWarnings,
         compileUnlockToken
     } = req.body || {};
 
-    const tipoErroNorm = tipoErro === 'syntax' ? 'syntax' : 'logic';
+    const tipoErroNorm = tipoErro === 'syntax'
+        ? 'syntax'
+        : (tipoErro === 'quality_warnings' ? 'quality_warnings' : 'logic');
+    const qualityWarningsNorm = Array.isArray(bodyQualityWarnings)
+        ? bodyQualityWarnings
+            .filter(w => w && typeof w === 'object')
+            .slice(0, 15)
+            .map(w => ({
+                rule: String(w.rule || '').slice(0, 60),
+                line: (typeof w.line === 'number' && Number.isFinite(w.line)) ? Math.trunc(w.line) : null,
+                rawMessage: String(w.rawMessage || '').slice(0, 400),
+                didacticHint: String(w.didacticHint || '').slice(0, 400)
+            }))
+        : [];
     const effectiveActivityId = ctx.isProfessor
         ? (ctx.activityId || bodyActivityId || 'preview')
         : ctx.activityId;
@@ -1473,7 +1536,9 @@ router.post('/aluno/dica-ia', async (req, res) => {
         if (!ctx.isProfessor) {
             const flagHabilitada = tipoErroNorm === 'syntax'
                 ? !!(config && config.aiSyntaxHints)
-                : !!(config && config.aiLogicHints);
+                : (tipoErroNorm === 'quality_warnings'
+                    ? !!(config && (config.aiSyntaxHints || config.aiLogicHints))
+                    : !!(config && config.aiLogicHints));
 
             if (!flagHabilitada) {
                 return res.status(403).json({
@@ -1562,6 +1627,7 @@ router.post('/aluno/dica-ia', async (req, res) => {
                 tipoErro: tipoErroNorm,
                 logErro: logErroStr,
                 casoFalhoNormalizado,
+                qualityWarnings: qualityWarningsNorm,
                 streakLen: activeStreakHints.length,
                 maxWarmthLevel
             }))
@@ -1684,21 +1750,24 @@ router.post('/aluno/dica-ia', async (req, res) => {
                         logErro: logErroStr,
                         primeiroCasoFalho: casoFalhoNormalizado,
                         casosAprovados,
+                        qualityWarnings: qualityWarningsNorm,
                         activeStreakHints,
                         maxWarmthLevel
                     },
                     { signal, timeoutMs }
                 );
 
-                const streakAtualizada = aiQueueService.updateActiveStreakHints({
-                    userId: ctx.userId,
-                    activityId: effectiveActivityId,
-                    exerciseId,
-                    mesmoFocoAnterior: analise.mesmo_foco_anterior,
-                    focoErro: analise.foco_erro,
-                    resumoOrientacao: analise.resumo_orientacao,
-                    maxWarmthLevel
-                });
+                const streakAtualizada = tipoErroNorm === 'quality_warnings'
+                    ? null
+                    : aiQueueService.updateActiveStreakHints({
+                        userId: ctx.userId,
+                        activityId: effectiveActivityId,
+                        exerciseId,
+                        mesmoFocoAnterior: analise.mesmo_foco_anterior,
+                        focoErro: analise.foco_erro,
+                        resumoOrientacao: analise.resumo_orientacao,
+                        maxWarmthLevel
+                    });
 
                 const tempEfetiva = Number.isInteger(analise.temperatura_efetiva)
                     ? Math.min(analise.temperatura_efetiva, maxWarmthLevel)
@@ -1827,7 +1896,6 @@ async function handleStatusJobIA(req, res) {
 }
 
 router.get('/aluno/dica-ia/status/:jobId', handleStatusJobIA);
-router.get('/aluno/dica-ia/fila/:jobId', handleStatusJobIA);
 
 function handleCancelarJobIA(req, res) {
     const ctx = obterContextoAuth(req);
@@ -1842,7 +1910,6 @@ function handleCancelarJobIA(req, res) {
 }
 
 router.post('/aluno/dica-ia/cancelar/:jobId', handleCancelarJobIA);
-router.delete('/aluno/dica-ia/fila/:jobId', handleCancelarJobIA);
 
 router._resolverWarmthContexto = resolverWarmthContexto;
 
